@@ -1,4 +1,4 @@
-// Plan my week: the page (this and next week), the strip on Today and Habits, planning and unplanning
+// Plan my week: the page (this and next week; no strip on Today or Habits since D72), planning and unplanning
 // a session, a to-do moved with "Put here" and by dragging, a to-do added into a day, the day's lead.
 // Light and E-ink at 390 and 1280 px. Run seed.mjs first.
 import { mkdirSync } from 'node:fs';
@@ -32,17 +32,15 @@ for (const [tname, theme] of themes) {
     const shot = (n, full = true) => page.screenshot({ path: `${OUT}/plan-${tname}-${vname}-${n}.png`, fullPage: full });
     const sideways = async (where) => { if ((await page.evaluate(() => document.documentElement.scrollWidth)) > vp.width + 1) fail(`${tname} ${vname} ${where}: sideways scroll`); };
 
+    // The "This week" strip on Today and the Habits tab is gone (owner, 2026-11-29, D72): the page opens by its address.
     await page.goto(`${B}/#/today`);
-    // Today shows one pill at a time: the week is in the first pill, Today.
-    await page.waitForSelector('.plan-strip');
+    await page.waitForSelector('.focus');
     await page.waitForTimeout(400);
-    await shot('today');
-    await sideways('today');
+    if (await page.$('.plan-strip')) fail(`${tname} ${vname}: the week strip is still on Today`);
     await page.goto(`${B}/#/habits`);
-    await page.waitForSelector('.plan-strip');
-    await page.waitForTimeout(300);
-    await shot('habits');
-    await page.click('.plan-strip-card .card-head a');
+    await page.waitForTimeout(600);
+    if (await page.$('.plan-strip')) fail(`${tname} ${vname}: the week strip is still on the Habits tab`);
+    await page.goto(`${B}/#/plan`);
     await page.waitForSelector('.plan-page');
     await page.waitForTimeout(400);
     await shot('this-week');

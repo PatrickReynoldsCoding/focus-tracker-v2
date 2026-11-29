@@ -45,6 +45,10 @@ const pill = async (page, name) => {
 };
 
 const box = async (page, id) => page.locator(`.lg-item[data-panel="${id}"]`).boundingBox();
+/** Since the owner removed "This week" (D72) the usual Today pill holds the Today list alone: the checks
+ *  that move one panel past another save a Today pill with the Pomodoro too (and Notes, when given). */
+const todayPillOfTwo = (notes = []) =>
+  api.put('/layout/today/pills', { pills: [{ id: 'today', name: 'Today', icon: '🎯', panels: ['today-list', 'pomodoro'] }, ...(notes.length ? [{ id: 'notes', name: 'Notes', icon: '📚', panels: notes }] : [])] });
 const selected = (page) => page.$eval('.pl-pill[aria-selected="true"]', (b) => b.textContent.trim());
 
 async function grid(theme) {
@@ -138,7 +142,7 @@ async function grid(theme) {
   await page.click('.files-menu button:has-text("Auto height")');
   await page.waitForTimeout(400);
   ok(!(await api.get('/layout/today')).grid.items.habits.h, `${name}: Auto height goes back to following the content`);
-  const gone = (await page.$('.lg-item[data-panel="neglected"]')) ? 'neglected' : 'plan-week';
+  const gone = 'pomodoro';
   await menu(gone);
   await page.click('.files-menu button:has-text("Remove from Today")');
   await page.waitForTimeout(300);
@@ -149,7 +153,7 @@ async function grid(theme) {
   await page.click('.files-menu button:has-text("Add panel…")');
   await page.waitForSelector('dialog[open] .ap-list');
   await shot(page, `${name}-add-panels`);
-  await page.click(`dialog[open] .ap-row:has-text("${gone === 'plan-week' ? 'This week' : 'Waiting for you'}")`);
+  await page.click('dialog[open] .ap-row:has-text("Pomodoro")');
   await page.waitForTimeout(600);
   saved = (await api.get('/layout/today')).grid;
   ok(!saved.removed.includes(gone), `${name}: Add panel puts ${gone} back`);
@@ -207,31 +211,37 @@ async function deskPills(theme) {
   // Today, Notes, More (the panels in neither, such as Habits and the Pomodoro) and All.
   ok(names.length === 4 && names[0].startsWith('🎯Today') && names[1].startsWith('📚Notes') && names[2].includes('More') && names[3] === 'All', `${name}: the usual pills, not one per panel (${names.join(' | ')})`);
   let ids = await page.$$eval('.lg-item', (els) => els.map((e) => e.dataset.panel));
-  ok(ids.join() === 'today-list,plan-week', `${name}: the Today pill holds the Today list and this week (${ids.join(', ')})`);
+  ok(ids.join() === 'today-list', `${name}: the usual Today pill holds the Today list (${ids.join(', ')})`);
   ok(!!(await page.$('.pl-page > .focus, .pl-page > .po-slot .focus')), `${name}: the focus card is pinned above the pills`);
+  await pill(page, 'Notes');
+  ids = await page.$$eval('.lg-item', (els) => els.map((e) => e.dataset.panel));
+  ok(ids.length >= 2 && ids.every((i) => /^(list|wb|pnote)-/.test(i)), `${name}: Notes holds the notes, lists and whiteboards (${ids.join(', ')})`);
+  await shot(page, `${name}-notes`);
 
   // Each pill has its own grid: a move in the Today pill leaves the All pill's layout alone.
+  await todayPillOfTwo(ids);
+  await page.reload();
+  await page.waitForSelector('.pl-pill');
+  await pill(page, 'Today');
+  await page.waitForSelector('.lg-item[data-panel="pomodoro"]');
+  await page.waitForTimeout(400);
   const pageGrid = JSON.stringify((await api.get('/layout/today')).grid);
   const gb = await page.locator('.lg-grid').boundingBox();
-  const hb = await page.locator('.lg-item[data-panel="plan-week"] h2').first().boundingBox();
-  const pw = await box(page, 'plan-week');
+  const hb = await page.locator('.lg-item[data-panel="pomodoro"] h2').first().boundingBox();
+  const pw = await box(page, 'pomodoro');
   await page.mouse.move(hb.x + 10, hb.y + hb.height / 2);
   await page.mouse.down();
   await page.mouse.move(hb.x + 40, hb.y + 20, { steps: 4 });
   await page.mouse.move(gb.x + 40, gb.y - 10, { steps: 8 });
   await page.mouse.up();
   await page.waitForTimeout(500);
-  const moved = await box(page, 'plan-week');
-  // (It starts at the top of the right column, beside the Today list: it moves to the top left.)
-  ok(Math.abs(moved.y - gb.y) < 4 && (moved.y < pw.y || moved.x < pw.x - 100), `${name}: This week moved to the top left of the Today pill`);
+  const moved = await box(page, 'pomodoro');
+  // (It starts beside or under the Today list: it moves to the top left.)
+  ok(Math.abs(moved.y - gb.y) < 4 && (moved.y < pw.y || moved.x < pw.x - 100), `${name}: the Pomodoro moved to the top left of the Today pill`);
   let saved = await api.get('/layout/today');
-  ok(saved.grids?.today?.items['plan-week'] && JSON.stringify(saved.grid) === pageGrid, `${name}: saved as the pill's own grid, not the page's`);
+  ok(saved.grids?.today?.items['pomodoro'] && JSON.stringify(saved.grid) === pageGrid, `${name}: saved as the pill's own grid, not the page's`);
   await pill(page, 'All');
   ok(!(await page.$('.lg-item[data-panel="focus"]')) && (await page.$$('.lg-item')).length > 4, `${name}: All shows every panel on Today`);
-  await pill(page, 'Notes');
-  ids = await page.$$eval('.lg-item', (els) => els.map((e) => e.dataset.panel));
-  ok(ids.length >= 2 && ids.every((i) => /^(list|wb|pnote)-/.test(i)), `${name}: Notes holds the notes, lists and whiteboards (${ids.join(', ')})`);
-  await shot(page, `${name}-notes`);
 
   // + New pill, from the row: a name, an icon, two panels; it is shown at once.
   await page.click('.pl-bar button:has-text("New pill")');
@@ -489,7 +499,7 @@ const rowIds = (page) => page.$$eval('#pl-panels .lg-row, .project .lg-row', (el
 
 async function arrange(theme) {
   const name = `arrange-${theme}`;
-  await api.call('DELETE', '/layout/today/pills');
+  await todayPillOfTwo();
   await api.call('DELETE', '/layout/today/grid').catch(() => {});
   for (const id of ['today', 'notes', 'more']) await api.call('DELETE', `/layout/today/grids/${id}`).catch(() => {});
   const { page, ctx } = await open(browser, { width: 390, height: 844 }, errors, { name, touch: true, init: theme === 'eink' ? eink : undefined });
@@ -499,7 +509,7 @@ async function arrange(theme) {
   await page.waitForSelector('#pl-panels .lg-row[data-panel="today-list"]');
   await page.waitForTimeout(500);
   ok(!(await page.$('.lg-arr, .lg-grip, .lg-more')), `${name}: no handles on a phone until a long press`);
-  ok((await rowIds(page)).join() === 'today-list,plan-week', `${name}: the Today pill stacks the Today list, then this week`);
+  ok((await rowIds(page)).join() === 'today-list,pomodoro', `${name}: the Today pill stacks the Today list, then the Pomodoro`);
 
   // A hold in a field does nothing; a finger that moves (a scroll) does nothing.
   const input = await page.locator('#pl-panels .lg-row[data-panel="today-list"] input').first().boundingBox();
@@ -508,7 +518,7 @@ async function arrange(theme) {
     ok(!(await page.$('.lg-arranging')), `${name}: a hold in a text field does not arrange`);
     await page.evaluate(() => document.activeElement?.blur());
   }
-  const title = await page.locator('#pl-panels .lg-row[data-panel="plan-week"] h2').first().boundingBox();
+  const title = await page.locator('#pl-panels .lg-row[data-panel="pomodoro"] h2').first().boundingBox();
   const t = touch(cdp);
   await t.down(title.x + 20, title.y + 8);
   await page.waitForTimeout(150);
@@ -528,11 +538,11 @@ async function arrange(theme) {
   await page.waitForTimeout(300);
   await shot(page, `${name}-on`);
 
-  // Drag This week above the Today list by its bar: up to the top of the screen, which scrolls the page.
-  await page.locator('.lg-row[data-panel="plan-week"] .lg-arr-head').scrollIntoViewIfNeeded();
+  // Drag the Pomodoro above the Today list by its bar: up to the top of the screen, which scrolls the page.
+  await page.locator('.lg-row[data-panel="pomodoro"] .lg-arr-head').scrollIntoViewIfNeeded();
   await page.evaluate(() => scrollBy(0, 200));
   await page.waitForTimeout(200);
-  const head = await page.locator('.lg-row[data-panel="plan-week"] .lg-arr-head').boundingBox();
+  const head = await page.locator('.lg-row[data-panel="pomodoro"] .lg-arr-head').boundingBox();
   {
     const f = touch(cdp);
     const x = head.x + head.width / 2;
@@ -546,10 +556,10 @@ async function arrange(theme) {
     await f.up();
     await page.waitForTimeout(500);
   }
-  ok((await rowIds(page)).join() === 'plan-week,today-list', `${name}: This week moved to the top (${(await rowIds(page)).join(', ')})`);
+  ok((await rowIds(page)).join() === 'pomodoro,today-list', `${name}: the Pomodoro moved to the top (${(await rowIds(page)).join(', ')})`);
   let g = (await api.get('/layout/today')).grids?.today;
-  ok(g && g.items['plan-week'].y < g.items['today-list'].y, `${name}: the new order is the pill’s grid order, saved on the server`);
-  ok(g.items['plan-week'].x + g.items['plan-week'].w <= 12 && g.items['today-list'].w >= 1, `${name}: with desktop columns for both panels`);
+  ok(g && g.items['pomodoro'].y < g.items['today-list'].y, `${name}: the new order is the pill’s grid order, saved on the server`);
+  ok(g.items['pomodoro'].x + g.items['pomodoro'].w <= 12 && g.items['today-list'].w >= 1, `${name}: with desktop columns for both panels`);
   ok(!!(await page.$('.lg-arranging')), `${name}: still arranging after a move`);
 
   // The height: drag the bottom handle up; Auto height puts it back.
@@ -571,10 +581,10 @@ async function arrange(theme) {
   await page.goBack();
   await page.waitForTimeout(400);
   ok(!(await page.$('.lg-arranging, .lg-arr')) && (await page.evaluate(() => location.hash)) === '#/today', `${name}: Back leaves arranging and stays on Today`);
-  ok((await rowIds(page)).join() === 'plan-week,today-list', `${name}: the order stays after arranging`);
+  ok((await rowIds(page)).join() === 'pomodoro,today-list', `${name}: the order stays after arranging`);
 
   // A tap outside leaves it; a swipe on the panels changes pill again afterwards.
-  const t2 = await page.locator('.lg-row[data-panel="plan-week"] h2').first().boundingBox();
+  const t2 = await page.locator('.lg-row[data-panel="pomodoro"] h2').first().boundingBox();
   await hold(page, cdp, t2.x + 20, t2.y + 8);
   ok(!!(await page.$('.lg-arranging')), `${name}: a long press on a title arranges`);
   await page.tap('.pl-page .focus');
@@ -734,6 +744,7 @@ if (!only || only === 'popout') {
 
 async function offlineAndFlags() {
   const name = 'offline';
+  await todayPillOfTwo();
   await api.call('DELETE', '/layout/today/grid');
   await api.call('DELETE', '/layout/today/grids/today');
   const { page, ctx } = await open(browser, { width: 1280, height: 900 }, errors, { name });
@@ -743,7 +754,7 @@ async function offlineAndFlags() {
   // A move made offline waits, and is sent when the connection is back.
   await ctx.setOffline(true);
   const h2 = await page.locator('.lg-item[data-panel="today-list"] h2').first().boundingBox();
-  const week = await box(page, 'plan-week');
+  const week = await box(page, 'pomodoro');
   await page.mouse.move(h2.x + 10, h2.y + 8);
   await page.mouse.down();
   await page.mouse.move(h2.x + 40, h2.y + 30, { steps: 4 });
@@ -809,6 +820,7 @@ async function offlineAndFlags() {
 if (!only || only === 'offline') await offlineAndFlags();
 
 console.log(errors.length ? `console errors:\n${errors.join('\n')}` : 'no console errors');
+await api.call('DELETE', '/layout/today/pills').catch(() => {}); // back to the usual pills
 await api.put('/features/free-panels', { enabled: true });
 await browser.close();
 if (errors.length) process.exit(1);
