@@ -2,10 +2,12 @@
 // square ones you can add, move, resize and remove on a page. Those are the panels of the places a
 // panel layout arranges (the grid of Today, which the Desktop page also draws, and of a project
 // page), less the fixed ones drawn above or below the grid (such as the sticky notes' layer), also those whose flag is off or that
-// another panel replaces; the panel sources of those places; and the drawn copies of the Android
-// widgets. A panel registered for more than one such place is one card that says where it can go.
-// Nothing here names a panel, so a grid panel or a grid place registered tomorrow is listed with no
-// change to the gallery; a place no group claims goes to Other.
+// another panel replaces; every kind of panel the panel sources of those places make (a note, a
+// list, a to-do list ... each its own card: PanelSourceDef.variants); and the drawn copies of the
+// Android widgets. A panel registered for more than one such place is one card that says where it
+// can go. Cards are grouped by what they are for (CONCEPTS: Notes, Lists, To-dos ...), so two panels
+// for the same thing sit side by side. A grid panel, source or grid place registered tomorrow is
+// listed with no change to the gallery; one no concept claims goes to Other.
 
 /** What the gallery reads of a registered panel (core/registry.tsx PanelDef; kept apart here so this
  *  file has no browser code and the tests can load it). */
@@ -31,12 +33,25 @@ export interface PanelDef<P = any> {
   count?: (props: P) => string | number | null | undefined;
   oneCopy?: (props: P) => string | null;
   summary?: () => string | null | undefined;
+  drawnBy?: string;
+  variant?: string;
+}
+/** core/registry.tsx PanelVariant: one kind of panel a source makes. */
+export interface PanelVariant {
+  id: string;
+  title: string;
+  kind?: string;
+  description?: string;
+  drawnBy?: string;
+  small?: boolean;
 }
 export interface PanelSourceDef {
   id: string;
   title?: string;
   order: number;
   feature?: string;
+  resolve?: (id: string) => PanelDef<any> | null;
+  variants?: PanelVariant[];
 }
 
 /** The registry as the gallery reads it (core/registry.tsx: allPlaces, allGridPlaces, allPanels, allSources). */
@@ -57,14 +72,18 @@ export interface CopyInfo {
   description?: string;
   /** The names of its versions (sizes). */
   versions: string[];
+  /** The Android code it copies. */
+  drawnBy?: string;
 }
 
 /** A version the gallery can draw: the panel as it is, its small and compact versions, its pill,
- *  a view (Board / List, a phone's short focus card), or a size of a drawn copy. */
-export type VersionKind = 'full' | 'small' | 'compact' | 'pill' | 'view' | 'android';
+ *  a view (Board / List, a phone's short focus card), a source's panel drawn on its own as the
+ *  Desktop page and a pop-out window draw it (`alone`), or a size of a drawn copy. */
+export type VersionKind = 'full' | 'small' | 'compact' | 'pill' | 'view' | 'alone' | 'android';
 
 export interface Entry {
-  /** Unique: `<place>/<panel id>`, `<place>/source:<id>` or `<place>/copy:<id>` (the first place it can go). */
+  /** Unique: `<place>/<panel id>`, `<place>/source:<id>/<variant>` (`<place>/source:<id>` for a source
+   *  that names no variants) or `<place>/copy:<id>` (the first place it can go). */
   key: string;
   /** The place it is drawn for here (its first place). */
   place: string;
@@ -76,11 +95,15 @@ export interface Entry {
   /** The flag it needs (off: still listed, marked off). */
   feature?: string;
   versions: VersionKind[];
-  /** Its group "By use". */
-  group: string;
+  /** What it is for (CONCEPTS), the default grouping. */
+  concept: string;
+  /** The code that draws it: '<file under web/src/features/>#<component>' (or a file alone), or for a drawn copy the Android code it copies. */
+  drawnBy?: string;
   description?: string;
   panel?: PanelDef<any>;
   source?: PanelSourceDef;
+  /** For a source's card: the kind of panel it shows (none: every panel the source makes). */
+  variant?: PanelVariant;
   copy?: CopyInfo;
 }
 
@@ -90,22 +113,44 @@ export interface Group {
   about: string;
 }
 
-/** The groups "By use", in order (a group with nothing in it is not shown). */
-export const GROUPS: Group[] = [
-  { id: 'day', label: 'Your day', about: 'Panels for Today. Each can also go in a pill, a pop-out window or on the Desktop page.' },
-  { id: 'projects', label: 'Projects', about: 'Panels on a project’s page. Example project: Kitchen renovation.' },
-  { id: 'files', label: 'Files on a page', about: 'One panel for each note, list, to-do or whiteboard put on Today, and each list linked to a project (panel sources).' },
-  { id: 'apps', label: 'Phone & desktop apps', about: 'The Android widgets are drawn by the phone, not the web app: these are HTML copies of their layouts, filled from the same example data. The GNOME desktop app shows the Desktop page, so its panels are the ones above.' },
-  { id: 'other', label: 'Other', about: 'Pages with a movable grid that no group claims yet. Give a new place a group in features/panel-gallery/catalogue.ts.' },
+/** What panels are for, in order: the gallery's default grouping, so every panel for one thing (every
+ *  kind of note panel, say) is side by side. A concept with nothing in it is not shown. */
+export const CONCEPTS: Group[] = [
+  { id: 'notes', label: 'Notes', about: 'Every panel that shows a note: a note file, a project’s notes, on Today, a project page or the Desktop page.' },
+  { id: 'lists', label: 'Lists', about: 'Plain lists (shopping, ideas) as panels, in full or one item at a time.' },
+  { id: 'todos', label: 'To-dos', about: 'Panels with to-dos to tick: Today’s, and each to-do list put on a page.' },
+  { id: 'habits', label: 'Habits', about: 'Habits with their check-ins.' },
+  { id: 'focus', label: 'Focus & sessions', about: 'The day’s focus, work sessions and the Pomodoro.' },
+  { id: 'board', label: 'Board', about: 'A project’s cards in their columns.' },
+  { id: 'whiteboards', label: 'Whiteboards', about: 'Sketch boards: one on Today, or a project’s list of them.' },
+  { id: 'resources', label: 'Resources & links', about: 'Links, files and linked items of a project.' },
+  { id: 'criteria', label: 'Acceptance criteria', about: 'What has to be true for a project to be done.' },
+  { id: 'widgets', label: 'Widgets', about: 'The Android widgets are drawn by the phone, not the web app: these are HTML copies of their layouts, filled from the same example data. The GNOME desktop app shows the Desktop page, whose panels are Today’s.' },
+  { id: 'other', label: 'Other', about: 'Panels no concept claims yet. Give one a concept in features/panel-gallery/catalogue.ts (CONCEPT_OF_ID).' },
 ];
 
-/** Which group each place belongs to "By use"; panel sources are Files on a page. */
-const PLACE_GROUP: Record<string, string> = {
-  today: 'day',
-  project: 'projects',
-  android: 'apps',
+/** A panel's concept from its kind (a source's panels; pickers group by it) ... */
+const CONCEPT_OF_KIND: Record<string, string> = { note: 'notes', list: 'lists', todo: 'todos', whiteboard: 'whiteboards' };
+/** ... else from its id (the same id on two pages is the same concept) ... */
+const CONCEPT_OF_ID: Record<string, string> = {
+  notes: 'notes',
+  todos: 'todos',
+  'today-list': 'todos',
+  habits: 'habits',
+  focus: 'focus',
+  pomodoro: 'focus',
+  session: 'focus',
+  sessions: 'focus',
+  board: 'board',
+  whiteboards: 'whiteboards',
+  resources: 'resources',
+  links: 'resources',
+  criteria: 'criteria',
 };
-export const groupOf = (place: string, what: Entry['what']): string => (what === 'source' ? 'files' : (PLACE_GROUP[place] ?? 'other'));
+/** ... else from where it lives; else Other. */
+const CONCEPT_OF_PLACE: Record<string, string> = { android: 'widgets' };
+export const conceptOf = (c: { kind?: string; id: string; place: string }): string =>
+  (c.kind ? CONCEPT_OF_KIND[c.kind] : undefined) ?? CONCEPT_OF_ID[c.id] ?? CONCEPT_OF_PLACE[c.place] ?? 'other';
 
 /** The page each place is on, for "By page" (a place not named here shows as its own name). */
 export const PAGES: Record<string, string> = {
@@ -121,7 +166,7 @@ export const pageRank = (place: string) => {
 };
 
 /** Where a place's panels can go, as the small tags on a card (the Desktop page draws Today's panels). */
-const WHERE: Record<string, string[]> = { today: ['Today', 'Desktop'], project: ['Project'] };
+const WHERE: Record<string, string[]> = { today: ['Today', 'Desktop'], project: ['Project'], android: ['Phone widget'] };
 export const whereOf = (places: string[]): string[] => [...new Set(places.flatMap((p) => WHERE[p] ?? [p.replace(/^./, (c) => c.toUpperCase())]))];
 
 /** A panel of a grid place that sits in the grid: not drawn above or below it (`fixed`). */
@@ -147,7 +192,18 @@ export const hasViews = (place: string, id: string) => !!PANEL_VIEWS[`${place}/$
 
 const titleOf = (p: { id: string; title?: string }) => p.title ?? p.id.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
-/** Every grid panel, panel source and drawn copy, each once (an `override` keeps one entry, as the registry does). */
+/** The versions of a source's panel: as it is, small, in a pill (on Today), and drawn on its own by
+ *  `resolve` where the Desktop page can hold it. */
+function sourceVersions(place: string, s: PanelSourceDef, v?: PanelVariant): VersionKind[] {
+  const out: VersionKind[] = ['full'];
+  if (!v || v.small) out.push('small');
+  if (place === 'today') out.push('pill');
+  if (s.resolve && whereOf([place]).includes('Desktop')) out.push('alone');
+  return out;
+}
+
+/** Every grid panel, every kind of panel each panel source makes, and every drawn copy, each once
+ *  (an `override` keeps one entry, as the registry does). */
 export function catalogue(reg: RegistryView, copies: CopyInfo[] = []): Entry[] {
   const out: Entry[] = [];
   const grid = new Set(reg.gridPlaces());
@@ -155,16 +211,56 @@ export function catalogue(reg: RegistryView, copies: CopyInfo[] = []): Entry[] {
     for (const p of reg.panels(place).filter(isGridPanel)) {
       const same = out.find((e) => e.what === 'panel' && samePanel(e.panel!, p));
       if (same) same.places.push(place);
-      else out.push({ key: `${place}/${p.id}`, place, places: [place], id: p.id, title: titleOf(p), what: 'panel', feature: p.feature, versions: versionsOf(place, p), group: groupOf(place, 'panel'), description: p.description, panel: p });
+      else
+        out.push({
+          key: `${place}/${p.id}`,
+          place,
+          places: [place],
+          id: p.id,
+          title: titleOf(p),
+          what: 'panel',
+          feature: p.feature,
+          versions: versionsOf(place, p),
+          concept: conceptOf({ kind: p.kind, id: p.id, place }),
+          drawnBy: p.drawnBy,
+          description: p.description,
+          panel: p,
+        });
     }
     for (const s of reg.sources(place)) {
-      out.push({ key: `${place}/source:${s.id}`, place, places: [place], id: s.id, title: `${titleOf(s)} (one panel per file)`, what: 'source', feature: s.feature, versions: ['full', 'small', 'pill'], group: groupOf(place, 'source'), source: s });
+      // A source that names no variants is one card with every panel it makes.
+      for (const v of s.variants?.length ? s.variants : [undefined]) {
+        out.push({
+          key: v ? `${place}/source:${s.id}/${v.id}` : `${place}/source:${s.id}`,
+          place,
+          places: [place],
+          id: s.id,
+          title: v ? v.title : `${titleOf(s)} (one panel per file)`,
+          what: 'source',
+          feature: s.feature,
+          versions: sourceVersions(place, s, v),
+          concept: conceptOf({ kind: v?.kind, id: s.id, place }),
+          drawnBy: v?.drawnBy,
+          description: v?.description,
+          source: s,
+          variant: v,
+        });
+      }
     }
   }
   for (const c of copies) {
-    out.push({ key: `${c.place}/copy:${c.id}`, place: c.place, places: [c.place], id: c.id, title: c.title, what: 'copy', versions: ['android'], group: groupOf(c.place, 'copy'), description: c.description, copy: c });
+    out.push({ key: `${c.place}/copy:${c.id}`, place: c.place, places: [c.place], id: c.id, title: c.title, what: 'copy', versions: ['android'], concept: conceptOf({ id: c.id, place: c.place }), drawnBy: c.drawnBy, description: c.description, copy: c });
   }
   return out;
+}
+
+/** A `drawnBy` as a card shows it: the file's name and the component ('OnToday.tsx · NotePanel'; an
+ *  index file with its folder: 'whiteboards/index.tsx · TodayBoard'). */
+export function drawnByLabel(d?: string): string | null {
+  if (!d) return null;
+  const [file, part] = d.split('#');
+  const name = /(^|\/)index\.\w+$/.test(file) ? file.split('/').slice(-2).join('/') : file.split('/').pop()!;
+  return part ? `${name} · ${part}` : name;
 }
 
 /** Small words on a card: what the registry says about the panel. */
@@ -187,7 +283,7 @@ export function tagsOf(e: Entry, flags: Record<string, boolean>): { text: string
 export function matches(e: Entry, q: string): boolean {
   const s = q.trim().toLowerCase();
   if (!s) return true;
-  return [e.title, e.id, ...e.places, ...e.places.map(pageOf), ...whereOf(e.places), e.description ?? '', e.feature ?? ''].some((x) => x.toLowerCase().includes(s));
+  return [e.title, e.id, e.variant?.id ?? '', e.concept, e.drawnBy ?? '', ...e.places, ...e.places.map(pageOf), ...whereOf(e.places), e.description ?? '', e.feature ?? ''].some((x) => x.toLowerCase().includes(s));
 }
 
 /** The version filter chips. */
@@ -198,5 +294,9 @@ export const VERSION_CHIPS: { id: VersionKind | 'all'; label: string }[] = [
   { id: 'compact', label: 'Compact' },
   { id: 'pill', label: 'Pill' },
   { id: 'view', label: 'Views' },
+  { id: 'alone', label: 'Desktop / window' },
   { id: 'android', label: 'Android' },
 ];
+
+/** The id of an entry's card on the page. */
+export const cardId = (e: Entry) => `pg-${e.key.replace(/[^\w-]/g, '_')}`;

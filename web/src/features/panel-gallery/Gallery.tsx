@@ -1,12 +1,13 @@
-// The Panel gallery page (D72, #/panels): every panel you can put on a page, grouped by use or by page, each
-// as a card with its versions side by side, drawn by the panels' own code with example data. Desktop
-// first; on a phone the rail goes and the cards stack.
+// The Panel gallery page (D72, #/panels): every panel you can put on a page, grouped by what it is for
+// (By concept: every kind of note panel side by side, say, to spot two that do the same) or by page,
+// each as a card with where it lives, the code that draws it and its versions side by side, drawn by
+// the panels' own code with example data. Desktop first; on a phone the rail goes and the cards stack.
 
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useFlags } from '../../core/features';
 import { allGridPlaces, allPanels, allPlaces, allSources } from '../../core/registry';
 import { useSignal } from '../../core/signal';
-import { catalogue, GROUPS, matches, pageOf, pageRank, VERSION_CHIPS, type Entry, type VersionKind } from './catalogue';
+import { cardId, catalogue, CONCEPTS, drawnByLabel, matches, pageOf, pageRank, VERSION_CHIPS, whereOf, type Entry, type VersionKind } from './catalogue';
 import { blocked, fixtures, galleryMode, misses } from './sandbox';
 import { Specimen } from './Specimen';
 import { WIDGET_COPIES } from './widgets';
@@ -14,10 +15,47 @@ import { WIDGET_COPIES } from './widgets';
 /** Every entry, from the registry as it is now (the gallery's whole list; the test reads it too). */
 export const galleryEntries = (): Entry[] => catalogue({ places: allPlaces, gridPlaces: allGridPlaces, panels: allPanels, sources: allSources }, WIDGET_COPIES);
 
-/** Open at first: the groups (and pages) a desktop draws at once (the rest unfold on a tap, to keep the page light). */
-const OPEN_FIRST = new Set(['day', 'projects', 'page-today', 'page-project']);
+/** Open at first: the concepts (and pages) a desktop draws at once (the rest unfold on a tap, to keep the page light). */
+const OPEN_FIRST = new Set(['notes', 'lists', 'todos', 'page-today']);
 
 type Section = { id: string; label: string; about?: string; entries: Entry[] };
+
+/** The top of a concept: each kind of panel for it in one line (name · where · code), so two that do the same show at a glance. */
+function Compare({ entries, onPick }: { entries: Entry[]; onPick: (e: Entry) => void }) {
+  if (entries.length < 2) return null;
+  return (
+    <table class="pg-compare">
+      <thead>
+        <tr>
+          <th>Panel</th>
+          <th>Where</th>
+          <th>Drawn by</th>
+        </tr>
+      </thead>
+      <tbody>
+        {entries.map((e) => (
+          <tr key={e.key}>
+            <td>
+              <a
+                href="#/panels"
+                onClick={(ev) => {
+                  ev.preventDefault();
+                  onPick(e);
+                }}
+              >
+                {e.title}
+              </a>
+            </td>
+            <td>{whereOf(e.places).join(' · ')}</td>
+            <td>
+              <code>{drawnByLabel(e.drawnBy) ?? '—'}</code>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 export function GalleryPage() {
   // Reached without loading the page again (the hash changed under a running app): index.tsx reloads.
@@ -34,7 +72,7 @@ function Gallery() {
   const stopped = useSignal(blocked);
   const entries = useMemo(galleryEntries, []);
   const [q, setQ] = useState('');
-  const [by, setBy] = useState<'use' | 'page'>('use');
+  const [by, setBy] = useState<'concept' | 'page'>('concept');
   const [only, setOnly] = useState<VersionKind | 'all'>('all');
   const [showOff, setShowOff] = useState(true);
   const [open, setOpen] = useState<Set<string>>(() => new Set(OPEN_FIRST));
@@ -44,8 +82,8 @@ function Gallery() {
 
   const shown = entries.filter((e) => matches(e, q) && (showOff || !e.feature || flags[e.feature]) && (only === 'all' || e.versions.includes(only)));
   const sections: Section[] =
-    by === 'use'
-      ? GROUPS.map((g) => ({ id: g.id, label: g.label, about: g.about, entries: shown.filter((e) => e.group === g.id) }))
+    by === 'concept'
+      ? CONCEPTS.map((g) => ({ id: g.id, label: g.label, about: g.about, entries: shown.filter((e) => e.concept === g.id) }))
       : [...new Set(entries.flatMap((e) => e.places))]
           .sort((a, b) => pageRank(a) - pageRank(b) || a.localeCompare(b))
           .map((place) => ({ id: `page-${place}`, label: pageOf(place), about: `Place “${place}”.`, entries: shown.filter((e) => e.places.includes(place)) }));
@@ -58,12 +96,13 @@ function Gallery() {
     setOpen((s) => new Set([...s, id]));
     requestAnimationFrame(() => document.getElementById(`pg-group-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
+  const pick = (e: Entry) => document.getElementById(cardId(e))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   return (
     <div class="pg-page">
       <nav class="pg-rail" aria-label="Groups">
         <div class="pg-brand">Panel gallery</div>
-        <span class="pg-lbl">{by === 'use' ? 'Groups' : 'Pages'}</span>
+        <span class="pg-lbl">{by === 'concept' ? 'Concepts' : 'Pages'}</span>
         {visible.map((s) => (
           <a
             key={s.id}
@@ -102,8 +141,8 @@ function Gallery() {
           </h1>
           <input class="pg-search" type="search" placeholder="Search panels…" aria-label="Search panels" value={q} onInput={(ev) => setQ((ev.target as HTMLInputElement).value)} />
           <div class="pg-seg" role="group" aria-label="Group">
-            <button class={by === 'use' ? 'on' : ''} aria-pressed={by === 'use'} onClick={() => setBy('use')}>
-              By use
+            <button class={by === 'concept' ? 'on' : ''} aria-pressed={by === 'concept'} onClick={() => setBy('concept')}>
+              By concept
             </button>
             <button class={by === 'page' ? 'on' : ''} aria-pressed={by === 'page'} onClick={() => setBy('page')}>
               By page
@@ -140,6 +179,7 @@ function Gallery() {
               </button>
             </header>
             {s.about && <p class="pg-gabout">{s.about}</p>}
+            {by === 'concept' && <Compare entries={s.entries} onPick={(e) => (isOpen(s.id) ? pick(e) : jump(s.id))} />}
             {isOpen(s.id) ? (
               <div class="pg-specs">
                 {s.entries.map((e) => (

@@ -1,10 +1,11 @@
 // The Panel gallery (DECISIONS D72): it lists every real panel (the grid panels of the places a panel
-// layout arranges: Today and a project page) and every panel source, each once, with no hand-kept
-// list (so a new panel cannot be missed), and its example-data sandbox never lets a change reach the
-// server or the offline queue.
+// layout arranges: Today and a project page) and every kind of panel each panel source makes, each
+// once, with no hand-kept list in the gallery (so a new panel cannot be missed), grouped by concept
+// with the code that draws each, and its example-data sandbox never lets a change reach the server
+// or the offline queue.
 import { describe, expect, it, vi } from 'vitest';
 import fixtures from '../web/src/features/panel-gallery/fixtures.json';
-import { catalogue, GROUPS, whereOf, type Entry, type RegistryView } from '../web/src/features/panel-gallery/catalogue';
+import { catalogue, CONCEPTS, whereOf, type Entry, type RegistryView } from '../web/src/features/panel-gallery/catalogue';
 import { findAnswer, makeSandbox, shiftDates, shiftFor, type Fixtures } from '../web/src/features/panel-gallery/fixtures';
 import { load, realRegistry } from './web-registry';
 
@@ -21,6 +22,16 @@ function registeredInSource(): { place: string; id: string; source: boolean }[] 
   }
   return out;
 }
+
+/** Every kind of panel each panel source can make, one for each code path its panels take (read from
+ *  the sources' code: OnToday.tsx itemPanel, ListSettings.tsx LinkedList, ListBody.tsx ListPanel,
+ *  whiteboards/index.tsx TodayBoard). A new source, or a new branch, fails here until it is listed
+ *  and has a card. */
+const SOURCE_KINDS: Record<string, string[]> = {
+  'today/on-today': ['note', 'project-notes', 'list', 'todo', 'one-at-a-time'],
+  'today/whiteboards': ['whiteboard'],
+  'project/linked-lists': ['note', 'list', 'todo', 'one-at-a-time'],
+};
 
 /** The entries that show a place's panel. */
 const showing = (list: Entry[], place: string, id: string) => list.filter((e) => e.what === 'panel' && e.id === id && e.places.includes(place));
@@ -39,7 +50,10 @@ describe('Panel gallery: the list', () => {
         if (p.fixed) expect(n, `${place}/${p.id} is not a grid panel`).toBe(0);
         else expect(n, `${place}/${p.id}`).toBe(1);
       }
-      for (const s of reg.sources(place)) expect(list.filter((e) => e.key === `${place}/source:${s.id}`), `${place}/source:${s.id}`).toHaveLength(1);
+      for (const s of reg.sources(place)) {
+        const keys = s.variants?.length ? s.variants.map((v) => `${place}/source:${s.id}/${v.id}`) : [`${place}/source:${s.id}`];
+        for (const k of keys) expect(list.filter((e) => e.key === k), k).toHaveLength(1);
+      }
     }
     // What the source registers for those places is in the registry the gallery reads.
     for (const r of found.filter((r) => reg.gridPlaces().includes(r.place)))
@@ -60,7 +74,7 @@ describe('Panel gallery: the list', () => {
     // Kept: the always-shown ones, and the Android widget copies.
     expect(showing(list, 'today', 'focus')).toHaveLength(1);
     expect(showing(list, 'project', 'board')).toHaveLength(1);
-    expect(catalogue(reg, [{ id: 'w', title: 'W', place: 'android', versions: ['4×2'] }]).find((e) => e.key === 'android/copy:w')?.group).toBe('apps');
+    expect(catalogue(reg, [{ id: 'w', title: 'W', place: 'android', versions: ['4×2'] }]).find((e) => e.key === 'android/copy:w')?.concept).toBe('widgets');
   });
 
   it('shows a panel registered for two grid places once, with both places', () => {
@@ -99,15 +113,83 @@ describe('Panel gallery: the list', () => {
     expect(by('today/gallery-test-off')?.feature).toBe('no-such-flag');
     expect(by('today/gallery-test-fixed')).toBeUndefined();
     expect(by('brand-new-place/gallery-test-elsewhere')).toBeUndefined();
-    expect(by('brand-new-grid/gallery-test-grid')?.group).toBe('other');
-    expect(by('project/source:gallery-test-source')?.group).toBe('files');
-    expect(GROUPS.map((g) => g.id)).toContain('other');
+    expect(by('brand-new-grid/gallery-test-grid')?.concept).toBe('other');
+    expect(by('project/source:gallery-test-source')?.concept).toBe('other');
+    expect(CONCEPTS.map((g) => g.id)).toContain('other');
+    registerPanelSource('project', {
+      id: 'gallery-test-kinds',
+      order: 1,
+      variants: [{ id: 'a', title: 'A', kind: 'note' }, { id: 'b', title: 'B', kind: 'todo' }],
+      Provide: ({ children }: { children: (p: unknown[]) => unknown }) => children([]),
+    });
+    const kinds = catalogue(reg).filter((e) => e.id === 'gallery-test-kinds');
+    expect(kinds.map((e) => [e.key, e.concept])).toEqual([
+      ['project/source:gallery-test-kinds/a', 'notes'],
+      ['project/source:gallery-test-kinds/b', 'todos'],
+    ]);
   });
 
-  it('has a group for every grid place in use today, so nothing lands in Other', async () => {
+  it('gives every panel in use today a concept, so nothing lands in Other', async () => {
     const reg = await realRegistry();
-    const other = catalogue(reg).filter((e) => e.group === 'other' && !e.key.includes('gallery-test'));
+    const other = catalogue(reg).filter((e) => e.concept === 'other' && !e.key.includes('gallery-test'));
     expect(other.map((e) => e.key)).toEqual([]);
+  });
+});
+
+describe('Panel gallery: every kind of panel, by concept', () => {
+  it('has a card for every kind of panel each source can make', async () => {
+    const reg = await realRegistry();
+    const list = catalogue(reg);
+    const sources = reg.gridPlaces().flatMap((place) => reg.sources(place).map((s) => ({ place, s })));
+    expect(sources.map(({ place, s }) => `${place}/${s.id}`).filter((k) => !k.includes('gallery-test')).sort()).toEqual(Object.keys(SOURCE_KINDS).sort());
+    for (const [key, kinds] of Object.entries(SOURCE_KINDS)) {
+      const [place, id] = key.split('/');
+      const s = reg.sources(place).find((x) => x.id === id)!;
+      expect((s.variants ?? []).map((v) => v.id), key).toEqual(kinds);
+      for (const k of kinds) expect(list.filter((e) => e.key === `${place}/source:${id}/${k}`), `${key} ${k}`).toHaveLength(1);
+    }
+  });
+
+  it('draws each kind from its source’s own branch, and the example data has one of each', async () => {
+    await realRegistry();
+    const { onTodayVariant } = await load('../web/src/features/today-panels/OnToday');
+    const { listVariant } = await load('../web/src/features/today-panels/ListBody');
+    // Every branch a list can take is a listed kind.
+    for (const kind of ['note', 'list', 'todo']) for (const display of ['full', 'one']) expect(SOURCE_KINDS['project/linked-lists']).toContain(listVariant({ kind, display }));
+    for (const type of ['note', 'list']) for (const kind of ['note', 'project', 'list', 'todo']) for (const display of ['full', 'one']) expect(SOURCE_KINDS['today/on-today']).toContain(onTodayVariant({ type, kind, display }));
+    // The example story has a file of every kind on each page, so no card says "no example data".
+    const onToday = F.answers['/today-panels'] as { type: string; kind: string; display?: string }[];
+    expect([...new Set(onToday.map(onTodayVariant))].sort()).toEqual([...SOURCE_KINDS['today/on-today']].sort());
+    const project = F.answers[`/projects/${F.refs.project}/full`] as { lists: { id: string; kind: string; display: string }[] };
+    expect([...new Set(project.lists.map(listVariant))].sort()).toEqual([...SOURCE_KINDS['project/linked-lists']].sort());
+    expect((F.answers['/whiteboards?show_today=true'] as unknown[]).length).toBeGreaterThan(0);
+    // ... and each loads on its own, as the Desktop page and a pop-out window draw it.
+    for (const l of [...onToday.filter((i) => i.type === 'list'), ...project.lists] as { id: string }[]) expect(F.answers[`/lists/${l.id}/full`], l.id).toBeTruthy();
+  });
+
+  it('says which code draws every card, and that code is there', async () => {
+    const reg = await realRegistry();
+    const { WIDGET_COPIES } = await load('../web/src/features/panel-gallery/widgets');
+    const list = catalogue(reg, WIDGET_COPIES).filter((e) => !e.key.includes('gallery-test'));
+    for (const e of list) {
+      expect(e.drawnBy, e.key).toBeTruthy();
+      const [file, component] = e.drawnBy!.split('#');
+      const text = SOURCES[`../web/src/features/${file}`];
+      expect(text, `${e.key}: ${file}`).toBeTruthy();
+      if (component) expect(text, `${e.key}: ${component} in ${file}`).toMatch(new RegExp(`(function|const|class) ${component}\\b`));
+    }
+  });
+
+  it('puts every kind of note panel side by side under Notes (the owner’s two note panels among them)', async () => {
+    const reg = await realRegistry();
+    const notes = catalogue(reg).filter((e) => e.concept === 'notes');
+    expect(notes.map((e) => e.key)).toEqual(expect.arrayContaining(['project/notes', 'project/source:linked-lists/note', 'today/source:on-today/note', 'today/source:on-today/project-notes']));
+    expect(notes.find((e) => e.key === 'project/source:linked-lists/note')?.drawnBy).toBe('today-panels/ListSettings.tsx#LinkedList');
+    expect(notes.find((e) => e.key === 'project/notes')?.drawnBy).toBe('today-panels/OnToday.tsx#NotePanel');
+    const lists = catalogue(reg).filter((e) => e.concept === 'lists').map((e) => e.key);
+    expect(lists).toEqual(expect.arrayContaining(['today/source:on-today/list', 'project/source:linked-lists/list', 'today/source:on-today/one-at-a-time']));
+    const todos = catalogue(reg).filter((e) => e.concept === 'todos').map((e) => e.key);
+    expect(todos).toEqual(expect.arrayContaining(['today/todos', 'today/today-list', 'today/source:on-today/todo', 'project/source:linked-lists/todo']));
   });
 });
 

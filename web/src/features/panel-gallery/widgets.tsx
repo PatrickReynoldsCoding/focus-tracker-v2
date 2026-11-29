@@ -255,6 +255,7 @@ export const WIDGET_COPIES: WidgetCopy[] = [
     title: 'Today widget',
     description: 'No top bar: the list starts at the top, with ↗ (open the app), ⚙ and + in the top-right corner on its first row’s line. Habits as tiles two to a row at every width (or one row each in the List look) under category headings that fold, a line, then the to-dos and cards with no “From” dates; ✕ is Not today. From /api/status.',
     source: 'TodayWidget, TodayRows (D71)',
+    drawnBy: 'panel-gallery/widgets.tsx#TodayWidget',
     versions: ['Wide · tiles · to-dos below', 'Wide · list · to-dos above', 'Compact · tiles · to-dos above', 'Narrow (2 icons wide) · tiles', 'Narrow (2 icons wide) · list'],
     sizes: [
       { label: 'Wide · tiles · to-dos below', width: 'WIDE' },
@@ -271,6 +272,7 @@ export const WIDGET_COPIES: WidgetCopy[] = [
     title: 'Files widget',
     description: 'A folder’s, a tag’s or every file as Keep-like cards with the start of each; a to-do’s items tick from the widget. From /api/widget/files.',
     source: 'FilesWidget (D44)',
+    drawnBy: 'panel-gallery/widgets.tsx#FilesWidget',
     versions: ['Wide', 'Compact', 'Narrow'],
     sizes: [
       { label: 'Wide', width: 'WIDE' },
@@ -285,6 +287,7 @@ export const WIDGET_COPIES: WidgetCopy[] = [
     title: 'Single file widget',
     description: 'One note’s text, or one list’s or to-do’s items (a to-do ticks). From /api/widget/file/<kind>/<id>.',
     source: 'SingleFileWidget (D44)',
+    drawnBy: 'panel-gallery/widgets.tsx#SingleFileWidget',
     versions: ['A list', 'A note', 'A to-do · narrow'],
     sizes: [
       { label: 'A list', width: 'COMPACT', opts: { kind: 'list' } },

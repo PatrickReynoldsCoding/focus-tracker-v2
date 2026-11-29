@@ -160,6 +160,20 @@ async function seed() {
   const kfull = await get(`/lists/${keep.id}/full`);
   for (const t of ['Rest is part of the work.', 'One room at a time.', 'Good enough is good enough.']) await post('/tasks', { list_id: keep.id, column_id: kfull.columns[0].id, title: t });
 
+  // Files linked to the project, one of each kind the project page draws (the linked-lists source's
+  // variants: a note, a plain list, a to-do list, a list one at a time), and the project's own notes on Today.
+  const tileNote = await post('/lists', { name: 'Tile ideas', kind: 'note', project_id: kitchen.id });
+  await put(`/notes/of/list/${tileNote.id}`, { body: 'Metro tiles, grey grout.\nAsk for an offcut to try against the paint.' });
+  const tools = await post('/lists', { name: 'Tools to borrow', kind: 'list', color: 'blue', project_id: kitchen.id });
+  const tfull = await get(`/lists/${tools.id}/full`);
+  for (const t of ['Tile cutter', 'Spirit level', 'Grout float']) await post('/tasks', { list_id: tools.id, column_id: tfull.columns[0].id, title: t });
+  const plumberList = await post('/lists', { name: 'Before the plumber comes', kind: 'todo', color: 'red', project_id: kitchen.id });
+  for (const t of ['Clear under the sink', 'Turn the water off at the stopcock']) await post('/todos', { title: t, list_id: plumberList.id });
+  const tips = await post('/lists', { name: 'Kitchen tips', kind: 'list', display: 'one', color: 'yellow', project_id: kitchen.id });
+  const tipsFull = await get(`/lists/${tips.id}/full`);
+  for (const t of ['Measure twice, cut once.', 'Seal the grout after a week.']) await post('/tasks', { list_id: tips.id, column_id: tipsFull.columns[0].id, title: t });
+  await put('/today-panels/show', { project_id: kitchen.id, on: true });
+
   await put('/focus', { project_id: kitchen.id });
   await post('/session/start', { project_id: kitchen.id, planned_min: 60 });
   await post('/pomodoro/start', {});
@@ -223,6 +237,8 @@ async function recordPages(refs) {
   for (const p of ['/status', '/today/list', '/widget/files?folder=root&deep=1&sort=changed', `/widget/file/list/${refs.list}`, `/widget/file/note/${refs.note}`, `/widget/file/todo/${refs.todo}`]) {
     store[p] = await get(p);
   }
+  // Every list, note and to-do list as it loads itself (the Desktop page and a pop-out window draw a file's panel on its own).
+  for (const l of await get('/lists')) store[`/lists/${l.id}/full`] = await get(`/lists/${l.id}/full`);
   return store;
 }
 

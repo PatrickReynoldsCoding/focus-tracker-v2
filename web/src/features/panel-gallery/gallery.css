@@ -37,7 +37,8 @@
 .pg-fold { display: inline-flex; align-items: baseline; gap: 8px; border: 0; background: transparent; padding: 4px 0; min-height: 36px; text-align: left; }
 .pg-fold h2 { font-size: 1.1rem; }
 .pg-gabout { margin: 0 0 4px; color: var(--muted); max-width: 80ch; font-size: 0.9rem; }
-.pg-specs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 640px), 1fr)); gap: 14px; align-items: start; }
+/* Two cards side by side on a desktop, so panels for the same thing can be compared; a card's versions scroll sideways. */
+.pg-specs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 14px; align-items: start; }
 
 .pg-spec { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; min-width: 0; box-shadow: var(--shadow); scroll-margin-top: 12px; }
 .pg-spec.wide { grid-column: 1 / -1; }
@@ -54,6 +55,14 @@
 .pg-t.flag { color: var(--accent); }
 .pg-t.off { color: var(--danger); border: 1px dashed var(--danger); }
 .pg-about { margin: 8px 12px 0; color: var(--muted); font-size: 0.85rem; }
+.pg-drawn { font-size: 0.72rem; padding: 2px 7px; border-radius: 6px; background: var(--surface-2); color: var(--fg); white-space: nowrap; }
+
+/* A concept's kinds of panel in one table (Gallery.tsx Compare). */
+.pg-compare { border-collapse: collapse; font-size: 0.85rem; max-width: 900px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.pg-compare th, .pg-compare td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.pg-compare th { font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.pg-compare tr:last-child td { border-bottom: 0; }
+.pg-compare code { font-size: 0.78rem; }
 
 .pg-vars { display: flex; gap: 16px; padding: 12px; overflow-x: auto; align-items: flex-start; }
 .pg-var { display: flex; flex-direction: column; gap: 6px; flex: none; max-width: 100%; }
@@ -153,4 +162,5 @@
   .pg-back { display: inline-block; }
   .pg-main { padding: 14px 16px 32px; }
   .pg-search { width: 100%; }
+  .pg-compare { display: block; overflow-x: auto; }
 }

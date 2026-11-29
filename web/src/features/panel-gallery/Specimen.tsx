@@ -1,11 +1,12 @@
-// One card of the Panel gallery (D72): a panel (or a panel source's panels, or a drawn copy) with where
-// it can go and its versions side by side, each drawn by the panel's own code with the example data.
+// One card of the Panel gallery (D72): a panel (or one kind of panel a source makes, or a drawn copy)
+// with where it can go, the code that draws it and its versions side by side, each drawn by the
+// panel's own code with the example data.
 
 import { Component, type ComponentChildren, type VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useFlags } from '../../core/features';
 import { placeDef, type PanelDef, type PanelSourceDef as RegistrySource } from '../../core/registry';
-import { hasViews, tagsOf, whereOf, type Entry, type VersionKind } from './catalogue';
+import { cardId, drawnByLabel, hasViews, tagsOf, whereOf, type Entry, type VersionKind } from './catalogue';
 import type { Fixtures } from './fixtures';
 import type { WidgetCopy } from './widgets';
 
@@ -101,6 +102,12 @@ function Pill({ p, props }: { p: PanelDef<any>; props: any }) {
   );
 }
 
+/** A source's panel drawn on its own, as the Desktop page and a pop-out window draw it (`resolve`: it loads its own data). */
+function Alone({ e, p, props }: { e: Entry; p: PanelDef<any>; props: any }) {
+  const alone = (e.source as RegistrySource<any> | undefined)?.resolve?.(p.id);
+  return alone ? alone.render(props) : <p class="pg-none">This source cannot draw it on its own.</p>;
+}
+
 /** The versions of one panel, given its props. */
 function Versions({ e, p, props, only }: { e: Entry; p: PanelDef<any>; props: any; only: VersionKind | 'all' }) {
   const want = (k: VersionKind) => only === 'all' || only === k || (only === 'view' && k === 'full');
@@ -123,7 +130,7 @@ function Versions({ e, p, props, only }: { e: Entry; p: PanelDef<any>; props: an
       </Frame>,
     );
   }
-  if (p.small && want('small'))
+  if (e.versions.includes('small') && want('small'))
     out.push(
       <Frame key="small" label="Small (under 420 px)" width={SMALL_PX}>
         {p.render(props)}
@@ -135,10 +142,16 @@ function Versions({ e, p, props, only }: { e: Entry; p: PanelDef<any>; props: an
         {p.compact(props)}
       </Frame>,
     );
-  if (p.count && want('pill'))
+  if (e.versions.includes('pill') && want('pill'))
     out.push(
       <Frame key="pill" label="Pill">
         <Pill p={p} props={props} />
+      </Frame>,
+    );
+  if (e.versions.includes('alone') && want('alone'))
+    out.push(
+      <Frame key="alone" label="On the Desktop / in a window" width={width}>
+        <Alone e={e} p={p} props={props} />
       </Frame>,
     );
   return <>{out}</>;
@@ -151,20 +164,22 @@ function PanelBody({ e, f, only }: { e: Entry; f: Fixtures; only: VersionKind | 
   return <Versions e={e} p={p} props={props} only={only} />;
 }
 
-/** A panel source: every panel it makes from the example data, each with its versions. */
+/** A panel source's card: the first panel of its kind (`variant`) the source makes from the example
+ *  data, with its versions; for a source that names no kinds, every panel it makes. */
 function SourceBody({ e, f, only }: { e: Entry; f: Fixtures; only: VersionKind | 'all' }) {
   const { props, error } = usePlaceProps(e.place, f);
   const S = e.source as RegistrySource<any>;
   if (!props) return <p class="pg-none">{error ?? 'Loading the example data…'}</p>;
   return (
     <S.Provide props={props}>
-      {(panels) =>
-        panels.length ? (
+      {(all) => {
+        const panels = e.variant ? all.filter((p) => p.variant === e.variant!.id).slice(0, 1) : all;
+        return panels.length ? (
           <div class="pg-subs">
             {panels.map((p) => (
               <div key={p.id} class="pg-sub">
                 <div class="pg-subhead">
-                  <b>{p.title ?? p.id}</b>
+                  <b>{e.variant ? `Example: ${p.title ?? p.id}` : (p.title ?? p.id)}</b>
                   <span class="pg-id">{[p.kind, p.id].filter(Boolean).join(' · ')}</span>
                 </div>
                 <div class="pg-vars">
@@ -174,9 +189,9 @@ function SourceBody({ e, f, only }: { e: Entry; f: Fixtures; only: VersionKind |
             ))}
           </div>
         ) : (
-          <p class="pg-none">No example data yet: the example story has no file for this source on this page.</p>
-        )
-      }
+          <p class="pg-none">No example data yet: the example story has no {e.variant ? `“${e.variant.id}” ` : ''}file for this source on this page.</p>
+        );
+      }}
     </S.Provide>
   );
 }
@@ -197,22 +212,26 @@ function CopyBody({ e, f, only }: { e: Entry; f: Fixtures; only: VersionKind | '
 
 export function Specimen({ e, f, only }: { e: Entry; f: Fixtures; only: VersionKind | 'all' }) {
   const flags = useFlags();
-  const wide = e.what === 'source' || e.what === 'copy' || !!e.panel?.wide;
+  const wide = e.what === 'copy' || !!e.panel?.wide || (e.what === 'source' && !e.variant);
+  const drawn = drawnByLabel(e.drawnBy);
   return (
-    <article class={`pg-spec${wide ? ' wide' : ''}`} data-key={e.key} id={`pg-${e.key.replace(/[^\w-]/g, '_')}`}>
+    <article class={`pg-spec${wide ? ' wide' : ''}`} data-key={e.key} id={cardId(e)}>
       <header class="pg-sh">
         <b>{e.title}</b>
         <span class="pg-id">
-          {e.place} · {e.what === 'source' ? `source ${e.id}` : e.what === 'copy' ? (e.copy as WidgetCopy).source : e.id}
+          {e.place} · {e.what === 'source' ? `source ${e.id}${e.variant ? ` · ${e.variant.id}` : ''}` : e.what === 'copy' ? (e.copy as WidgetCopy).source : e.id}
         </span>
-        {e.what !== 'copy' && (
-          <span class="pg-where" aria-label="Where it can go">
-            {whereOf(e.places).map((w) => (
-              <span key={w} class="pg-w">
-                {w}
-              </span>
-            ))}
-          </span>
+        <span class="pg-where" aria-label="Where it lives">
+          {whereOf(e.places).map((w) => (
+            <span key={w} class="pg-w">
+              {w}
+            </span>
+          ))}
+        </span>
+        {drawn && (
+          <code class="pg-drawn" title={`Drawn by web/src/features/${e.drawnBy!.replace('#', ' → ')}`}>
+            {drawn}
+          </code>
         )}
         <span class="pg-tags">
           {tagsOf(e, flags).map((t) => (
