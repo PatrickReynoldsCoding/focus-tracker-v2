@@ -535,6 +535,11 @@ export function allPlaces(): string[] {
 export function allPanels(place: string): PanelDef<any>[] {
   return [...(panels[place] ?? [])].sort((a, b) => a.order - b.order);
 }
+/** The places some panel layout arranges (registerPanelLayout), whatever its flag: the pages whose
+ *  panels sit in a movable grid, which can be added, removed and moved (the Panel gallery). */
+export function allGridPlaces(): string[] {
+  return [...new Set(layouts.flatMap((l) => l.places))];
+}
 /** Every panel source of a place, in order, whatever its flag (the Panel gallery). */
 export function allSources(place: string): PanelSourceDef<any>[] {
   return [...(sources[place] ?? [])].sort((a, b) => a.order - b.order);
