@@ -1,0 +1,5 @@
+<resources>
+    <!-- One of the Today widget's three corner icons (↗ ⚙ +, D71); TodayWidget pads the list's first row by three of them. -->
+    <dimen name="today_icon">28dp</dimen>
+    <dimen name="today_icon_narrow">24dp</dimen>
+</resources>

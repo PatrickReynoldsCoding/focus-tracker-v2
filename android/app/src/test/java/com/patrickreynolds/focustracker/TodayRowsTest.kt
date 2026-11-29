@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The Today widget's rows (D70, D71): habit tiles under category headings, a divider, then the to-dos (or the other way round). */
+/** The Today widget's rows (D70, D71): habit tiles under category headings, a divider, then the to-dos (or the other way round); no top bar, so no session line. */
 class TodayRowsTest {
     private val status = """{"mode":"personal","day":"2026-11-27","todos_due":[],"habits_left":[],"notifications":[],
       "today_list":{"left":3,"done":0,"items":[
@@ -33,9 +33,9 @@ class TodayRowsTest {
         is TodayRows.Divider -> "— ${r.label}"
     }
 
-    private fun rows(json: String = status, folded: Set<String> = emptySet(), perRow: Int = TodayRows.TILES_WIDE, todosFirst: Boolean = false, habitTiles: Boolean = true): List<String> {
+    private fun rows(json: String = status, folded: Set<String> = emptySet(), todosFirst: Boolean = false, habitTiles: Boolean = true): List<String> {
         val s = Status.parse(JSONObject(json))
-        return TodayRows.of(s.items, s.habitGroups, folded, perRow, todosFirst, habitTiles).map(::show)
+        return TodayRows.of(s.items, s.habitGroups, folded, todosFirst, habitTiles).map(::show)
     }
 
     @Test fun putsHabitsUnderTheirCategoryInTheCategoriesOrder() {
@@ -60,10 +60,25 @@ class TodayRowsTest {
         assertEquals(11, rows(eight).size)
     }
 
-    @Test fun aNarrowWidgetHasOneTileARow() {
-        val narrow = rows(eight, perRow = TodayRows.TILES_NARROW)
-        assertEquals(listOf("▾ Health (3 left)", "Run", "Stretch", "Piano", "▾ Mind (3 left)"), narrow.take(5))
-        assertEquals(14, narrow.size)
+    @Test fun aNarrowWidgetKeepsTwoTilesARow() {
+        // One set of rows for every width; at 2 cells wide the tiles are smaller (widget_tiles_narrow.xml), still a pair.
+        assertEquals(2, TodayRows.TILES_PER_ROW)
+        assertEquals(listOf("▾ Health (3 left)", "Run | Stretch", "Piano", "▾ Mind (3 left)"), rows(eight).take(4))
+        val res = listOf(java.io.File("src/main/res"), java.io.File("app/src/main/res")).first { it.isDirectory }
+        val narrow = java.io.File(res, "layout/widget_tiles_narrow.xml").readText()
+        for (n in 1..2) for (id in listOf("tile", "name", "detail", "skip")) assertTrue("narrow tiles $id$n", narrow.contains("id/$id$n\""))
+        assertTrue("a tile's name is one line", Regex("id/name1\"[^>]*maxLines=\"1\"[^>]*ellipsize=\"end\"").containsMatchIn(narrow))
+    }
+
+    @Test fun toDosAndCardsShowNoDetailHabitsKeepTheirs() {
+        val s = Status.parse(JSONObject(eight))
+        val card = s.items.first { it.id == "c1" }
+        assertEquals("From 2026-11-20", card.detail) // the status still carries it
+        assertNull(TodayRows.detail(card))
+        assertNull(TodayRows.detail(Status.Item("t9", "Post parcel", "From 2026-11-01", "todo")))
+        assertEquals("0 of 3", TodayRows.detail(s.items.first { it.id == "h1" }))
+        assertEquals("10 min", TodayRows.detail(s.items.first { it.id == "h3" }))
+        assertNull(TodayRows.detail(s.items.first { it.id == "h2" }))
     }
 
     @Test fun theToDosCanGoAboveTheHabits() {
@@ -126,18 +141,5 @@ class TodayRowsTest {
         assertFalse(WidgetConfig.parse(JSONObject("""{"mode":"work"}""")).todosFirst) // widgets set up before D71
         val above = WidgetConfig(mode = "work", todosFirst = true)
         assertEquals(above, WidgetConfig.parse(above.toJson()))
-    }
-
-    @Test fun theSessionIsAShortLineUnderTheTitle() {
-        val running = Status.Session("Garden", 25 * 60 + 10, "work", 14 * 60 + 30)
-        assertEquals("Session 25 min · Work 14 min left", TodayText.sessionLine(running, narrow = false))
-        assertEquals("25 min · Work 14 min", TodayText.sessionLine(running, narrow = true))
-        assertEquals("Paused · 1 h 5 min", TodayText.sessionLine(Status.Session(null, 65 * 60, null, null, paused = true), false))
-        assertEquals("Session 3 min · time for a break", TodayText.sessionLine(Status.Session(null, 200, "work", 0, waitingFor = "break"), false))
-        assertEquals("Session 3 min", TodayText.sessionLine(Status.Session(null, 200, null, null), false))
-        assertEquals("Session 3 min · Updating…", TodayText.headerLine(Status.Session(null, 200, null, null), "Updating…", false))
-        assertEquals("Offline · saved 10:42", TodayText.headerLine(null, "Offline · saved 10:42", false))
-        assertNull(TodayText.headerLine(null, null, false))
-        assertNull(TodayText.headerLine(null, "", true))
     }
 }

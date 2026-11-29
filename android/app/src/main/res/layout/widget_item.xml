@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A to-do or card on the Today widget (TodayRows.Entry): one line, about 32dp (D71); its detail ("From 2026-11-20")
-     sits small at the right. -->
+<!-- A to-do, card or (in the List look) habit on the Today widget (TodayRows.Entry): one line, about 32dp (D71); a
+     habit's detail ("0 of 3") sits small at the right (to-dos and cards show none: TodayRows.detail). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/row" android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="32dp">

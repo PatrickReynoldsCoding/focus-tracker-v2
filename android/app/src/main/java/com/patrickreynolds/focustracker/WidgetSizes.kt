@@ -7,7 +7,7 @@ package com.patrickreynolds.focustracker
 object WidgetSizes {
     enum class Width { NARROW, COMPACT, WIDE }
 
-    /** Below this: 2 cells on most launchers. The narrow layouts stack the session row and use smaller text. */
+    /** Below this: 2 cells on most launchers. The narrow layouts use smaller text, icons and habit tiles. */
     const val NARROW_BELOW = 200
     /** Below this: about 3 cells (as in 0.3.5). Smaller padding and text, side by side as usual. */
     const val COMPACT_BELOW = 230

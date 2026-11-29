@@ -772,7 +772,7 @@ Code: `src/core/habit-groups.ts`, `web/src/features/habits/` (`Groups.tsx`, `gro
 
 ## D71. The Android Today widget: habit tiles, two to a row, and no Start button (owner chose Option B, 2026-11-29)
 
-Code: `android/.../TodayRows.kt` (rows), `TodayWidget.kt` (drawing), `TodayText.kt` (the line under the title), `WidgetSetupActivity.kt`; layouts `widget_tiles.xml`, `widget_divider.xml`, `widget_group.xml`, `widget_item*.xml`. Tests `TodayRowsTest.kt`. Android only: no server change.
+Code: `android/.../TodayRows.kt` (rows), `TodayWidget.kt` (drawing), `TodayText.kt` (the widget's messages), `WidgetSetupActivity.kt`; layouts `widget_today*.xml`, `widget_tiles*.xml`, `widget_divider.xml`, `widget_group.xml`, `widget_item*.xml`. Tests `TodayRowsTest.kt`, `WidgetFeedTest.kt`. Android only: no server change.
 
 Why: 8 habits in 3 categories and 2 to-dos should fit a full-height widget without scrolling.
 
@@ -784,3 +784,12 @@ Why: 8 habits in 3 categories and 2 to-dos should fit a full-height widget witho
 - A thin line with a small label ("To-dos" or "Habits", whichever comes second) sits between the two blocks; none when one block is empty.
 - A widget setting: to-dos below the habits (the default) or above them (`WidgetConfig.todosFirst`, per widget).
 - A second widget setting, Habits: Tiles (the default, Option B) or a List (Option A): each habit a one-line row like a to-do, `+` mark, detail at the right, under the same folding headings (`WidgetConfig.habitList`, per widget; owner asked for both, 2026-11-29).
+
+Top icons (owner chose option 5 of the top-bar mockups, 2026-11-29), which replace parts of the above:
+
+- No top bar: the title (the focus project's name) and the session line under it are gone; the list starts at the very top of the widget. A running session no longer shows on the widget.
+- Three small icons float in the top-right corner over the list, on the line of its first row, and stay put while it scrolls: ↗ opens the app (the focus project, else Today, as the title did), ⚙ the widget's settings, + adds a to-do (accent colour; the others muted). 28 dp each, 24 dp at 2 cells wide (`R.dimen.today_icon*`).
+- The list's first row, whatever it is (a heading, a tile row, a to-do), gets end padding of the icons' width so they never cover it (`TodayWidget.rowViews`); a tile row's tiles are narrower for that row only.
+- "Offline · saved 10:42" and "Updating…" show on a small line under the list, only when there is one; a list that never loaded says why in the list area ("Cannot reach the tracker · tap to try again").
+- To-dos and cards show no detail (it was only "From <date>"); habits keep theirs ("0 of 3", "10 min") in both looks (`TodayRows.detail`).
+- Habit tiles stay two to a row at 2 cells wide too (`TodayRows.TILES_PER_ROW`), with smaller tiles (`widget_tiles_narrow.xml`: name 11 sp on one line, ellipsized, detail 9.5 sp under it, narrower ✕) so a name keeps a few letters at about 150 dp.

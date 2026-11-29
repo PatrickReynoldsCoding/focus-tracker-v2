@@ -1,22 +1,23 @@
 package com.patrickreynolds.focustracker
 
 /**
- * The Today widget's rows (D71): two blocks, the habits (as tiles, two to a row, under category headings that fold) and
- * the to-dos (the to-dos and cards, one row each; the habits too when the widget's settings choose the List look, D71), in the order the widget's settings choose, with a divider between them.
+ * The Today widget's rows (D71): two blocks, the habits (as tiles, two to a row at every width, under category headings
+ * that fold) and the to-dos (the to-dos and cards, one row each; the habits too when the widget's settings choose the
+ * List look), in the order the widget's settings choose, with a divider between them.
  */
 object TodayRows {
     sealed interface Row
     /** `count`: the habits in the group still to do, shown folded or open. */
     data class Heading(val groupId: String, val label: String, val count: Int, val folded: Boolean) : Row
-    /** One row of habit tiles: [TILES_WIDE] side by side, or one on a narrow widget (and the last of an odd group). */
+    /** One row of habit tiles: [TILES_PER_ROW] side by side (one for the last of an odd group). */
     data class Tiles(val habits: List<Status.Item>) : Row
-    /** A to-do or a card. */
+    /** A to-do or a card (or a habit, in the List look). */
     data class Entry(val item: Status.Item) : Row
     /** The line between the two blocks, named after the block below it. */
     data class Divider(val label: String) : Row
 
-    const val TILES_WIDE = 2
-    const val TILES_NARROW = 1
+    /** Two at every width: at 2 cells wide too, with smaller tiles (widget_tiles_narrow.xml). */
+    const val TILES_PER_ROW = 2
     const val HABITS = "Habits"
     const val TODOS = "To-dos"
     private const val HABIT = "habit"
@@ -29,13 +30,12 @@ object TodayRows {
         items: List<Status.Item>,
         groups: List<Status.HabitGroup>,
         folded: Set<String>,
-        perRow: Int = TILES_WIDE,
         todosFirst: Boolean = false,
         habitTiles: Boolean = true,
     ): List<Row> {
         val habits = items.filter { it.kind == HABIT }
         val todos = items.filter { it.kind != HABIT }.map(::Entry)
-        val habitRows = habitBlock(habits, groups, folded, perRow, habitTiles)
+        val habitRows = habitBlock(habits, groups, folded, habitTiles)
         val blocks = if (todosFirst) listOf(TODOS to todos, HABITS to habitRows) else listOf(HABITS to habitRows, TODOS to todos)
         val shown = blocks.filter { it.second.isNotEmpty() }
         if (shown.size < 2) return shown.flatMap { it.second }
@@ -43,9 +43,9 @@ object TodayRows {
     }
 
     /** `habitTiles` false: the widget's List look (D71), each habit a one-line row like a to-do. */
-    private fun habitBlock(habits: List<Status.Item>, groups: List<Status.HabitGroup>, folded: Set<String>, perRow: Int, habitTiles: Boolean): List<Row> {
+    private fun habitBlock(habits: List<Status.Item>, groups: List<Status.HabitGroup>, folded: Set<String>, habitTiles: Boolean): List<Row> {
         fun tiles(list: List<Status.Item>): List<Row> =
-            if (habitTiles) list.chunked(perRow.coerceAtLeast(1)).map(::Tiles) else list.map(::Entry)
+            if (habitTiles) list.chunked(TILES_PER_ROW).map(::Tiles) else list.map(::Entry)
         if (groups.isEmpty()) return tiles(habits)
         val grouped = groups.flatMap { group ->
             val mine = habits.filter { it.id in group.habitIds }
@@ -61,6 +61,9 @@ object TodayRows {
     fun headingText(h: Heading): String = "${if (h.folded) "▸" else "▾"} ${h.label}"
 
     fun headingCount(h: Heading): String = "${h.count} left"
+
+    /** The small text with an item: a habit's progress ("0 of 3", "10 min"); none for a to-do or card (no "From <date>"). */
+    fun detail(item: Status.Item): String? = item.detail?.takeIf { item.kind == HABIT && it.isNotEmpty() }
 
     /** A habit tile's name: a done habit is marked ✓ (and drawn dimmed). */
     fun tileName(item: Status.Item): String = if (item.done) "✓ ${item.title}" else item.title

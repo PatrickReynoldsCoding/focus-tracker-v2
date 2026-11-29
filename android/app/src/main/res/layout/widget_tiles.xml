@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A row of habit tiles on the Today widget (TodayRows.Tiles, D71): two halves side by side; the second is hidden
-     (invisible) for the last habit of an odd group, and gone on a narrow widget (one tile a row). A tap on a tile counts
+     (invisible) for the last habit of an odd group. At 2 cells wide, widget_tiles_narrow.xml. A tap on a tile counts
      a session; its ✕ is Not today. Each tile and each ✕ has its own fill-in intent. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/row" android:layout_width="match_parent" android:layout_height="wrap_content"

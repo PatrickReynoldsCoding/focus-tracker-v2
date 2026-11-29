@@ -77,9 +77,16 @@ class WidgetFeedTest {
         val narrow = File(layouts, "widget_today_narrow.xml").readText()
         for (name in listOf("widget_today.xml", "widget_today_narrow.xml")) {
             val today = File(layouts, name).readText()
-            for (id in listOf("background", "header", "focus", "next", "add", "settings", "list", "empty")) assertTrue("$name $id", today.contains("id/$id\""))
-            // D71: no Start button or session row; the session's time is on the `next` line.
-            for (id in listOf("session_row", "timer", "pomodoro", "action")) assertFalse("$name $id", today.contains("id/$id\""))
+            for (id in listOf("background", "list", "empty", "icons", "open", "settings", "add", "note")) assertTrue("$name $id", today.contains("id/$id\""))
+            // D71: no top bar (title, session line), no Start button or session row.
+            for (id in listOf("header", "focus", "next", "session_row", "timer", "pomodoro", "action")) assertFalse("$name $id", today.contains("id/$id\""))
+            // The corner icons float over the list (drawn after it, in the same FrameLayout), top right.
+            assertTrue("$name icons over the list", today.indexOf("id/icons\"") > today.indexOf("id/list\""))
+            assertTrue("$name icons top right", Regex("id/icons\"[^>]*layout_gravity=\"top\\|end\"").containsMatchIn(today))
+        }
+        // Every kind of row can be the first, which TodayWidget pads to clear the corner icons: each has the `row` id.
+        for (name in listOf("widget_group.xml", "widget_tiles.xml", "widget_tiles_narrow.xml", "widget_item.xml", "widget_item_narrow.xml", "widget_divider.xml")) {
+            assertTrue("$name row", File(layouts, name).readText().contains("android:id=\"@+id/row\""))
         }
         for (name in listOf("widget_item.xml", "widget_item_narrow.xml")) {
             val item = File(layouts, name).readText()
