@@ -21,8 +21,8 @@ android {
         minSdk = 30
         targetSdk = 35
         // -Pft.versionCode / -Pft.versionName: build an older-numbered copy to test in-app updates.
-        versionCode = (findProperty("ft.versionCode") as String?)?.toInt() ?: 16
-        versionName = (findProperty("ft.versionName") as String?) ?: "0.8.0"
+        versionCode = (findProperty("ft.versionCode") as String?)?.toInt() ?: 17
+        versionName = (findProperty("ft.versionName") as String?) ?: "0.9.0"
     }
     signingConfigs {
         if (signingProps.isNotEmpty()) create("release") {
