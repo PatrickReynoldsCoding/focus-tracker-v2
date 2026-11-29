@@ -527,6 +527,19 @@ export function usePanels<P>(place: string): PanelDef<P>[] {
   const flags = useFlags();
   return shownPanels(panels[place] ?? [], flags).sort((a, b) => a.order - b.order) as PanelDef<P>[];
 }
+/** Every place that has panels or panel sources registered, whatever their flags (the Panel gallery). */
+export function allPlaces(): string[] {
+  return [...new Set([...Object.keys(panels), ...Object.keys(sources)])];
+}
+/** Every panel registered for a place, in order, including those whose flag is off or that another replaces (the Panel gallery). */
+export function allPanels(place: string): PanelDef<any>[] {
+  return [...(panels[place] ?? [])].sort((a, b) => a.order - b.order);
+}
+/** Every panel source of a place, in order, whatever its flag (the Panel gallery). */
+export function allSources(place: string): PanelSourceDef<any>[] {
+  return [...(sources[place] ?? [])].sort((a, b) => a.order - b.order);
+}
+
 /** The sources of a place whose flag is on (for "+ Add feature" and the pills). */
 export function useSources(place: string): PanelSourceDef<any>[] {
   return visible(sources[place] ?? [], useFlags()).sort((a, b) => a.order - b.order);
