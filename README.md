@@ -4,7 +4,7 @@ A personal tracker for doing one thing at a time: a focus project for the day, w
 
 Clients, all on one API:
 
-- **Web app** (phone first, installable): Today, Projects, a project's board, notes, criteria and resources, Notes and lists, Habits, Log, Settings.
+- **Web app** (phone first, installable): Today, Projects, a project's board, notes, acceptance criteria and resources, Notes and lists, Habits, Log, Settings.
 - **Claude**: a custom connector at `https://<your-tracker>/mcp` with 38 tools ([docs/connect-claude.md](docs/connect-claude.md)).
 - **Mac menu bar**: a SwiftBar plugin with the focus, session timer, to-dos, habits and notifications ([clients/swiftbar](clients/swiftbar/README.md)).
 - **Android**: the app plus a Today widget and notifications ([android](android/README.md)).
@@ -152,7 +152,7 @@ To cut Claude off, press **Disconnect** in the tracker's **Settings → Claude a
 ### 7. First-run tour
 
 - **Profiles** keep areas of life apart, for example Personal and Work. Each has its own projects, files, habits and settings. The dropdown at the top switches between them. **New profile...** makes one (name and colour), and **Manage profiles...** renames, reorders, sets the default and deletes (a deleted profile can be restored for 7 days).
-- **Projects:** open the Projects tab and make your first project. A project has a Kanban board (columns are statuses, with a fixed Done column), notes, done criteria and resources such as links to Google Docs.
+- **Projects:** open the Projects tab and make your first project. A project has a Kanban board (columns are statuses, with a fixed Done column), notes, acceptance criteria and resources such as links to Google Docs.
 - **Today** is your day. Choose a focus project (the day starts empty until you do), and start a session with the pomodoro timer. Panels such as the Today list (habits, to-dos and cards for today) and reminders sit below. **Pills** are the tabs under the focus card. Each pill holds a group of panels. On a phone they are on by default. On a computer they are off by default and you see every panel (turn on "Today pills on a computer" in Settings → Features). Press the cog at the end of the pill row to change them.
 - **+ Add panel** on Today and on a project page puts something there. **Add file** picks a note, list or whiteboard, or makes a new one.
 - **Files** is a Drive-like tab for notes, lists, to-do lists, whiteboards and links, in folders, with search. Each project also gets its own folder. **Tags** can go on any file (the tag editor is in a file's ⋯ menu), and the Files tab can filter by tag.

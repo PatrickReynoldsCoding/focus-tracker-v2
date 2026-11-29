@@ -1,6 +1,6 @@
 # Connect Claude to your Focus Tracker
 
-The tracker is its own MCP server at `https://<your-tracker>/mcp`. Claude can read everything and create, edit, move and delete projects, cards, columns, notes, lists, to-dos, habits, criteria, resources and sessions. Every change can be undone (Claude has an `undo` tool; the web app has an Undo button).
+The tracker is its own MCP server at `https://<your-tracker>/mcp`. Claude can read everything and create, edit, move and delete projects, cards, columns, notes, lists, to-dos, habits, acceptance criteria, resources and sessions. Every change can be undone (Claude has an `undo` tool; the web app has an Undo button).
 
 ## Claude (web, desktop and mobile apps)
 

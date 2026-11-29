@@ -111,7 +111,7 @@ export const projectsModule: Module = {
     },
     {
       name: 'get_project',
-      description: 'Everything about one project: board (columns are statuses, is_done marks the Done column; hide_done folds it on the board) with cards (each with its status), done criteria, notes (Markdown), resources, lists, whiteboards, links (each with its phrase, such as "is blocked by"), blocked_by (unfinished items blocking it) and recent sessions.',
+      description: 'Everything about one project: board (columns are statuses, is_done marks the Done column; hide_done folds it on the board) with cards (each with its status), acceptance criteria, notes (Markdown), resources, lists, whiteboards, links (each with its phrase, such as "is blocked by"), blocked_by (unfinished items blocking it) and recent sessions.',
       readOnly: true,
       input: z.object({ id: z.string() }),
       run: (ctx, a) => fullProject(ctx, a.id),

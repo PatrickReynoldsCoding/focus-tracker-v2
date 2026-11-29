@@ -283,7 +283,7 @@ const WORDS: Record<string, string> = {
   todos: 'to-do',
   columns: 'column',
   lists: 'list',
-  criteria: 'checklist item',
+  criteria: 'acceptance criterion',
   stickies: 'sticky note',
   habits: 'habit',
   resources: 'link',

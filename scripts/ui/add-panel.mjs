@@ -181,9 +181,9 @@ async function desktop() {
   await page.click('.lg-add-panel button');
   await page.waitForSelector('dialog[open] .ap-list');
   await shot(page, `${name}-project-sheet`);
-  await page.click('dialog[open] .ap-row:has-text("Done when")');
+  await page.click('dialog[open] .ap-row:has-text("Acceptance criteria")');
   await page.waitForSelector('.lg-item[data-panel="criteria"]');
-  ok(!(await api.get('/layout/project')).grid.removed.includes('criteria'), `${name}: Done when is back on project pages`);
+  ok(!(await api.get('/layout/project')).grid.removed.includes('criteria'), `${name}: Acceptance criteria is back on project pages`);
   await page.click('.lg-add-panel button');
   await page.click('dialog[open] .ap-file');
   await page.fill('dialog[open] input[type=search]', 'Gift');

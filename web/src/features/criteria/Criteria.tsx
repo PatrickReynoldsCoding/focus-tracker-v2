@@ -1,4 +1,4 @@
-// A project's "Done when" checklist: tick, edit text in place, drag to reorder, hide the ticked ones.
+// A project's "Acceptance criteria" checklist: tick, edit text in place, drag to reorder, hide the ticked ones.
 
 import Sortable from 'sortablejs';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -75,7 +75,7 @@ function Criteria({ p, setData }: { p: Proj; setData: (fn: (d: any) => any) => v
   return (
     <section class="card criteria">
       <div class="card-head">
-        <h2>Done when</h2>
+        <h2>Acceptance criteria</h2>
         <span class="row tight">
           <span class="muted">
             {done}/{p.criteria.length}
@@ -118,7 +118,7 @@ function Criteria({ p, setData }: { p: Proj; setData: (fn: (d: any) => any) => v
         ))}
       </ul>
       <AddInput
-        placeholder="Add a done criterion"
+        placeholder="Add an acceptance criterion"
         onAdd={(text) => {
           const id = newId();
           optimistic(
@@ -134,4 +134,4 @@ function Criteria({ p, setData }: { p: Proj; setData: (fn: (d: any) => any) => v
   );
 }
 
-registerPanel('project', { id: 'criteria', icon: '🏁', title: 'Done when', description: 'What has to be true for the project to be done.', order: 30, render: ({ project, setProject }) => <Criteria p={project} setData={setProject} /> });
+registerPanel('project', { id: 'criteria', icon: '🏁', title: 'Acceptance criteria', description: 'What has to be true for the project to be done.', order: 30, render: ({ project, setProject }) => <Criteria p={project} setData={setProject} /> });
