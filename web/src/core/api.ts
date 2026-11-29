@@ -74,8 +74,26 @@ async function leaveMissingProfile(): Promise<void> {
   }
 }
 
+/** A stand-in for the server, for a page that shows example data (the Panel gallery, D72). While one
+ *  is set, every request goes to it: nothing is sent to the server, kept as a saved copy or queued
+ *  (core/offline.ts is suspended), and a change does not reload the screens, so it stays on screen
+ *  as it was made. Set once, for the life of the page. */
+export interface Sandbox {
+  /** The answer to a GET, or null to ask the server (only for what is not data, such as the flags). */
+  read: (path: string) => Promise<unknown> | null;
+  /** The answer to a change, which is not sent anywhere. */
+  write: (method: string, path: string, body: unknown) => Promise<unknown>;
+}
+let sandbox: Sandbox | null = null;
+export function setSandbox(s: Sandbox) {
+  sandbox = s;
+  offline.suspend();
+}
+export const inSandbox = () => !!sandbox;
+
 /** One request to the API, as it is: throws only on a network error. */
 function send(method: string, path: string, body: unknown, m: string, keepalive = false): Promise<Response> {
+  if (sandbox && method !== 'GET') return Promise.reject(new HttpError(0, 'Example only: nothing is sent'));
   const headers: Record<string, string> = { 'X-FT-Client': 'web', 'X-Mode': m };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   return fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', keepalive });
@@ -154,6 +172,11 @@ async function write<T>(method: string, path: string, body: unknown, keepalive: 
 }
 
 export async function api<T = any>(method: string, path: string, body?: unknown, opts: { keepalive?: boolean; mode?: string } = {}): Promise<T> {
+  if (sandbox) {
+    const own = method === 'GET' ? sandbox.read(path) : sandbox.write(method, path, body);
+    if (own) return own as Promise<T>;
+    if (method !== 'GET') throw new HttpError(0, 'Example only: nothing is sent');
+  }
   return method === 'GET' ? read<T>(path, opts.mode) : write<T>(method, path, body, !!opts.keepalive);
 }
 
@@ -175,6 +198,7 @@ export async function optimistic<T>(apply: () => () => void, send: () => Promise
   const rollback = apply();
   try {
     const out = await send();
+    if (sandbox) return out; // example data: kept on screen as it is, nothing to reload or undo
     if (offline.isQueued(out)) {
       // Kept on this device: the screen already shows it, and nothing new came from the server.
       if (done) say(`${done}. It will be sent when you are back online.`);

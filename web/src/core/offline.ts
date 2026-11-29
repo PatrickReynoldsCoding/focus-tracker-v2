@@ -28,7 +28,13 @@ const lsSet = (k: string, v: string | null) => {
 };
 
 let on = lsGet('ft.offline') !== '0';
-export const enabled = () => on;
+/** The Panel gallery (D72, core/api.ts setSandbox): no saved copies read or kept, nothing queued or
+ *  sent, and what this device has stored (copies, the queue, problems) left as it is. For the life of the page. */
+let suspended = false;
+export function suspend() {
+  suspended = true;
+}
+export const enabled = () => on && !suspended;
 export function setEnabled(v: boolean) {
   if (v === on) return;
   on = v;
@@ -81,11 +87,13 @@ async function kvGet<T>(key: string): Promise<T | undefined> {
   return d ? idb<T>(d, 'readonly', (s) => s.get(key)) : (memory.get(key) as T | undefined);
 }
 async function kvSet(key: string, value: unknown): Promise<void> {
+  if (suspended) return;
   const d = await db();
   if (!d) memory.set(key, value);
   else if ((await idb(d, 'readwrite', (s) => s.put(value, key))) === undefined) memory.set(key, value); // full or refused
 }
 async function kvDelPrefix(prefix: string): Promise<void> {
+  if (suspended) return;
   for (const k of [...memory.keys()]) if (k.startsWith(prefix)) memory.delete(k);
   const d = await db();
   if (d) await idb(d, 'readwrite', (s) => s.delete(IDBKeyRange.bound(prefix, prefix + '￿')));
@@ -138,7 +146,7 @@ export interface Copy {
 
 /** Answers that are not worth keeping: live state (a stale timer would mislead), secrets' lists, searches. */
 const NO_COPY = /^\/(session|status|notifications|today-panels\/banners|swiftbar|tokens|connections|search|links\/search|resources\/picker|schema|undo|redo)(\/|\?|$)/;
-export const savable = (path: string) => on && !NO_COPY.test(path) && !/^\/files\?.*\bq=/.test(path);
+export const savable = (path: string) => enabled() && !NO_COPY.test(path) && !/^\/files\?.*\bq=/.test(path);
 
 const copies = new Map<string, Copy>();
 const ckey = (mode: string, path: string) => `copy:${mode}:${path}`;
@@ -260,6 +268,7 @@ export interface Entry {
 
 let queue: Entry[] = [];
 const loaded = kvGet<Entry[]>('queue').then((q) => {
+  if (suspended) return;
   queue = Array.isArray(q) ? [...q, ...queue] : queue;
   set({ waiting: queue.length });
   if (queue.length) flushSoon(500);
@@ -361,7 +370,7 @@ export const hooks = {
 
 /** What went wrong with sent changes, newest first (shown in Settings → Offline). */
 export const problems = signal<{ at: number; text: string }[]>([]);
-kvGet<{ at: number; text: string }[]>('problems').then((p) => Array.isArray(p) && (problems.value = [...problems.value, ...p].slice(0, 20)));
+kvGet<{ at: number; text: string }[]>('problems').then((p) => !suspended && Array.isArray(p) && (problems.value = [...problems.value, ...p].slice(0, 20)));
 
 let flushing = false;
 let timer: number | undefined;
@@ -378,7 +387,7 @@ const rowKey = (e: Entry) => {
 /** Send the waiting changes, oldest first. Stops at the first network error (and tries again later). */
 export async function flush(): Promise<void> {
   await loaded;
-  if (flushing || !queue.length) return;
+  if (suspended || flushing || !queue.length) return;
   flushing = true;
   set({ sending: true });
   let sent = 0;
