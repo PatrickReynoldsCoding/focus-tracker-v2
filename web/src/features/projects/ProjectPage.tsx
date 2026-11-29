@@ -79,7 +79,7 @@ registerPlace<ProjectPanelProps>({
 
 registerRoute({ id: 'project', prefix: '/p', tab: 'projects', render: ({ params }) => <ProjectPage id={params[0]} /> });
 
-registerPanel('project', { id: 'board', title: 'Board', description: 'The project’s cards in their columns: a board, or a to-do list.', alwaysShown: true, order: 10, wide: true, render: ({ project, setProject }) => (
+registerPanel('project', { id: 'board', title: 'Board', description: 'The project’s cards in their columns: a board, or a to-do list.', drawnBy: 'board/TodoBoard.tsx#TodoBoard', alwaysShown: true, order: 10, wide: true, render: ({ project, setProject }) => (
     <TodoBoard
       kind="project"
       columns={project.columns}
@@ -94,6 +94,7 @@ registerPanel('project', {
   icon: '✎',
   title: 'Notes',
   description: 'The project’s notes.',
+  drawnBy: 'today-panels/OnToday.tsx#NotePanel',
   order: 20,
   oneCopy: ({ project }) => `note:project:${project.id}`,
   // The same panel as a project's notes on Today (features/today-panels/OnToday.tsx).
@@ -111,6 +112,7 @@ registerPanel('project', {
   icon: '⏱',
   title: 'Sessions',
   description: 'Recent sessions on this project and where you stopped.',
+  drawnBy: 'projects/ProjectPage.tsx',
   order: 50,
   render: ({ project }) => (
     <section class="card">

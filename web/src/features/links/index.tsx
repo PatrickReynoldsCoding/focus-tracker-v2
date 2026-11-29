@@ -84,6 +84,7 @@ registerPanel('project', {
   icon: '🔗',
   title: 'Linked items',
   description: 'Projects, cards and lists linked to this project.',
+  drawnBy: 'links/LinkedItems.tsx#LinkedItems',
   order: 35,
   feature: FLAG,
   render: ({ project }) => (

@@ -6,9 +6,9 @@ import { useState } from 'preact/hooks';
 import { change, get, optimistic, put } from '../../core/api';
 import { Adaptive } from '../../core/adaptive';
 import { useFlag } from '../../core/features';
-import { ProjectLabel, type Addable, type PanelDef, type TodayPanelProps } from '../../core/registry';
+import { ProjectLabel, type Addable, type PanelDef, type PanelVariant, type TodayPanelProps } from '../../core/registry';
 import { Dialog, Loading, Markdown, MarkdownEditor, useData } from '../../core/ui';
-import { countOf, ListPanel, type FullList, type SetList } from './ListBody';
+import { countOf, ListPanel, listVariant, type FullList, type SetList } from './ListBody';
 
 export type NoteItem = { type: 'note'; key: string; name: string; kind: 'note' | 'project'; id?: string; project_id?: string; color: string | null; body: string };
 type ListItem = FullList & { type: 'list'; key: string };
@@ -132,6 +132,18 @@ function Picker({ onClose }: { onClose: () => void }) {
 export const panelIdOf = (key: string) => (key.startsWith('project:') ? `pnote-${key.slice(8)}` : `list-${key.slice(5)}`);
 const KIND_NAME: Record<string, string> = { project: 'Project notes', note: 'Note', todo: 'To-do list', list: 'List' };
 
+/** Which kind of panel an item on Today draws as (one of ON_TODAY_VARIANTS). */
+export const onTodayVariant = (i: { type: string; kind: string; display?: string | null }) => (i.type === 'note' ? (i.kind === 'project' ? 'project-notes' : 'note') : listVariant(i));
+
+/** Every kind of panel the on-today source makes, for the Panel gallery (D72). */
+export const ON_TODAY_VARIANTS: PanelVariant[] = [
+  { id: 'note', title: 'A note on Today', kind: 'note', small: true, drawnBy: 'today-panels/OnToday.tsx#NotePanel', description: 'A note file on Today: its name links to it, the editor is inline, ✕ takes it off Today.' },
+  { id: 'project-notes', title: 'A project’s notes on Today', kind: 'note', small: true, drawnBy: 'today-panels/OnToday.tsx#NotePanel', description: 'A project’s own notes put on Today, titled “<project> · notes”, the editor inline.' },
+  { id: 'list', title: 'A list on Today', kind: 'list', small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A plain list on Today: its items (CompactItems, SmallItems when small; PanelItems with panel-restyle).' },
+  { id: 'todo', title: 'A to-do list on Today', kind: 'todo', small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A to-do list on Today: its open to-dos with ticks.' },
+  { id: 'one-at-a-time', title: 'A list one at a time on Today', kind: 'list', drawnBy: 'today-panels/OneAtATime.tsx#OneAtATime', description: 'A list set to “One at a time”: one random item as a quote card.' },
+];
+
 function itemPanel(i: Item, data: Item[], setData: (fn: (d: Item[]) => Item[]) => void): PanelDef<TodayPanelProps> {
   const patchItem = (fn: (i: Item) => Item) => setData((d) => d.map((x) => (x.key === i.key ? fn(x) : x)));
   const remove = () =>
@@ -150,6 +162,7 @@ function itemPanel(i: Item, data: Item[], setData: (fn: (d: Item[]) => Item[]) =
     title: i.type === 'note' && i.kind === 'project' ? `${i.name} · notes` : i.name,
     description: KIND_NAME[i.type === 'note' ? i.kind : kind],
     kind,
+    variant: onTodayVariant(i),
     order: 0,
     onRemove: remove,
     oneCopy: () => (i.type === 'note' ? `note:${i.key}` : null),

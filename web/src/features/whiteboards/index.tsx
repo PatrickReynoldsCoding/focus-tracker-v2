@@ -145,7 +145,7 @@ function boardPanel(b: Board, setData: (fn: (d: Board[]) => Board[]) => void): P
       () => patch(`/whiteboards/${b.id}`, { show_today: false }),
       `${b.name} is off Today`,
     );
-  return { id: `wb-${b.id}`, title: b.name, description: 'Whiteboard', kind: 'whiteboard', order: 0, onRemove: remove, render: () => <TodayBoard b={b} onRemove={remove} /> };
+  return { id: `wb-${b.id}`, title: b.name, description: 'Whiteboard', kind: 'whiteboard', variant: 'whiteboard', order: 0, onRemove: remove, render: () => <TodayBoard b={b} onRemove={remove} /> };
 }
 
 /** Each board shown on Today is its own panel (a panel source). */
@@ -210,8 +210,16 @@ function Settings() {
 
 registerTab({ id: 'whiteboards', path: '/whiteboards', label: 'Whiteboards', icon: '✐', order: 45, feature: FLAG, render: () => <WhiteboardsTab /> });
 registerRoute({ id: 'whiteboard', prefix: '/w', tab: 'whiteboards', feature: FLAG, render: ({ params }) => <BoardEditor key={params[0]} id={params[0]} /> });
-registerPanel('project', { id: 'whiteboards', icon: '✐', title: 'Whiteboards', description: 'The project’s whiteboards.', order: 45, feature: FLAG, render: (p) => <ProjectBoards {...p} /> });
-registerPanelSource('today', { id: 'whiteboards', order: 65, feature: FLAG, Provide: TodayBoardsSource, resolve: resolveBoard, addable: addableBoards });
+registerPanel('project', { id: 'whiteboards', icon: '✐', title: 'Whiteboards', description: 'The project’s whiteboards.', order: 45, feature: FLAG, drawnBy: 'whiteboards/index.tsx#ProjectBoards', render: (p) => <ProjectBoards {...p} /> });
+registerPanelSource('today', {
+  id: 'whiteboards',
+  order: 65,
+  feature: FLAG,
+  Provide: TodayBoardsSource,
+  resolve: resolveBoard,
+  addable: addableBoards,
+  variants: [{ id: 'whiteboard', title: 'A whiteboard on Today', kind: 'whiteboard', drawnBy: 'whiteboards/index.tsx#TodayBoard', description: 'One board put on Today: its name and preview; a tap opens it.' }],
+});
 registerPanel('projects', { id: 'whiteboards-link', order: 90, feature: FLAG, render: () => <ProjectsLink /> });
 registerPanel('settings', { id: 'whiteboards', order: 60, scope: 'device', feature: FLAG, icon: '🖍', summary: () => 'Whiteboard options', render: () => <Settings /> });
 

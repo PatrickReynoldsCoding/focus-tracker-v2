@@ -134,4 +134,4 @@ function Criteria({ p, setData }: { p: Proj; setData: (fn: (d: any) => any) => v
   );
 }
 
-registerPanel('project', { id: 'criteria', icon: '🏁', title: 'Acceptance criteria', description: 'What has to be true for the project to be done.', order: 30, render: ({ project, setProject }) => <Criteria p={project} setData={setProject} /> });
+registerPanel('project', { id: 'criteria', icon: '🏁', title: 'Acceptance criteria', description: 'What has to be true for the project to be done.', drawnBy: 'criteria/Criteria.tsx#Criteria', order: 30, render: ({ project, setProject }) => <Criteria p={project} setData={setProject} /> });

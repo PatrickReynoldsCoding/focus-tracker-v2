@@ -24,6 +24,7 @@ registerPanel('today', {
   description: 'Everything for today in one list: habits, then to-dos and cards for today or left from earlier. Tick, add and open them.',
   order: 20,
   feature: FLAG,
+  drawnBy: 'today-list/TodayList.tsx#TodayList',
   replaces: ['todos'],
   covers: ['habits'],
   count: ({ today }) => countOf(today as TodayData),

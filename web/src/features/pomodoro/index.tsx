@@ -10,6 +10,7 @@ registerPanel('today', {
   icon: '🍅',
   title: 'Pomodoro',
   description: 'Work periods and breaks. Start, skip and stop; a long break after a few rounds.',
+  drawnBy: 'pomodoro/Pomodoro.tsx#PomodoroPanel',
   order: 15,
   render: () => <PomodoroPanel />,
   compact: () => <PomodoroCompact />,

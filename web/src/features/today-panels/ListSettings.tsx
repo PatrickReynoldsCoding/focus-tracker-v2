@@ -5,9 +5,9 @@ import type { VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { change, patch, say } from '../../core/api';
 import { useFlag } from '../../core/features';
-import type { PanelDef, ProjectPanelProps } from '../../core/registry';
+import type { PanelDef, PanelVariant, ProjectPanelProps } from '../../core/registry';
 import { useData } from '../../core/ui';
-import { ListPanel, type FullList, type SetList } from './ListBody';
+import { ListPanel, listVariant, type FullList, type SetList } from './ListBody';
 
 type ListPage = { id: string; name: string; kind: 'list' | 'todo' | 'note'; project_id: string | null; display: 'full' | 'one'; seconds: number };
 
@@ -105,21 +105,30 @@ function LinkedList({ id }: { id: string }) {
 
 const LINKED_LIST_ID = /^list-([A-Za-z0-9_-]+)$/;
 
+/** Every kind of panel the linked-lists source makes, for the Panel gallery (D72). */
+export const LINKED_LIST_VARIANTS: PanelVariant[] = [
+  { id: 'note', title: 'A note linked to the project', kind: 'note', drawnBy: 'today-panels/ListSettings.tsx#LinkedList', description: 'A note file linked to the project: its name and “open it to read and edit”, no editor.' },
+  { id: 'list', title: 'A list linked to the project', kind: 'list', small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A plain list linked to the project: the same panel as on Today, without ✕.' },
+  { id: 'todo', title: 'A to-do list linked to the project', kind: 'todo', small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A to-do list linked to the project: the same panel as on Today, without ✕.' },
+  { id: 'one-at-a-time', title: 'A list one at a time, linked to the project', kind: 'list', drawnBy: 'today-panels/OneAtATime.tsx#OneAtATime', description: 'A linked list set to “One at a time”.' },
+];
+
 /** No `kind` or `onRemove`: a removed one must stay on offer in Add panel. */
-function linkedListPanel(listId: string, title: string): PanelDef<ProjectPanelProps> {
+function linkedListPanel(listId: string, title: string, variant?: string): PanelDef<ProjectPanelProps> {
   return {
     id: `list-${listId}`,
     icon: '≡',
     title,
     description: 'A list linked to this project.',
+    variant,
     order: 0,
     render: () => <LinkedList key={listId} id={listId} />,
   };
 }
 
 export function LinkedListSource({ props, children }: { props: ProjectPanelProps; children: (panels: PanelDef<ProjectPanelProps>[]) => VNode | null }) {
-  const lists: { id: string; name: string }[] = props.project.lists;
-  return children(lists.map((l) => linkedListPanel(l.id, l.name)));
+  const lists: { id: string; name: string; kind: string; display?: string }[] = props.project.lists;
+  return children(lists.map((l) => linkedListPanel(l.id, l.name, listVariant(l))));
 }
 
 export function resolveLinkedList(panelId: string): PanelDef<ProjectPanelProps> | null {

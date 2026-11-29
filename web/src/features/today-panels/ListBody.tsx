@@ -22,6 +22,9 @@ export type FullList = {
 };
 export type SetList = (fn: (l: FullList) => FullList) => void;
 
+/** Which kind of list panel a list draws as (a panel source's `variant`): a note, one item at a time, a to-do list or a plain list. */
+export const listVariant = (l: { kind: string; display?: string | null }) => (l.kind === 'note' ? 'note' : l.display === 'one' ? 'one-at-a-time' : l.kind === 'todo' ? 'todo' : 'list');
+
 /** How many items are left: a to-do's open ones, a plain list's all. */
 export const countOf = (l: FullList) => leftIn(l.kind, columnsOfList(l));
 

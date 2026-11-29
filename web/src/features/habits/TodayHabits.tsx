@@ -110,6 +110,7 @@ registerPanel('today', {
   icon: '◎',
   title: 'Habits',
   description: 'One line per habit with how far it is; tap the circle to check in.',
+  drawnBy: 'habits/TodayHabits.tsx#HabitPanel',
   count: ({ today }) => (today.habits.length ? metCount(today.habits) : null),
   order: 30,
   render: ({ today, setToday }) => <HabitPanel data={today} setData={setToday} />,

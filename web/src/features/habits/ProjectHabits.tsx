@@ -55,6 +55,7 @@ registerPanel('project', {
   icon: '◎',
   title: 'Habits',
   description: 'The habits linked to this project, with check-in.',
+  drawnBy: 'habits/ProjectHabits.tsx#ProjectHabits',
   order: 35,
   render: ({ project }) => <ProjectHabits projectId={project.id} />,
 });
