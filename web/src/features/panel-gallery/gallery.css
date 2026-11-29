@@ -84,7 +84,9 @@
 .aw-list { display: flex; flex-direction: column; gap: 0; margin-top: 4px; }
 .aw button { min-height: 0; border: 0; background: transparent; padding: 0; border-radius: 0; color: inherit; font: inherit; }
 .aw-group { display: flex; justify-content: space-between; align-items: center; min-height: 24px; padding: 0 4px; color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; text-align: left; }
-.aw-group span:last-child { font-weight: 400; text-transform: none; letter-spacing: 0; }
+.aw-group { gap: 6px; }
+.aw-group span:first-child { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-group span:last-child { flex: none; white-space: nowrap; font-weight: 400; text-transform: none; letter-spacing: 0; }
 .aw-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 2px 0; }
 .aw-tile { display: flex; align-items: center; min-height: 40px; padding-left: 10px; border-radius: 10px; background: var(--surface); cursor: pointer; min-width: 0; }
 .aw-tile > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
