@@ -1,10 +1,10 @@
-// The Panel gallery page (D72, #/panels): every panel the app has, grouped by use or by page, each
+// The Panel gallery page (D72, #/panels): every panel you can put on a page, grouped by use or by page, each
 // as a card with its versions side by side, drawn by the panels' own code with example data. Desktop
 // first; on a phone the rail goes and the cards stack.
 
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useFlags } from '../../core/features';
-import { allPanels, allPlaces, allSources } from '../../core/registry';
+import { allGridPlaces, allPanels, allPlaces, allSources } from '../../core/registry';
 import { useSignal } from '../../core/signal';
 import { catalogue, GROUPS, matches, pageOf, pageRank, VERSION_CHIPS, type Entry, type VersionKind } from './catalogue';
 import { blocked, fixtures, galleryMode, misses } from './sandbox';
@@ -12,10 +12,10 @@ import { Specimen } from './Specimen';
 import { WIDGET_COPIES } from './widgets';
 
 /** Every entry, from the registry as it is now (the gallery's whole list; the test reads it too). */
-export const galleryEntries = (): Entry[] => catalogue({ places: allPlaces, panels: allPanels, sources: allSources }, WIDGET_COPIES);
+export const galleryEntries = (): Entry[] => catalogue({ places: allPlaces, gridPlaces: allGridPlaces, panels: allPanels, sources: allSources }, WIDGET_COPIES);
 
-/** Open at first: the groups a desktop draws at once (the rest unfold on a tap, to keep the page light). */
-const OPEN_FIRST = new Set(['day', 'projects']);
+/** Open at first: the groups (and pages) a desktop draws at once (the rest unfold on a tap, to keep the page light). */
+const OPEN_FIRST = new Set(['day', 'projects', 'page-today', 'page-project']);
 
 type Section = { id: string; label: string; about?: string; entries: Entry[] };
 
@@ -46,9 +46,9 @@ function Gallery() {
   const sections: Section[] =
     by === 'use'
       ? GROUPS.map((g) => ({ id: g.id, label: g.label, about: g.about, entries: shown.filter((e) => e.group === g.id) }))
-      : [...new Set(entries.map((e) => e.place))]
+      : [...new Set(entries.flatMap((e) => e.places))]
           .sort((a, b) => pageRank(a) - pageRank(b) || a.localeCompare(b))
-          .map((place) => ({ id: `page-${place}`, label: pageOf(place), about: `Place “${place}”.`, entries: shown.filter((e) => e.place === place) }));
+          .map((place) => ({ id: `page-${place}`, label: pageOf(place), about: `Place “${place}”.`, entries: shown.filter((e) => e.places.includes(place)) }));
   const visible = sections.filter((s) => s.entries.length);
   const versions = shown.reduce((n, e) => n + e.versions.length, 0);
   const searching = !!q.trim();

@@ -1,9 +1,10 @@
-// The Panel gallery (DECISIONS D72): it lists every panel the registry has, in every place, with no
-// hand-kept list (so a new panel cannot be missed), and its example-data sandbox never lets a change
-// reach the server or the offline queue.
+// The Panel gallery (DECISIONS D72): it lists every real panel (the grid panels of the places a panel
+// layout arranges: Today and a project page) and every panel source, each once, with no hand-kept
+// list (so a new panel cannot be missed), and its example-data sandbox never lets a change reach the
+// server or the offline queue.
 import { describe, expect, it, vi } from 'vitest';
 import fixtures from '../web/src/features/panel-gallery/fixtures.json';
-import { catalogue, GROUPS, type RegistryView } from '../web/src/features/panel-gallery/catalogue';
+import { catalogue, GROUPS, whereOf, type Entry, type RegistryView } from '../web/src/features/panel-gallery/catalogue';
 import { findAnswer, makeSandbox, shiftDates, shiftFor, type Fixtures } from '../web/src/features/panel-gallery/fixtures';
 
 const F = fixtures as unknown as Fixtures;
@@ -40,37 +41,92 @@ async function realRegistry(): Promise<RegistryView & { lookup: any }> {
   g.requestAnimationFrame ??= (f: () => void) => setTimeout(f, 0);
   await load('../web/src/features');
   const reg = await load('../web/src/core/registry');
-  return { places: reg.allPlaces, panels: reg.allPanels, sources: reg.allSources, lookup: reg };
+  return { places: reg.allPlaces, gridPlaces: reg.allGridPlaces, panels: reg.allPanels, sources: reg.allSources, lookup: reg };
 }
 
+/** The entries that show a place's panel. */
+const showing = (list: Entry[], place: string, id: string) => list.filter((e) => e.what === 'panel' && e.id === id && e.places.includes(place));
+
 describe('Panel gallery: the list', () => {
-  it('lists every panel and source the features register, in every place', async () => {
+  it('lists every grid panel of Today and a project page, and every source, exactly once', async () => {
     const reg = await realRegistry();
-    const keys = new Set(catalogue(reg).map((e) => e.key));
+    const list = catalogue(reg);
+    expect(new Set(list.map((e) => e.key)).size).toBe(list.length);
+    expect([...reg.gridPlaces()].sort()).toEqual(['project', 'today']);
     const found = registeredInSource();
-    expect(found.length).toBeGreaterThan(50);
-    for (const r of found) expect(keys, `${r.place}/${r.id}`).toContain(r.source ? `${r.place}/source:${r.id}` : `${r.place}/${r.id}`);
-    // And every place the registry has (whatever registers it) has its panels listed.
-    for (const place of reg.places()) for (const p of reg.panels(place)) expect(keys).toContain(`${place}/${p.id}`);
+    expect(found.filter((r) => r.place === 'today' || r.place === 'project').length).toBeGreaterThan(15);
+    for (const place of reg.gridPlaces()) {
+      for (const p of reg.panels(place)) {
+        const n = showing(list, place, p.id).length;
+        if (p.fixed || p.feature === 'stickies') expect(n, `${place}/${p.id} is not a grid panel`).toBe(0);
+        else expect(n, `${place}/${p.id}`).toBe(1);
+      }
+      for (const s of reg.sources(place)) expect(list.filter((e) => e.key === `${place}/source:${s.id}`), `${place}/source:${s.id}`).toHaveLength(1);
+    }
+    // What the source registers for those places is in the registry the gallery reads.
+    for (const r of found.filter((r) => reg.gridPlaces().includes(r.place)))
+      expect(r.source ? reg.sources(r.place).map((s) => s.id) : reg.panels(r.place).map((p) => p.id), `${r.place}/${r.id}`).toContain(r.id);
   }, 60_000); // the first test loads every feature of the web app
 
-  it('picks up a panel, a flagged-off panel, a source and a place registered later, with no change to the gallery', async () => {
+  it('leaves out fixed panels, the sticky notes and every other place', async () => {
     const reg = await realRegistry();
-    const { registerPanel, registerPanelSource } = reg.lookup;
+    const list = catalogue(reg);
+    const ids = (place: string) => list.filter((e) => e.places.includes(place)).map((e) => e.id);
+    for (const id of ['banners', 'on-today', 'stickies', 'sticky-notes']) expect(showing(list, 'today', id), id).toEqual([]);
+    for (const id of ['stickies', 'delete']) expect(showing(list, 'project', id), id).toEqual([]);
+    expect(list.some((e) => /stick/i.test(`${e.id} ${e.title}`))).toBe(false);
+    for (const place of ['settings', 'card', 'card-tile', 'card-extra', 'focus', 'focus-head', 'projects', 'list', 'habits']) {
+      expect(reg.places(), place).toContain(place); // still registered: it is the gallery that leaves it out
+      expect(ids(place), place).toEqual([]);
+    }
+    // Kept: the always-shown ones, and the Android widget copies.
+    expect(showing(list, 'today', 'focus')).toHaveLength(1);
+    expect(showing(list, 'project', 'board')).toHaveLength(1);
+    expect(catalogue(reg, [{ id: 'w', title: 'W', place: 'android', versions: ['4×2'] }]).find((e) => e.key === 'android/copy:w')?.group).toBe('apps');
+  });
+
+  it('shows a panel registered for two grid places once, with both places', () => {
+    const render = () => null;
+    const same = { id: 'shared', title: 'Shared', order: 1, render };
+    const reg: RegistryView = {
+      places: () => ['today', 'project', 'settings'],
+      gridPlaces: () => ['today', 'project'],
+      panels: (place) =>
+        place === 'settings'
+          ? [{ id: 'shared', order: 1, render }]
+          : [same, { id: 'twin', title: 'Twin', description: `On ${place}`, order: 2, render: () => null }, { id: 'top', order: 0, fixed: 'top', render }],
+      sources: () => [],
+    };
+    const list = catalogue(reg);
+    expect(list.find((e) => e.id === 'shared')).toMatchObject({ places: ['today', 'project'] });
+    expect(whereOf(['today', 'project'])).toEqual(['Today', 'Desktop', 'Project']);
+    // Same id, different panels: both kept.
+    expect(list.filter((e) => e.id === 'twin').map((e) => e.places)).toEqual([['today'], ['project']]);
+    expect(list.map((e) => e.id).sort()).toEqual(['shared', 'twin', 'twin']);
+  });
+
+  it('picks up a grid panel, a flagged-off panel, a source and a grid place registered later, with no change to the gallery', async () => {
+    const reg = await realRegistry();
+    const { registerPanel, registerPanelSource, registerPanelLayout } = reg.lookup;
     registerPanel('today', { id: 'gallery-test-new', order: 999, render: () => null, small: () => null, count: () => 2 });
     registerPanel('today', { id: 'gallery-test-off', order: 999, feature: 'no-such-flag', render: () => null });
+    registerPanel('today', { id: 'gallery-test-fixed', order: 999, fixed: 'bottom', render: () => null });
     registerPanel('brand-new-place', { id: 'gallery-test-elsewhere', order: 1, render: () => null });
+    registerPanel('brand-new-grid', { id: 'gallery-test-grid', order: 1, render: () => null });
+    registerPanelLayout({ id: 'gallery-test-layout', order: 999, places: ['brand-new-grid'], component: () => null });
     registerPanelSource('project', { id: 'gallery-test-source', order: 1, Provide: ({ children }: { children: (p: unknown[]) => unknown }) => children([]) });
     const list = catalogue(reg);
     const by = (k: string) => list.find((e) => e.key === k);
     expect(by('today/gallery-test-new')?.versions).toEqual(['full', 'small', 'pill']);
     expect(by('today/gallery-test-off')?.feature).toBe('no-such-flag');
-    expect(by('brand-new-place/gallery-test-elsewhere')?.group).toBe('other');
+    expect(by('today/gallery-test-fixed')).toBeUndefined();
+    expect(by('brand-new-place/gallery-test-elsewhere')).toBeUndefined();
+    expect(by('brand-new-grid/gallery-test-grid')?.group).toBe('other');
     expect(by('project/source:gallery-test-source')?.group).toBe('files');
     expect(GROUPS.map((g) => g.id)).toContain('other');
   });
 
-  it('has a group for every place in use today, so nothing lands in Other', async () => {
+  it('has a group for every grid place in use today, so nothing lands in Other', async () => {
     const reg = await realRegistry();
     const other = catalogue(reg).filter((e) => e.group === 'other' && !e.key.includes('gallery-test'));
     expect(other.map((e) => e.key)).toEqual([]);

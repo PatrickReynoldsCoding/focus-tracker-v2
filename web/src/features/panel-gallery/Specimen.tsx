@@ -1,13 +1,11 @@
-// One card of the Panel gallery (D72): a panel (or a panel source's panels, or a drawn copy) with its
-// versions side by side, each drawn by the panel's own code with the example data.
+// One card of the Panel gallery (D72): a panel (or a panel source's panels, or a drawn copy) with where
+// it can go and its versions side by side, each drawn by the panel's own code with the example data.
 
 import { Component, type ComponentChildren, type VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { change, patch } from '../../core/api';
 import { useFlags } from '../../core/features';
 import { placeDef, type PanelDef, type PanelSourceDef as RegistrySource } from '../../core/registry';
-import { useData } from '../../core/ui';
-import { hasViews, tagsOf, type Entry, type VersionKind } from './catalogue';
+import { hasViews, tagsOf, whereOf, type Entry, type VersionKind } from './catalogue';
 import type { Fixtures } from './fixtures';
 import type { WidgetCopy } from './widgets';
 
@@ -37,9 +35,6 @@ function Frame({ label, width, children }: { label: string; width?: number; chil
     if (!el) return;
     const check = () => {
       setEmpty(!el.textContent?.trim() && !el.querySelector('img, svg, canvas, input, button, textarea, select'));
-      // A layer drawn over the page (the sticky notes) is placed absolutely, as big as the page: give it a page's room.
-      const layer = [...el.children].some((c) => getComputedStyle(c).position === 'absolute');
-      if (layer && el.offsetHeight < 80) el.style.minHeight = '300px';
     };
     const t = window.setTimeout(check, 1500);
     const mo = new MutationObserver(check);
@@ -61,69 +56,15 @@ function Frame({ label, width, children }: { label: string; width?: number; chil
 
 // ---------- the props each place's panels get ----------
 
-/** Places whose props come from another place's (the focus card is Today's; a card is the project's). */
-const FROM: Record<string, string> = { focus: 'today', 'focus-head': 'today', card: 'project', 'card-tile': 'project', 'card-extra': 'project' };
-
+/** The props a place's panels get, loaded by the place's own `useProps` from the example data. */
 function usePlaceProps(place: string, f: Fixtures): { props: any; error?: string | null } {
-  const base = FROM[place] ?? place;
-  const def = placeDef(base);
+  const def = placeDef(place);
   // The same hooks every time for one card (its place does not change).
-  const loaded = def ? def.useProps(base === 'project' ? f.refs.project : '') : null;
-  const list = useData<any>(place === 'list' ? `/lists/${f.refs.list}/full` : null);
-  if (place === 'list') return { props: list.data ? { list: list.data, setList: list.setData } : null, error: list.error };
-  if (place === 'projects') return { props: { category: '' } };
-  if (loaded) return loaded;
-  return { props: {} };
+  const loaded = def ? def.useProps(place === 'project' ? f.refs.project : '') : null;
+  return loaded ?? { props: {} };
 }
 
 type Variant = { label: string; props: any; prep?: () => void };
-
-/** The open cards of the example project's board. */
-const cardsOf = (project: any): any[] => (project?.columns ?? []).flatMap((c: any) => c.cards ?? []);
-function exampleCard(project: any, f: Fixtures) {
-  const all = cardsOf(project);
-  return all.find((c) => c.id === f.refs.card) ?? all[0];
-}
-
-/** The card dialog's sections get a card they can change on screen (and nothing is saved). */
-function CardHost({ project, f, children }: { project: any; f: Fixtures; children: (p: any) => VNode }) {
-  const [card, setCard] = useState(() => exampleCard(project, f));
-  if (!card) return <p class="pg-none">No example card.</p>;
-  const columns = project.columns.map((c: any) => ({ id: c.id, name: c.name, is_done: c.is_done }));
-  return children({
-    card,
-    columns,
-    save: (fields: Record<string, unknown>) => {
-      setCard((c: any) => ({ ...c, ...fields }));
-      change(() => patch(`/tasks/${card.id}`, fields));
-    },
-    update: (fields: Record<string, unknown> | null) => fields && setCard((c: any) => ({ ...c, ...fields })),
-    close: () => {},
-  });
-}
-
-/** A board's context (features/board/actions.ts BoardCtx) over the example columns, kept on screen. */
-function BoardHost({ project, children }: { project: any; children: (b: any, cols: any[]) => VNode }) {
-  const [cols, setCols] = useState<any[]>(project.columns);
-  const ref = useRef(cols);
-  ref.current = cols;
-  const b = { get: () => ref.current, set: (fn: (c: any[]) => any[]) => setCols(fn), kind: 'project', owner: { project_id: project.id }, done: cols.find((c) => c.is_done) };
-  return children(b, cols);
-}
-
-/** A board card as the board draws it (features/board/BoardView.tsx), with something inside. */
-function MiniCard({ card, children }: { card: any; children: ComponentChildren }) {
-  return (
-    <ul class="cards pg-cards">
-      <li class={`kcard c-${card.color || 'none'}`}>
-        <span class="kcard-body">
-          <span class="kcard-title">{card.title}</span>
-        </span>
-        {children}
-      </li>
-    </ul>
-  );
-}
 
 function setLocal(k: string, v: string) {
   try {
@@ -136,11 +77,6 @@ function setLocal(k: string, v: string) {
 /** The views a panel is drawn in, when it has some. */
 function viewsOf(e: Entry, props: any): Variant[] | null {
   if (!hasViews(e.place, e.id)) return null;
-  if (e.place === 'focus' || e.place === 'focus-head')
-    return [
-      { label: 'Computer', props: { ...props, compact: false } },
-      { label: 'Phone (short)', props: { ...props, compact: true } },
-    ];
   if (e.place === 'project' && e.id === 'board') {
     // Each copy is a board of its own (the view is remembered per board, in this page's memory only).
     const id = props.project.id;
@@ -150,21 +86,6 @@ function viewsOf(e: Entry, props: any): Variant[] | null {
     ];
   }
   return null;
-}
-
-/** A Settings section as a phone lists it (features/settings: icon, name, one line). `summary` may use hooks. */
-function SummaryLine({ p }: { p: PanelDef<any> }) {
-  const line = p.summary?.();
-  return (
-    <div class="pg-line">
-      <span aria-hidden="true">{p.icon}</span>
-      <span>
-        <b>{p.title ?? p.id.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())}</b>
-        <small class="muted">{line || p.description || ''}</small>
-      </span>
-      <span class="muted">›</span>
-    </div>
-  );
 }
 
 function Pill({ p, props }: { p: PanelDef<any>; props: any }) {
@@ -190,7 +111,7 @@ function Versions({ e, p, props, only }: { e: Entry; p: PanelDef<any>; props: an
     for (const v of views) {
       v.prep?.();
       out.push(
-        <Frame key={v.label} label={v.label} width={e.place === 'focus-head' ? undefined : v.props.compact ? SMALL_PX : width}>
+        <Frame key={v.label} label={v.label} width={width}>
           {p.render(v.props)}
         </Frame>,
       );
@@ -208,12 +129,6 @@ function Versions({ e, p, props, only }: { e: Entry; p: PanelDef<any>; props: an
         {p.render(props)}
       </Frame>,
     );
-  if (p.summary && want('small'))
-    out.push(
-      <Frame key="line" label="Phone list line" width={SMALL_PX}>
-        <SummaryLine p={p} />
-      </Frame>,
-    );
   if (p.compact && want('compact'))
     out.push(
       <Frame key="compact" label="Compact" width={SMALL_PX}>
@@ -229,54 +144,10 @@ function Versions({ e, p, props, only }: { e: Entry; p: PanelDef<any>; props: an
   return <>{out}</>;
 }
 
-/** The panels of a place drawn on board cards: each example card with the mark in it. */
-function MarkVersions({ e, p, project, only }: { e: Entry; p: PanelDef<any>; project: any; only: VersionKind | 'all' }) {
-  if (e.place === 'card-tile') {
-    if (only !== 'all' && only !== 'full') return null;
-    return (
-      <Frame label="On board cards">
-        <div class="pg-marks">
-          {cardsOf(project)
-            .filter((c) => !c.done)
-            .slice(0, 5)
-            .map((card) => (
-              <MiniCard key={card.id} card={card}>
-                {p.render({ card })}
-              </MiniCard>
-            ))}
-        </div>
-      </Frame>
-    );
-  }
-  // card-extra: inside a card, in Board view and in List view.
-  if (only !== 'all' && only !== 'view' && only !== 'full') return null;
-  return (
-    <BoardHost project={project}>
-      {(b, cols) => {
-        const cards = cols.flatMap((c: any) => c.cards).filter((c: any) => !c.done);
-        const card = cards.find((c: any) => c.subtasks?.length) ?? cards[0];
-        if (!card) return <p class="pg-none">No example card.</p>;
-        return (
-          <>
-            {(['board', 'list'] as const).map((view) => (
-              <Frame key={view} label={view === 'board' ? 'Board view' : 'List view'} width={view === 'board' ? 260 : FULL_PX}>
-                <MiniCard card={card}>{p.render({ card, b, view })}</MiniCard>
-              </Frame>
-            ))}
-          </>
-        );
-      }}
-    </BoardHost>
-  );
-}
-
 function PanelBody({ e, f, only }: { e: Entry; f: Fixtures; only: VersionKind | 'all' }) {
   const { props, error } = usePlaceProps(e.place, f);
   const p = e.panel!;
   if (!props) return <p class="pg-none">{error ?? 'Loading the example data…'}</p>;
-  if (e.place === 'card') return <CardHost project={props.project} f={f}>{(cp) => <Versions e={e} p={p} props={cp} only={only} />}</CardHost>;
-  if (e.place === 'card-tile' || e.place === 'card-extra') return <MarkVersions e={e} p={p} project={props.project} only={only} />;
-  if (FROM[e.place] === 'today') return <Versions e={e} p={p} props={{ today: props.today, setToday: props.setToday, compact: false }} only={only} />;
   return <Versions e={e} p={p} props={props} only={only} />;
 }
 
@@ -326,7 +197,7 @@ function CopyBody({ e, f, only }: { e: Entry; f: Fixtures; only: VersionKind | '
 
 export function Specimen({ e, f, only }: { e: Entry; f: Fixtures; only: VersionKind | 'all' }) {
   const flags = useFlags();
-  const wide = e.what === 'source' || e.what === 'copy' || !!e.panel?.wide || e.place === 'card-extra';
+  const wide = e.what === 'source' || e.what === 'copy' || !!e.panel?.wide;
   return (
     <article class={`pg-spec${wide ? ' wide' : ''}`} data-key={e.key} id={`pg-${e.key.replace(/[^\w-]/g, '_')}`}>
       <header class="pg-sh">
@@ -334,6 +205,15 @@ export function Specimen({ e, f, only }: { e: Entry; f: Fixtures; only: VersionK
         <span class="pg-id">
           {e.place} · {e.what === 'source' ? `source ${e.id}` : e.what === 'copy' ? (e.copy as WidgetCopy).source : e.id}
         </span>
+        {e.what !== 'copy' && (
+          <span class="pg-where" aria-label="Where it can go">
+            {whereOf(e.places).map((w) => (
+              <span key={w} class="pg-w">
+                {w}
+              </span>
+            ))}
+          </span>
+        )}
         <span class="pg-tags">
           {tagsOf(e, flags).map((t) => (
             <span key={t.text} class={`pg-t${t.kind ? ` ${t.kind}` : ''}`}>

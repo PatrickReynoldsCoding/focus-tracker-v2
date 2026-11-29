@@ -43,6 +43,12 @@
 .pg-spec.wide { grid-column: 1 / -1; }
 .pg-sh { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .pg-id { font-family: ui-monospace, monospace; font-size: 0.72rem; color: var(--muted); }
+.pg-where { display: inline-flex; }
+.pg-w { font-size: 0.7rem; padding: 2px 7px; border: 1px solid var(--line); color: var(--fg); white-space: nowrap; }
+.pg-w:first-child { border-radius: 10px 0 0 10px; }
+.pg-w:last-child { border-radius: 0 10px 10px 0; }
+.pg-w:only-child { border-radius: 10px; }
+.pg-w + .pg-w { border-left: 0; }
 .pg-tags { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .pg-t { font-size: 0.7rem; padding: 2px 7px; border-radius: 10px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
 .pg-t.flag { color: var(--accent); }
@@ -54,13 +60,11 @@
 .pg-vl { font-size: 0.68rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .pg-box { position: relative; max-width: 100%; background: var(--bg); border: 1px dashed var(--line); border-radius: var(--radius); padding: 8px; }
 .pg-draw { min-width: 0; }
-/* Panels drawn in place of the page: a fixed layer (the sticky notes) stays inside its box. */
+/* Whatever a panel places fixed or absolutely stays inside its box. */
 .pg-box { contain: layout paint; overflow: auto; max-height: 720px; }
 .pg-none { margin: 0; color: var(--muted); font-size: 0.85rem; font-style: italic; padding: 6px; }
 .pg-error { color: var(--danger); font-style: normal; }
 .pg-pill { flex: none; padding: 0; }
-.pg-marks { display: flex; flex-direction: column; gap: 8px; width: 260px; }
-.pg-cards { list-style: none; margin: 0; padding: 0; }
 .pg-subs { display: flex; flex-direction: column; }
 .pg-sub + .pg-sub { border-top: 1px solid var(--line); }
 .pg-subhead { display: flex; gap: 8px; align-items: baseline; padding: 10px 12px 0; }
@@ -120,6 +124,3 @@
   .pg-main { padding: 14px 16px 32px; }
   .pg-search { width: 100%; }
 }
-.pg-line { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px; border-radius: 10px; background: var(--surface); }
-.pg-line > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.pg-line small { font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
