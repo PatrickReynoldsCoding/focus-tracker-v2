@@ -24,9 +24,6 @@ const FROM = 'today';
 /** A stable window title, so the desktop (a GNOME extension) can find the window. */
 export const TITLE = 'Focus Tracker Desktop';
 
-/** Today panels that do nothing away from Today: the sticky notes' buttons (the notes float over Today's page). */
-const TODAY_ONLY = new Set(['sticky-notes']);
-
 const holds = (ids: string[], p: PanelDef<any>) => ids.includes(p.id) || !!p.replaces?.some((r) => ids.includes(r));
 
 /** The Desktop's panels now (the saved list, else the usual one). */
@@ -101,7 +98,7 @@ export function Desktop() {
 
   const target: PanelAdderTarget = {
     where: 'the Desktop',
-    panels: registered.filter((p) => !p.fixed && !p.attachTo && !p.kind && !p.onRemove && !TODAY_ONLY.has(p.id) && !holds(ids, p)),
+    panels: registered.filter((p) => !p.fixed && !p.attachTo && !p.kind && !p.onRemove && !holds(ids, p)),
     addPanel: (p) => addTo(p.id, { panel: p.id }, titleOf(p)),
     files: {
       accepts: (t) => !!t.panel,

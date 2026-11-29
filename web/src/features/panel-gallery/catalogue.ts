@@ -1,7 +1,7 @@
 // What the Panel gallery lists (D72), worked out from the registry each time: the real panels, the
 // square ones you can add, move, resize and remove on a page. Those are the panels of the places a
 // panel layout arranges (the grid of Today, which the Desktop page also draws, and of a project
-// page), less the fixed ones drawn above or below the grid, also those whose flag is off or that
+// page), less the fixed ones drawn above or below the grid (such as the sticky notes' layer), also those whose flag is off or that
 // another panel replaces; the panel sources of those places; and the drawn copies of the Android
 // widgets. A panel registered for more than one such place is one card that says where it can go.
 // Nothing here names a panel, so a grid panel or a grid place registered tomorrow is listed with no
@@ -124,12 +124,8 @@ export const pageRank = (place: string) => {
 const WHERE: Record<string, string[]> = { today: ['Today', 'Desktop'], project: ['Project'] };
 export const whereOf = (places: string[]): string[] => [...new Set(places.flatMap((p) => WHERE[p] ?? [p.replace(/^./, (c) => c.toUpperCase())]))];
 
-/** Flags of tools that float over a page rather than sit in its grid: the sticky notes (their layer
- *  and their buttons card). The owner does not count them as panels (2026-11-29). */
-const TOOL_FLAGS = new Set(['stickies']);
-
-/** A panel of a grid place that sits in the grid: not drawn above or below it, and not a floating tool. */
-export const isGridPanel = (p: PanelDef<any>) => !p.fixed && !(p.feature && TOOL_FLAGS.has(p.feature));
+/** A panel of a grid place that sits in the grid: not drawn above or below it (`fixed`). */
+export const isGridPanel = (p: PanelDef<any>) => !p.fixed;
 
 /** The same panel registered for two places: the same id, and the same code or the same name and
  *  description (a habits list on Today and a project's habits share an id but are not the same). */

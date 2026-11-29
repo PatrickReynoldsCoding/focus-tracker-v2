@@ -36,7 +36,7 @@ describe('Panel gallery: the list', () => {
     for (const place of reg.gridPlaces()) {
       for (const p of reg.panels(place)) {
         const n = showing(list, place, p.id).length;
-        if (p.fixed || p.feature === 'stickies') expect(n, `${place}/${p.id} is not a grid panel`).toBe(0);
+        if (p.fixed) expect(n, `${place}/${p.id} is not a grid panel`).toBe(0);
         else expect(n, `${place}/${p.id}`).toBe(1);
       }
       for (const s of reg.sources(place)) expect(list.filter((e) => e.key === `${place}/source:${s.id}`), `${place}/source:${s.id}`).toHaveLength(1);

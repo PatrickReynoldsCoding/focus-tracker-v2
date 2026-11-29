@@ -1,5 +1,6 @@
-// Panels the owner removed on 2026-11-29 (D72): "This week" (plan-week, on Today and the Habits tab)
-// and "Blocked by" (blocked-by, on a project page). A saved layout, pill, pop-out window or Desktop
+// Panels the owner removed on 2026-11-29 (D72): "This week" (plan-week, on Today and the Habits tab),
+// "Blocked by" (blocked-by, on a project page) and "Sticky notes" (sticky-notes, on Today: the notes
+// keep their floating layer and buttons). A saved layout, pill, pop-out window or Desktop
 // list may still name them: the web app finds no panel for the id and leaves it out, and the server
 // keeps storing what it was given. The week plan and the links behind them stay.
 import { describe, expect, it } from 'vitest';
@@ -10,6 +11,7 @@ const GONE = [
   ['today', 'plan-week'],
   ['habits', 'plan-week'],
   ['project', 'blocked-by'],
+  ['today', 'sticky-notes'],
 ] as const;
 
 describe('removed panels', () => {
@@ -32,6 +34,7 @@ describe('removed panels', () => {
     expect(reg.panels('card').map((p) => p.id)).toContain('links');
     expect(reg.panels('card-tile').map((p) => p.id)).toContain('blocked');
     expect(reg.panels('project').map((p) => p.id)).toContain('links');
+    for (const place of ['today', 'project']) expect(reg.panels(place).find((p) => p.id === 'stickies')?.fixed, `${place} sticky layer`).toBe('top');
   }, 60_000);
 
   it('still saves and reads layouts that name them, and Claude is not offered them', async () => {

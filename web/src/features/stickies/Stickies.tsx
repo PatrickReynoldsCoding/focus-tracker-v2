@@ -17,7 +17,6 @@ const SAVE_MS = 800;
 const hiddenKey = (projectId: string | null) => (projectId ? 'ft.stickies.hidden' : 'ft.stickies.hidden.today');
 export const stickiesUrl = (projectId: string | null) => `/stickies?project_id=${projectId ? encodeURIComponent(projectId) : 'null'}`;
 /** The Sticky notes panel on Today asks the layer to add a note or to hide / show them. */
-export const STICKY_EVENT = 'ft:sticky';
 const readHidden = (projectId: string | null) => {
   try {
     return localStorage.getItem(hiddenKey(projectId)) === '1';
@@ -130,16 +129,6 @@ export function StickyLayer({ projectId }: { projectId: string | null }) {
     el.querySelector('textarea')?.focus({ preventScroll: true });
     setFocusId(null);
   }, [focusId, data]);
-
-  useEffect(() => {
-    const ask = (e: Event) => {
-      const what = (e as CustomEvent).detail;
-      if (what === 'add') add();
-      if (what === 'toggle') setHidden(!hidden);
-    };
-    window.addEventListener(STICKY_EVENT, ask);
-    return () => window.removeEventListener(STICKY_EVENT, ask);
-  });
 
   const width = () => layer.current?.clientWidth || window.innerWidth;
 
