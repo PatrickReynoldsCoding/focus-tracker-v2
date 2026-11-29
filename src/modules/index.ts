@@ -20,6 +20,7 @@ import { profilesModule } from './profiles';
 import { pomodoroModule } from './pomodoro';
 import { notificationsModule } from './notifications';
 import { notifyPrefsModule } from './notify-prefs';
+import { panelGalleryModule } from './panel-gallery';
 import { panelRestyleModule } from './panel-restyle';
 import { projectLabelsModule } from './project-labels';
 import { categoryButtonsModule } from './category-buttons';
@@ -57,6 +58,7 @@ export const MODULES: Module[] = [
   navigationModule,
   projectLabelsModule,
   panelRestyleModule,
+  panelGalleryModule,
   categoryButtonsModule,
   habitsModule,
   planModule,
