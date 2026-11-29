@@ -4,6 +4,8 @@
     <color name="fg">#EBEAE5</color>
     <color name="muted">#9D9D95</color>
     <color name="line">#34342F</color>
+    <!-- A habit tile on the Today widget (widget_tiles.xml, D71). -->
+    <color name="tile">#2A2A27</color>
     <color name="accent">#7FB8A5</color>
     <color name="accent_fg">#0F1A16</color>
 </resources>

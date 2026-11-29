@@ -1,32 +1,64 @@
 package com.patrickreynolds.focustracker
 
-/** The Today widget's rows: the items, with the habits under category headings that fold. */
+/**
+ * The Today widget's rows (D71): two blocks, the habits (as tiles, two to a row, under category headings that fold) and
+ * the to-dos (the to-dos and cards, one row each), in the order the widget's settings choose, with a divider between them.
+ */
 object TodayRows {
     sealed interface Row
     /** `count`: the habits in the group still to do, shown folded or open. */
     data class Heading(val groupId: String, val label: String, val count: Int, val folded: Boolean) : Row
+    /** One row of habit tiles: [TILES_WIDE] side by side, or one on a narrow widget (and the last of an odd group). */
+    data class Tiles(val habits: List<Status.Item>) : Row
+    /** A to-do or a card. */
     data class Entry(val item: Status.Item) : Row
+    /** The line between the two blocks, named after the block below it. */
+    data class Divider(val label: String) : Row
 
+    const val TILES_WIDE = 2
+    const val TILES_NARROW = 1
+    const val HABITS = "Habits"
+    const val TODOS = "To-dos"
     private const val HABIT = "habit"
 
-    /** With no groups the rows are the items as they are. The grouped habits stand where the first habit stood. */
-    fun of(items: List<Status.Item>, groups: List<Status.HabitGroup>, folded: Set<String>): List<Row> {
+    /**
+     * The habits under their headings in the categories' order (none when there are no groups), a habit no group names
+     * after them, then the to-dos and cards in the order the server sent; `todosFirst` puts the to-dos above the habits.
+     */
+    fun of(
+        items: List<Status.Item>,
+        groups: List<Status.HabitGroup>,
+        folded: Set<String>,
+        perRow: Int = TILES_WIDE,
+        todosFirst: Boolean = false,
+    ): List<Row> {
         val habits = items.filter { it.kind == HABIT }
-        if (groups.isEmpty() || habits.isEmpty()) return items.map(::Entry)
+        val todos = items.filter { it.kind != HABIT }.map(::Entry)
+        val habitRows = habitBlock(habits, groups, folded, perRow)
+        val blocks = if (todosFirst) listOf(TODOS to todos, HABITS to habitRows) else listOf(HABITS to habitRows, TODOS to todos)
+        val shown = blocks.filter { it.second.isNotEmpty() }
+        if (shown.size < 2) return shown.flatMap { it.second }
+        return shown[0].second + Divider(shown[1].first) + shown[1].second
+    }
+
+    private fun habitBlock(habits: List<Status.Item>, groups: List<Status.HabitGroup>, folded: Set<String>, perRow: Int): List<Row> {
+        fun tiles(list: List<Status.Item>): List<Row> = list.chunked(perRow.coerceAtLeast(1)).map(::Tiles)
+        if (groups.isEmpty()) return tiles(habits)
         val grouped = groups.flatMap { group ->
             val mine = habits.filter { it.id in group.habitIds }
             if (mine.isEmpty()) return@flatMap emptyList<Row>()
             val isFolded = group.id in folded
-            listOf(Heading(group.id, group.label, mine.size, isFolded)) + if (isFolded) emptyList() else mine.map(::Entry)
+            listOf(Heading(group.id, group.label, mine.count { !it.done }, isFolded)) + if (isFolded) emptyList() else tiles(mine)
         }
         // A habit the groups do not name is still listed, after them.
-        val unnamed = habits.filter { habit -> groups.none { habit.id in it.habitIds } }.map(::Entry)
-        val before = items.takeWhile { it.kind != HABIT }.map(::Entry)
-        val after = items.drop(before.size).filter { it.kind != HABIT }.map(::Entry)
-        return before + grouped + unnamed + after
+        val unnamed = habits.filter { habit -> groups.none { habit.id in it.habitIds } }
+        return grouped + tiles(unnamed)
     }
 
     fun headingText(h: Heading): String = "${if (h.folded) "▸" else "▾"} ${h.label}"
 
     fun headingCount(h: Heading): String = "${h.count} left"
+
+    /** A habit tile's name: a done habit is marked ✓ (and drawn dimmed). */
+    fun tileName(item: Status.Item): String = if (item.done) "✓ ${item.title}" else item.title
 }

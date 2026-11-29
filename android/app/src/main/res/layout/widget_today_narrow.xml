@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Today widget at 2 cells wide (WidgetSizes.NARROW_BELOW): the same ids as widget_today.xml,
-     smaller text, the timer and its button stacked. -->
+     smaller text, one habit tile a row (D71). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent" android:layout_height="match_parent"
@@ -19,18 +19,7 @@
             android:text="+" android:textSize="22sp" android:textColor="@color/accent" android:contentDescription="Add a to-do" />
     </LinearLayout>
 
-    <LinearLayout android:id="@+id/session_row" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:visibility="gone" android:layout_marginTop="4dp">
-        <Chronometer android:id="@+id/timer" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="@color/fg" android:textSize="18sp" android:textStyle="bold" />
-        <TextView android:id="@+id/pomodoro" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="@color/muted" android:textSize="11sp" android:maxLines="2" android:ellipsize="end" />
-    </LinearLayout>
-    <TextView android:id="@+id/action" android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center"
-        android:layout_marginTop="6dp" android:background="@drawable/button_bg" android:maxLines="1"
-        android:text="Start" android:textColor="@color/accent_fg" android:textStyle="bold" android:textSize="13sp" />
-
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="6dp">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="2dp">
         <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent"
             android:divider="@null" android:dividerHeight="0dp" />
         <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center"

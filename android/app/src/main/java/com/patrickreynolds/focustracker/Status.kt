@@ -35,8 +35,9 @@ data class Status(
         val plannedSecondsLeft: Long? = null,
         val plannedTimeUp: Boolean = false,
     )
-    /** `kind`: todo, card or habit; `canSkip`: the server says it can be put off with Not today (every row can since 0.4.2; the widget shows ✕ on all). */
-    data class Item(val id: String, val title: String, val detail: String?, val kind: String = "todo", val canSkip: Boolean = true)
+    /** `kind`: todo, card or habit; `canSkip`: the server says it can be put off with Not today (every row can since 0.4.2; the widget shows ✕ on all).
+     *  `done`: a Today list item in state "done" (the server sends only open ones today; the widget dims a done habit). */
+    data class Item(val id: String, val title: String, val detail: String?, val kind: String = "todo", val canSkip: Boolean = true, val done: Boolean = false)
     data class Notice(val id: String, val title: String, val body: String?, val seen: Boolean)
 
     companion object {
@@ -50,7 +51,7 @@ data class Status(
                 (l.optJSONArray("items") ?: throw JSONException("No items in the Today list")).objects().map {
                     val kind = it.getString("kind")
                     val detail = if (kind == "habit") it.str("progress") else it.str("late")?.let { d -> "From $d" }
-                    Item(it.getString("id"), it.getString("title"), detail, kind, it.optBoolean("can_skip", true))
+                    Item(it.getString("id"), it.getString("title"), detail, kind, it.optBoolean("can_skip", true), it.optString("state") == "done")
                 }
             }
             val todos = o.optJSONArray("todos_due").objects().map { Item(it.getString("id"), it.getString("title"), null, "todo", true) }

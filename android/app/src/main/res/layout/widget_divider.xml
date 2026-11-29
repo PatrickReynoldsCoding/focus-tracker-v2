@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The line between the Today widget's habits and to-dos (TodayRows.Divider, D71), named after the block below it.
+     The lines are FrameLayouts: a widget cannot inflate a plain View. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="6dp" android:paddingBottom="2dp">
+    <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:paddingStart="4dp" android:paddingEnd="6dp"
+        android:textColor="@color/muted" android:textSize="11sp" android:maxLines="1" />
+    <FrameLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp" android:background="@color/line" />
+</LinearLayout>

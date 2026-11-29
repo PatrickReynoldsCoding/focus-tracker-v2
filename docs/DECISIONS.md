@@ -769,3 +769,17 @@ Code: `src/core/habit-groups.ts`, `web/src/features/habits/` (`Groups.tsx`, `gro
 - Both habit forms (the habit dialog and + New) use the project page's category picker, with "+ New category…" (`features/projects/CategorySelect.tsx`; it is not a form of its own, as it sits inside theirs).
 - The Android Today widget (app 0.7.0, `TodayRows.kt`) groups from `habit_groups` in `/api/status` (empty when no habit has a category); a fold is remembered per widget.
 - Not yet: the SwiftBar menu does not group (SwiftBar cannot fold in place).
+
+## D71. The Android Today widget: habit tiles, two to a row, and no Start button (owner chose Option B, 2026-11-29)
+
+Code: `android/.../TodayRows.kt` (rows), `TodayWidget.kt` (drawing), `TodayText.kt` (the line under the title), `WidgetSetupActivity.kt`; layouts `widget_tiles.xml`, `widget_divider.xml`, `widget_group.xml`, `widget_item*.xml`. Tests `TodayRowsTest.kt`. Android only: no server change.
+
+Why: 8 habits in 3 categories and 2 to-dos should fit a full-height widget without scrolling.
+
+- The Start button and the session row (timer, pomodoro) are gone. A running session shows as a short line under the title ("Session 25 min · Work 14 min left"), redrawn with the minute tick (D69), not a live clock. The title opens the focus project in the app, where a session starts and stops.
+- Habits are tiles, two to a row (one at 2 cells wide): the name on one line, the detail ("0 of 3", "10 min") small and muted, ✕ Not today on the right. A tap on a tile counts a session. A widget list cannot nest a grid, so each list row holds a pair of tiles; the second is invisible for the last habit of an odd group.
+- A done habit is drawn dimmed with ✓ and does not tick again. The server's `/api/status` sends only open items today, so this shows only once it sends done ones (`state: "done"`).
+- Category headings stay (D70) but are compact: about 24 dp, small uppercase.
+- To-dos and cards are one line each (two at 2 cells wide), about 32 dp, with ☐, the title and ✕.
+- A thin line with a small label ("To-dos" or "Habits", whichever comes second) sits between the two blocks; none when one block is empty.
+- A widget setting: to-dos below the habits (the default) or above them (`WidgetConfig.todosFirst`, per widget).

@@ -2,6 +2,7 @@ package com.patrickreynolds.focustracker
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -74,10 +75,20 @@ class WidgetFeedTest {
         // The narrow layouts the 2-cell size uses exist and keep the ids the code sets.
         val layouts = File(dir.parentFile, "layout")
         val narrow = File(layouts, "widget_today_narrow.xml").readText()
-        for (id in listOf("background", "header", "focus", "next", "add", "settings", "session_row", "timer", "pomodoro", "action", "list", "empty")) assertTrue(id, narrow.contains("id/$id\""))
+        for (name in listOf("widget_today.xml", "widget_today_narrow.xml")) {
+            val today = File(layouts, name).readText()
+            for (id in listOf("background", "header", "focus", "next", "add", "settings", "list", "empty")) assertTrue("$name $id", today.contains("id/$id\""))
+            // D71: no Start button or session row; the session's time is on the `next` line.
+            for (id in listOf("session_row", "timer", "pomodoro", "action")) assertFalse("$name $id", today.contains("id/$id\""))
+        }
         for (name in listOf("widget_item.xml", "widget_item_narrow.xml")) {
             val item = File(layouts, name).readText()
             for (id in listOf("row", "mark", "title", "detail", "skip")) assertTrue("$name $id", item.contains("id/$id\""))
         }
+        // Two habit tiles a row, each with its own name, detail and ✕ (TodayWidget.TILE_IDS).
+        val tiles = File(layouts, "widget_tiles.xml").readText()
+        for (n in 1..2) for (id in listOf("tile", "name", "detail", "skip")) assertTrue("tiles $id$n", tiles.contains("id/$id$n\""))
+        assertTrue(File(layouts, "widget_divider.xml").readText().contains("id/title\""))
+        assertFalse("a widget cannot inflate a plain View", File(layouts, "widget_divider.xml").readText().contains("<View"))
     }
 }

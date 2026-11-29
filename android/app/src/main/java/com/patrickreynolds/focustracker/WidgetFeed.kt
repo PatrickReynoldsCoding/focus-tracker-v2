@@ -55,7 +55,7 @@ data class FilesFeed(val sourceName: String?, val sourceId: String?, val missing
 }
 
 /**
- * One widget's settings (a Today widget uses only `mode`, its profile). One Files or Single file widget's settings (chosen in WidgetSetupActivity). `source` is "all",
+ * One widget's settings (a Today widget uses only `mode`, its profile, and `todosFirst`). One Files or Single file widget's settings (chosen in WidgetSetupActivity). `source` is "all",
  * "folder" (sourceId a folder id, or "root") or "tag" (sourceId a tag id). The length is `max`
  * characters or `max` lines (`unit`).
  */
@@ -73,11 +73,13 @@ data class WidgetConfig(
     val fileKind: String = "",
     val fileId: String = "",
     val fileTitle: String = "",
+    /** Today widget: the to-dos above the habits (default: below; D71). */
+    val todosFirst: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("mode", mode).put("source", source).put("sourceId", sourceId).put("sourceName", sourceName)
         .put("deep", deep).put("others", others).put("unit", unit).put("max", max).put("sort", sort)
-        .put("fileKind", fileKind).put("fileId", fileId).put("fileTitle", fileTitle)
+        .put("fileKind", fileKind).put("fileId", fileId).put("fileTitle", fileTitle).put("todosFirst", todosFirst)
 
     private fun lengthQuery(charCap: Int): String = if (unit == UNIT_LINES) "lines=$max&max=$charCap" else "max=$max"
 
@@ -127,6 +129,7 @@ data class WidgetConfig(
             fileKind = o.optString("fileKind"),
             fileId = o.optString("fileId"),
             fileTitle = o.optString("fileTitle"),
+            todosFirst = o.optBoolean("todosFirst", false),
         )
     }
 }

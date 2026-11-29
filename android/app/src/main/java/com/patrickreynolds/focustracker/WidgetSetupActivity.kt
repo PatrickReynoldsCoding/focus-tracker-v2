@@ -27,7 +27,8 @@ import java.net.URLEncoder
 import kotlin.concurrent.thread
 
 /**
- * The settings of a widget: which profile (every widget keeps its own, D51; the Today widget asks only this), and for a
+ * The settings of a widget: which profile (every widget keeps its own, D51; the Today widget asks this and whether its
+ * to-dos go above or below the habits, D71), and for a
  * Files or Single file widget what it shows (a folder, a tag or
  * everything; or one file, found by search, folder or tag), how much of each file, and the order.
  * Android opens it when the widget is added; ⚙ on the widget (and a long press on Android 12+) opens it again.
@@ -53,6 +54,8 @@ class WidgetSetupActivity : Activity() {
     private lateinit var tag: Spinner
     private lateinit var others: CheckBox
     private lateinit var sort: RadioGroup
+    /** Today widget: the to-dos below or above the habits. */
+    private lateinit var blocks: RadioGroup
     private lateinit var look: Spinner
     private lateinit var search: EditText
     private lateinit var results: LinearLayout
@@ -118,7 +121,7 @@ class WidgetSetupActivity : Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
         col.addView(label(when {
-            today -> "Shows today's focus, session and Today list of one profile. It keeps this profile whichever profile the app has open."
+            today -> "Shows today's focus and Today list of one profile: habits as tiles, then to-dos. It keeps this profile whichever profile the app has open."
             single -> "Shows one note, list or to-do. Tap a to-do's item on the widget to tick it."
             else -> "Shows the notes, lists and to-dos of a folder or a tag, newest first, with the start of each. Tap a to-do's item to tick it."
         }, 4))
@@ -137,8 +140,13 @@ class WidgetSetupActivity : Activity() {
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         chosen = TextView(this).apply { setTextColor(getColor(R.color.fg)); setPadding(0, dp(8), 0, 0) }
 
+        blocks = RadioGroup(this)
         if (today) {
-            // Only the profile.
+            col.addView(label("To-dos"))
+            radio(blocks, ID_TODOS_BELOW, "Below the habits")
+            radio(blocks, ID_TODOS_ABOVE, "Above the habits")
+            blocks.check(if (c?.todosFirst == true) ID_TODOS_ABOVE else ID_TODOS_BELOW)
+            col.addView(blocks)
         } else if (!single) {
             col.addView(label("Show"))
             radio(source, ID_ALL, "Every file of the profile")
@@ -363,7 +371,7 @@ class WidgetSetupActivity : Activity() {
         val mode = profile.chosenId(profiles) ?: return
         val by = source.checkedRadioButtonId
         val cfg = if (today) {
-            WidgetConfig(mode = mode)
+            WidgetConfig(mode = mode, todosFirst = blocks.checkedRadioButtonId == ID_TODOS_ABOVE)
         } else if (single) {
             val f = chosenFile ?: run { status.text = "Choose a file first."; return }
             WidgetConfig(mode = mode, unit = if (lines()) WidgetConfig.UNIT_LINES else WidgetConfig.UNIT_CHARS, max = lengthValue(), fileKind = f.first, fileId = f.second, fileTitle = f.third)
@@ -399,6 +407,8 @@ class WidgetSetupActivity : Activity() {
         private const val ID_NAME = 112
         private const val ID_CHARS = 121
         private const val ID_LINES = 122
+        private const val ID_TODOS_BELOW = 131
+        private const val ID_TODOS_ABOVE = 132
         /** What the Single file widget can show. */
         private val FILE_KINDS = setOf("note", "list", "todo", "project-note")
         private val KIND_LABELS = mapOf("note" to "Note", "list" to "List", "todo" to "To-do", "project-note" to "Project notes")

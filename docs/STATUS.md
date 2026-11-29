@@ -57,6 +57,7 @@ Updated 2026-11-22. Phases from the spec (`SPEC.md` §7).
 
   The server already sends `habit_groups` in `/api/status` (`src/modules/today.ts`); the menu is built in `src/modules/swiftbar.ts`.
 - **Try the Android widget's category headings on the phone** (app 0.7.0): released with unit tests only, not run on a phone or emulator.
+- **Release and try the Android Today widget's tiles** (D71, branch `feat/widget-tiles`): habit tiles two to a row, no Start button, the to-dos above or below in the widget's settings. Unit-tested and built; not run on a phone or emulator.
 
 ## Waiting for the owner
 

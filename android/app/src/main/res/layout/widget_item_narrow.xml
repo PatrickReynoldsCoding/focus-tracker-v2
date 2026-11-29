@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A widget_item.xml row at 2 cells wide: the same ids, smaller. -->
+<!-- A widget_item.xml row at 2 cells wide: the same ids, the title up to 2 lines, the detail under it. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/row" android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="36dp" android:paddingTop="3dp" android:paddingBottom="3dp">
-    <TextView android:id="@+id/mark" android:layout_width="22dp" android:layout_height="wrap_content" android:gravity="center"
-        android:textColor="@color/accent" android:textSize="16sp" />
+    android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="32dp" android:paddingTop="2dp" android:paddingBottom="2dp">
+    <TextView android:id="@+id/mark" android:layout_width="20dp" android:layout_height="wrap_content" android:gravity="center"
+        android:textColor="@color/accent" android:textSize="14sp" />
     <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="4dp">
         <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="@color/fg" android:textSize="13sp" android:maxLines="3" android:ellipsize="end" />
+            android:textColor="@color/fg" android:textSize="13sp" android:maxLines="2" android:ellipsize="end" />
         <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="@color/muted" android:textSize="11sp" />
+            android:textColor="@color/muted" android:textSize="11sp" android:maxLines="1" />
     </LinearLayout>
     <!-- Not today: puts the item off for today (TodayWidget, EXTRA_ACTION "nottoday"). -->
     <TextView android:id="@+id/skip" android:layout_width="28dp" android:layout_height="28dp" android:gravity="center"
-        android:text="✕" android:textColor="@color/muted" android:textSize="14sp" android:contentDescription="Not today" android:visibility="gone" />
+        android:text="✕" android:textColor="@color/muted" android:textSize="13sp" android:contentDescription="Not today" />
 </LinearLayout>
