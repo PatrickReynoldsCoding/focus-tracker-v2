@@ -22,10 +22,10 @@ import { layoutNow, MAX_PILLS, newPill, PHONE, PINNED, resetPillGrid, savePillGr
 export const ALL = '_all';
 /** The usual "Today" pill: the focus card's companions (the Today list, when its flag is on, replaces
  *  To do today and covers Habits). */
-const MAIN = ['today-list', 'todos', 'habits', 'plan-week'];
+const MAIN = ['today-list', 'todos', 'habits'];
 const NOTE_KINDS = new Set(['note', 'list', 'todo', 'whiteboard']);
 
-/** With no pills saved: Today (to-dos, habits, this week), Notes (notes, lists, whiteboards on
+/** With no pills saved: Today (to-dos, habits), Notes (notes, lists, whiteboards on
  *  Today) and More (the rest), leaving out panels removed from the page and empty pills. */
 export function usualPills(panels: PanelDef<any>[], removed: string[]): Pill[] {
   const shown = panels.filter((p) => !p.fixed && p.id !== PINNED && !removed.includes(p.id));

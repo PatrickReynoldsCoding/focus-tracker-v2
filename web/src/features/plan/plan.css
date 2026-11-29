@@ -1,4 +1,4 @@
-/* Plan my week and the week strip. Colours come from the shared tokens, so Light, Dark and E-ink follow.
+/* Plan my week. Colours come from the shared tokens, so Light, Dark and E-ink follow.
    Away days have a dashed border (a pattern, not a tint, so E-ink shows it too). */
 .plan-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -51,21 +51,10 @@ span.ring:not(.done) { border-color: var(--muted); border-style: dashed; }
 .plan-todo .icon { flex: none; }
 .plan-loose h3 { margin: 4px 0 0; }
 
-/* the strip on Today and the Habits tab */
-.plan-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; color: var(--fg); }
-.plan-strip:hover { text-decoration: none; }
-.plan-cell { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; font-size: 0.75rem; text-align: center; }
-.plan-cell.today { border: 2px solid var(--accent); padding: 5px 1px; font-weight: 600; }
-.plan-cell.away { border-style: dashed; border-width: 2px; padding: 5px 1px; }
-.plan-cell.past { color: var(--muted); }
-.plan-cell-l { font-weight: 600; }
-.plan-cell-lead { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.plan-cell-n { min-height: 1.2em; font-variant-numeric: tabular-nums; }
-.plan-strip-card p { margin: 0; }
 
 html[data-theme='eink'] .plan-day.past { background: var(--surface); }
-html[data-theme='eink'] .plan-day, html[data-theme='eink'] .plan-cell { border-width: 2px; }
-html[data-theme='eink'] .plan-day.today, html[data-theme='eink'] .plan-cell.today { border-width: 4px; }
+html[data-theme='eink'] .plan-day { border-width: 2px; }
+html[data-theme='eink'] .plan-day.today { border-width: 4px; }
 html[data-theme='eink'] .plan-seg button.on::before, html[data-theme='eink'] .plan-chip.on strong::before { content: '✓ '; }
 html[data-theme='eink'] button.chip.plan-chip.on::before { content: none; } /* the tick goes before the name, not on a line of its own */
 html[data-theme='eink'] .plan-chip, html[data-theme='eink'] .plan-chip.on { padding: 6px 14px; min-height: 48px; }

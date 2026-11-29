@@ -1,4 +1,4 @@
-/* Issue links: Linked items, the + Link dialog, Blocked by. */
+/* Issue links: Linked items, the + Link dialog, Blocked by (in Linked items). */
 .linked { display: flex; flex-direction: column; gap: 6px; }
 .linked h3 { margin: 0; }
 .link-group { display: flex; flex-direction: column; }
@@ -16,9 +16,6 @@ ul.link-list li:last-child { border-bottom: 0; }
 .link-status.open { background: var(--c-blue); color: var(--fg); }
 .blocked-by { margin: 0; color: var(--danger); font-size: 0.92rem; }
 .blocked-by .link-btn { color: var(--danger); text-decoration: underline; text-underline-offset: 2px; }
-.blocked-banner { background: var(--c-red); border-radius: var(--radius); padding: 8px 12px; }
-.blocked-banner .blocked-by { color: var(--fg); }
-.blocked-banner .blocked-by .link-btn { color: var(--fg); }
 .blocked-mark { flex: none; font-size: 0.8rem; line-height: 1.4; }
 
 .link-form .stack.tight { gap: 6px; }

@@ -189,7 +189,7 @@ export const addPanelModule: Module = {
     {
       name: 'add_panel',
       description:
-        'Add a panel to Today, to one of Today’s pills (pill: an id from get_today_pills), back onto project pages, or to the Desktop page (page "desktop": its own panels, a file put there is not put on Today). Give a panel id (feature panels such as today-list, habits, plan-week, neglected; see get_today_pills) or a file (file_type and file_id from list_files: a note, list, to-do list, whiteboard or a project’s notes); on Today or in a pill a file is put on Today. ' +
+        'Add a panel to Today, to one of Today’s pills (pill: an id from get_today_pills), back onto project pages, or to the Desktop page (page "desktop": its own panels, a file put there is not put on Today). Give a panel id (feature panels such as today-list, habits, neglected; see get_today_pills) or a file (file_type and file_id from list_files: a note, list, to-do list, whiteboard or a project’s notes); on Today or in a pill a file is put on Today. ' +
         'With no pills saved, a file on Today shows in the usual Notes pill, so leave out pill. A file goes on a project by moving it into the project’s folder (move_files) instead. Can be undone.',
       feature: FLAG,
       input: z.object({

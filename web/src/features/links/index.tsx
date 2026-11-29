@@ -1,6 +1,6 @@
 // Issue links (Jira style): "Linked items" on the project page and in the card dialog,
-// "Blocked by …" at the top of a blocked project, a mark on blocked cards, and custom
-// link types in Settings. Server side: src/modules/relations.ts.
+// a mark on blocked cards, and custom link types in Settings. (The "Blocked by" panel at the top
+// of a blocked project was removed by the owner on 2026-11-29, D72.) Server side: src/modules/relations.ts.
 import './links.css';
 import { useState } from 'preact/hooks';
 import { change, del, post, say } from '../../core/api';
@@ -9,17 +9,7 @@ import { useFlag } from '../../core/features';
 import { registerPanel, type CardTileProps } from '../../core/registry';
 import { Loading, useData } from '../../core/ui';
 import { LinkedItems } from './LinkedItems';
-import { BlockedBy, FLAG, useBlocked, useOpener, type Item, type LinkType } from './shared';
-
-function ProjectBlocked({ items }: { items: Item[] }) {
-  const { open, node } = useOpener();
-  return (
-    <div class="blocked-banner">
-      <BlockedBy items={items} open={open} />
-      {node}
-    </div>
-  );
-}
+import { FLAG, useBlocked, type LinkType } from './shared';
 
 function BlockedMark({ card }: CardTileProps) {
   const by = useBlocked()?.tasks?.[card.id];
@@ -89,15 +79,6 @@ function LinkTypes() {
   );
 }
 
-registerPanel('project', {
-  id: 'blocked-by',
-  icon: '⛓',
-  title: 'Blocked by',
-  description: 'Projects this one waits for. Shown only while it is blocked.',
-  order: 5,
-  feature: FLAG,
-  render: ({ project }) => (project.blocked_by?.length ? <ProjectBlocked items={project.blocked_by} /> : null),
-});
 registerPanel('project', {
   id: 'links',
   icon: '🔗',

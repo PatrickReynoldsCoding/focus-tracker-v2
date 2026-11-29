@@ -70,7 +70,6 @@ html[data-theme='eink'] .add-input input { border-style: dashed; }
 html[data-theme='eink'] .add-input input:focus { border-style: solid; }
 html[data-theme='eink'] .link-status { border: 1px solid #000; }
 html[data-theme='eink'] .tp-banner { border-width: 3px; }
-html[data-theme='eink'] .blocked-banner { border: 3px solid #000; }
 html[data-theme='eink'] .res-row { background: #fff; }
 html[data-theme='eink'] .ed-bar, html[data-theme='eink'] .ed-foot, html[data-theme='eink'] .ed.is-phone .ed-head { border-color: #000; }
 html[data-theme='eink'] .ed.is-editing { border-width: 3px; }
