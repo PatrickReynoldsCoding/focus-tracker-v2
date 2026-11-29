@@ -2,7 +2,7 @@ package com.patrickreynolds.focustracker
 
 /**
  * The Today widget's rows (D71): two blocks, the habits (as tiles, two to a row, under category headings that fold) and
- * the to-dos (the to-dos and cards, one row each), in the order the widget's settings choose, with a divider between them.
+ * the to-dos (the to-dos and cards, one row each; the habits too when the widget's settings choose the List look, D71), in the order the widget's settings choose, with a divider between them.
  */
 object TodayRows {
     sealed interface Row
@@ -31,18 +31,21 @@ object TodayRows {
         folded: Set<String>,
         perRow: Int = TILES_WIDE,
         todosFirst: Boolean = false,
+        habitTiles: Boolean = true,
     ): List<Row> {
         val habits = items.filter { it.kind == HABIT }
         val todos = items.filter { it.kind != HABIT }.map(::Entry)
-        val habitRows = habitBlock(habits, groups, folded, perRow)
+        val habitRows = habitBlock(habits, groups, folded, perRow, habitTiles)
         val blocks = if (todosFirst) listOf(TODOS to todos, HABITS to habitRows) else listOf(HABITS to habitRows, TODOS to todos)
         val shown = blocks.filter { it.second.isNotEmpty() }
         if (shown.size < 2) return shown.flatMap { it.second }
         return shown[0].second + Divider(shown[1].first) + shown[1].second
     }
 
-    private fun habitBlock(habits: List<Status.Item>, groups: List<Status.HabitGroup>, folded: Set<String>, perRow: Int): List<Row> {
-        fun tiles(list: List<Status.Item>): List<Row> = list.chunked(perRow.coerceAtLeast(1)).map(::Tiles)
+    /** `habitTiles` false: the widget's List look (D71), each habit a one-line row like a to-do. */
+    private fun habitBlock(habits: List<Status.Item>, groups: List<Status.HabitGroup>, folded: Set<String>, perRow: Int, habitTiles: Boolean): List<Row> {
+        fun tiles(list: List<Status.Item>): List<Row> =
+            if (habitTiles) list.chunked(perRow.coerceAtLeast(1)).map(::Tiles) else list.map(::Entry)
         if (groups.isEmpty()) return tiles(habits)
         val grouped = groups.flatMap { group ->
             val mine = habits.filter { it.id in group.habitIds }

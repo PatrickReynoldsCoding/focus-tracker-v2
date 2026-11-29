@@ -783,3 +783,4 @@ Why: 8 habits in 3 categories and 2 to-dos should fit a full-height widget witho
 - To-dos and cards are one line each (two at 2 cells wide), about 32 dp, with ☐, the title and ✕.
 - A thin line with a small label ("To-dos" or "Habits", whichever comes second) sits between the two blocks; none when one block is empty.
 - A widget setting: to-dos below the habits (the default) or above them (`WidgetConfig.todosFirst`, per widget).
+- A second widget setting, Habits: Tiles (the default, Option B) or a List (Option A): each habit a one-line row like a to-do, `+` mark, detail at the right, under the same folding headings (`WidgetConfig.habitList`, per widget; owner asked for both, 2026-11-29).

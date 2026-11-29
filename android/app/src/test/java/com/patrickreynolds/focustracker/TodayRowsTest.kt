@@ -29,13 +29,13 @@ class TodayRowsTest {
     private fun show(r: TodayRows.Row): String = when (r) {
         is TodayRows.Heading -> "${TodayRows.headingText(r)} (${TodayRows.headingCount(r)})"
         is TodayRows.Tiles -> r.habits.joinToString(" | ") { it.title }
-        is TodayRows.Entry -> "☐ ${r.item.title}"
+        is TodayRows.Entry -> "${if (r.item.kind == "habit") "+" else "☐"} ${r.item.title}"
         is TodayRows.Divider -> "— ${r.label}"
     }
 
-    private fun rows(json: String = status, folded: Set<String> = emptySet(), perRow: Int = TodayRows.TILES_WIDE, todosFirst: Boolean = false): List<String> {
+    private fun rows(json: String = status, folded: Set<String> = emptySet(), perRow: Int = TodayRows.TILES_WIDE, todosFirst: Boolean = false, habitTiles: Boolean = true): List<String> {
         val s = Status.parse(JSONObject(json))
-        return TodayRows.of(s.items, s.habitGroups, folded, perRow, todosFirst).map(::show)
+        return TodayRows.of(s.items, s.habitGroups, folded, perRow, todosFirst, habitTiles).map(::show)
     }
 
     @Test fun putsHabitsUnderTheirCategoryInTheCategoriesOrder() {
@@ -103,6 +103,22 @@ class TodayRowsTest {
         assertEquals("✓ Stretch", TodayRows.tileName(stretch))
         assertEquals("Run", TodayRows.tileName(s.items.first { it.id == "run" }))
         assertEquals("▾ Health (0 left)", rows(done).first())
+    }
+
+    @Test fun theListLookGivesEachHabitItsOwnRowUnderTheSameHeadings() {
+        assertEquals(
+            listOf("▾ Health (3 left)", "+ Run", "+ Stretch", "+ Piano", "▾ Mind (3 left)"),
+            rows(eight, habitTiles = false).take(5),
+        )
+        assertEquals(14, rows(eight, habitTiles = false).size)
+        assertEquals(listOf("▸ Health (1 left)", "▾ No category (1 left)", "+ Run", "— To-dos", "☐ Post parcel"), rows(folded = setOf("health"), habitTiles = false))
+    }
+
+    @Test fun theHabitLookIsAWidgetSettingThatDefaultsToTiles() {
+        assertFalse(WidgetConfig(mode = "work").habitList)
+        assertFalse(WidgetConfig.parse(JSONObject("""{"mode":"work","todosFirst":true}""")).habitList)
+        val list = WidgetConfig(mode = "work", habitList = true)
+        assertEquals(list, WidgetConfig.parse(list.toJson()))
     }
 
     @Test fun theToDoOrderIsAWidgetSettingThatDefaultsToBelow() {

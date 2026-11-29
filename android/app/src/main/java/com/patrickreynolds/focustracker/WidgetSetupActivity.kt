@@ -56,6 +56,7 @@ class WidgetSetupActivity : Activity() {
     private lateinit var sort: RadioGroup
     /** Today widget: the to-dos below or above the habits. */
     private lateinit var blocks: RadioGroup
+    private lateinit var habitLook: RadioGroup
     private lateinit var look: Spinner
     private lateinit var search: EditText
     private lateinit var results: LinearLayout
@@ -141,12 +142,18 @@ class WidgetSetupActivity : Activity() {
         chosen = TextView(this).apply { setTextColor(getColor(R.color.fg)); setPadding(0, dp(8), 0, 0) }
 
         blocks = RadioGroup(this)
+        habitLook = RadioGroup(this)
         if (today) {
             col.addView(label("To-dos"))
             radio(blocks, ID_TODOS_BELOW, "Below the habits")
             radio(blocks, ID_TODOS_ABOVE, "Above the habits")
             blocks.check(if (c?.todosFirst == true) ID_TODOS_ABOVE else ID_TODOS_BELOW)
             col.addView(blocks)
+            col.addView(label("Habits"))
+            radio(habitLook, ID_HABITS_TILES, "Tiles, two to a row")
+            radio(habitLook, ID_HABITS_LIST, "A list, one per line")
+            habitLook.check(if (c?.habitList == true) ID_HABITS_LIST else ID_HABITS_TILES)
+            col.addView(habitLook)
         } else if (!single) {
             col.addView(label("Show"))
             radio(source, ID_ALL, "Every file of the profile")
@@ -371,7 +378,7 @@ class WidgetSetupActivity : Activity() {
         val mode = profile.chosenId(profiles) ?: return
         val by = source.checkedRadioButtonId
         val cfg = if (today) {
-            WidgetConfig(mode = mode, todosFirst = blocks.checkedRadioButtonId == ID_TODOS_ABOVE)
+            WidgetConfig(mode = mode, todosFirst = blocks.checkedRadioButtonId == ID_TODOS_ABOVE, habitList = habitLook.checkedRadioButtonId == ID_HABITS_LIST)
         } else if (single) {
             val f = chosenFile ?: run { status.text = "Choose a file first."; return }
             WidgetConfig(mode = mode, unit = if (lines()) WidgetConfig.UNIT_LINES else WidgetConfig.UNIT_CHARS, max = lengthValue(), fileKind = f.first, fileId = f.second, fileTitle = f.third)
@@ -409,6 +416,8 @@ class WidgetSetupActivity : Activity() {
         private const val ID_LINES = 122
         private const val ID_TODOS_BELOW = 131
         private const val ID_TODOS_ABOVE = 132
+        private const val ID_HABITS_TILES = 133
+        private const val ID_HABITS_LIST = 134
         /** What the Single file widget can show. */
         private val FILE_KINDS = setOf("note", "list", "todo", "project-note")
         private val KIND_LABELS = mapOf("note" to "Note", "list" to "List", "todo" to "To-do", "project-note" to "Project notes")

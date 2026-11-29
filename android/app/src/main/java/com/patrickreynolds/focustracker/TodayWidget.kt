@@ -279,8 +279,10 @@ class TodayWidget : AppWidgetProvider() {
             }
             fun entry(item: Status.Item): RemoteViews {
                 val row = RemoteViews(context.packageName, if (narrow) R.layout.widget_item_narrow else R.layout.widget_item)
-                row.setTextViewText(R.id.mark, TodayText.mark(item.kind))
+                // A done habit in the List look: ✓ and dimmed, as its tile would be.
+                row.setTextViewText(R.id.mark, if (item.done) "✓" else TodayText.mark(item.kind))
                 row.setTextViewText(R.id.title, item.title)
+                row.setTextColor(R.id.title, context.getColor(if (item.done) R.color.muted else R.color.fg))
                 row.setTextViewText(R.id.detail, item.detail ?: "")
                 row.setViewVisibility(R.id.detail, if (item.detail.isNullOrEmpty()) View.GONE else View.VISIBLE)
                 taps(row, item, R.id.row, R.id.skip)
@@ -290,7 +292,8 @@ class TodayWidget : AppWidgetProvider() {
                 RemoteViews(context.packageName, R.layout.widget_divider).apply { setTextViewText(R.id.title, d.label) }
             val store = WidgetStore(context)
             val perRow = if (narrow) TodayRows.TILES_NARROW else TodayRows.TILES_WIDE
-            TodayRows.of(s.items, s.habitGroups, store.folded(widgetId), perRow, store.config(widgetId)?.todosFirst == true).forEachIndexed { n, r ->
+            val cfg = store.config(widgetId)
+            TodayRows.of(s.items, s.habitGroups, store.folded(widgetId), perRow, cfg?.todosFirst == true, cfg?.habitList != true).forEachIndexed { n, r ->
                 items.addItem(
                     n.toLong(),
                     when (r) {
