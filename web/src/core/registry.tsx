@@ -95,6 +95,11 @@ export interface PanelDef<P> {
   /** For a Settings section: the one line under its name on a phone's list of sections (D60). Called
    *  while the list draws, so it may use hooks (signals, useData); work it out from the current settings. */
   summary?: () => string | null | undefined;
+  /** The code that draws it, as '<file under features/>#<component>' (the Panel gallery shows it, so
+   *  two panels drawn by different code for the same thing can be told apart). */
+  drawnBy?: string;
+  /** For a panel a source made: which of the source's `variants` it is (the Panel gallery draws one of each). */
+  variant?: string;
 }
 
 export type SettingsScope = 'profile' | 'all' | 'device';
@@ -189,6 +194,21 @@ export interface PanelSourceDef<P> {
   resolve?: (id: string) => PanelDef<any> | null;
   /** What could be put on the page (not on it now), for "+ Add feature" and the pills. */
   addable?: () => Promise<Addable[]>;
+  /** Every kind of panel it can make (a note, a list, a to-do ...), each drawn by its own code path;
+   *  its panels name theirs in `variant`. The Panel gallery shows one card for each. */
+  variants?: PanelVariant[];
+}
+/** One kind of panel a panel source makes. */
+export interface PanelVariant {
+  id: string;
+  title: string;
+  /** What it is, as a panel's `kind`: 'note', 'list', 'todo', 'whiteboard'. */
+  kind?: string;
+  description?: string;
+  /** The code that draws it, as PanelDef.drawnBy. */
+  drawnBy?: string;
+  /** It has a small version under SMALL_PANEL_PX (core/adaptive.tsx). */
+  small?: boolean;
 }
 export interface Addable {
   /** The panel id it will have once added (also what a pill stores). */
