@@ -209,6 +209,11 @@ export interface PanelVariant {
   drawnBy?: string;
   /** It has a small version under SMALL_PANEL_PX (core/adaptive.tsx). */
   small?: boolean;
+  /** The flag this kind needs besides the source's own (a list one at a time). */
+  feature?: string;
+  /** The file types (FileTypeDef.type) a panel of this kind shows: Add panel's Browse panel types
+   *  opens the file picker for them. None: it cannot be added by choosing a file. */
+  fileTypes?: string[];
 }
 export interface Addable {
   /** The panel id it will have once added (also what a pill stores). */
@@ -534,6 +539,24 @@ export interface PanelAdderDef {
   feature?: string;
   component: ComponentType<PanelAdderProps>;
 }
+/** Another way to choose in the Add panel sheet, shown as a tab beside its list (the Panel gallery's
+ *  Browse panel types). `pickFile` opens the sheet's file picker for the file types it accepts. */
+export interface AddPanelViewProps extends PanelAdderProps {
+  pickFile: (accepts: (t: FileTypeDef) => boolean, hint?: string) => void;
+}
+export interface AddPanelViewDef {
+  id: string;
+  label: string;
+  order: number;
+  feature?: string;
+  component: ComponentType<AddPanelViewProps>;
+}
+const addPanelViews: AddPanelViewDef[] = [];
+export const registerAddPanelView = (v: AddPanelViewDef) => add(addPanelViews, v);
+export function useAddPanelViews(): AddPanelViewDef[] {
+  return visible(addPanelViews, useFlags()).sort((a, b) => a.order - b.order);
+}
+
 const adders: PanelAdderDef[] = [];
 export const registerPanelAdder = (a: PanelAdderDef) => add(adders, a);
 export function usePanelAdder(): PanelAdderDef | undefined {

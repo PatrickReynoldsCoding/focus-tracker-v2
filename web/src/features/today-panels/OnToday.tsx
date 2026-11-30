@@ -137,11 +137,11 @@ export const onTodayVariant = (i: { type: string; kind: string; display?: string
 
 /** Every kind of panel the on-today source makes, for the Panel gallery (D72). */
 export const ON_TODAY_VARIANTS: PanelVariant[] = [
-  { id: 'note', title: 'A note on Today', kind: 'note', small: true, drawnBy: 'today-panels/OnToday.tsx#NotePanel', description: 'A note file on Today: its name links to it, the editor is inline, ✕ takes it off Today.' },
-  { id: 'project-notes', title: 'A project’s notes on Today', kind: 'note', small: true, drawnBy: 'today-panels/OnToday.tsx#NotePanel', description: 'A project’s own notes put on Today, titled “<project> · notes”, the editor inline.' },
-  { id: 'list', title: 'A list on Today', kind: 'list', small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A plain list on Today: its items (CompactItems, SmallItems when small; PanelItems with panel-restyle).' },
-  { id: 'todo', title: 'A to-do list on Today', kind: 'todo', small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A to-do list on Today: its open to-dos with ticks.' },
-  { id: 'one-at-a-time', title: 'A list one at a time on Today', kind: 'list', drawnBy: 'today-panels/OneAtATime.tsx#OneAtATime', description: 'A list set to “One at a time”: one random item as a quote card.' },
+  { id: 'note', title: 'A note on Today', kind: 'note', fileTypes: ['note'], small: true, drawnBy: 'today-panels/OnToday.tsx#NotePanel', description: 'A note file on Today: its name links to it, the editor is inline, ✕ takes it off Today.' },
+  { id: 'project-notes', title: 'A project’s notes on Today', kind: 'note', fileTypes: ['project-note'], small: true, drawnBy: 'today-panels/OnToday.tsx#NotePanel', description: 'A project’s own notes put on Today, titled “<project> · notes”, the editor inline.' },
+  { id: 'list', title: 'A list on Today', kind: 'list', fileTypes: ['list'], small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A plain list on Today: its items (CompactItems, SmallItems when small; PanelItems with panel-restyle).' },
+  { id: 'todo', title: 'A to-do list on Today', kind: 'todo', fileTypes: ['todo'], small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A to-do list on Today: its open to-dos with ticks.' },
+  { id: 'one-at-a-time', title: 'A list one at a time on Today', kind: 'list', feature: 'list-one-at-a-time', fileTypes: ['list'], drawnBy: 'today-panels/OneAtATime.tsx#OneAtATime', description: 'A list set to “One at a time”: one random item as a quote card.' },
 ];
 
 function itemPanel(i: Item, data: Item[], setData: (fn: (d: Item[]) => Item[]) => void): PanelDef<TodayPanelProps> {

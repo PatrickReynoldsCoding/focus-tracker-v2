@@ -218,7 +218,7 @@ registerPanelSource('today', {
   Provide: TodayBoardsSource,
   resolve: resolveBoard,
   addable: addableBoards,
-  variants: [{ id: 'whiteboard', title: 'A whiteboard on Today', kind: 'whiteboard', drawnBy: 'whiteboards/index.tsx#TodayBoard', description: 'One board put on Today: its name and preview; a tap opens it.' }],
+  variants: [{ id: 'whiteboard', title: 'A whiteboard on Today', kind: 'whiteboard', fileTypes: ['whiteboard'], drawnBy: 'whiteboards/index.tsx#TodayBoard', description: 'One board put on Today: its name and preview; a tap opens it.' }],
 });
 registerPanel('projects', { id: 'whiteboards-link', order: 90, feature: FLAG, render: () => <ProjectsLink /> });
 registerPanel('settings', { id: 'whiteboards', order: 60, scope: 'device', feature: FLAG, icon: '🖍', summary: () => 'Whiteboard options', render: () => <Settings /> });

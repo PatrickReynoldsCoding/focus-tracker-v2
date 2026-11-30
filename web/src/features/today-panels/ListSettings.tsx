@@ -107,10 +107,10 @@ const LINKED_LIST_ID = /^list-([A-Za-z0-9_-]+)$/;
 
 /** Every kind of panel the linked-lists source makes, for the Panel gallery (D72). */
 export const LINKED_LIST_VARIANTS: PanelVariant[] = [
-  { id: 'note', title: 'A note linked to the project', kind: 'note', drawnBy: 'today-panels/ListSettings.tsx#LinkedList', description: 'A note file linked to the project: its name and “open it to read and edit”, no editor.' },
-  { id: 'list', title: 'A list linked to the project', kind: 'list', small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A plain list linked to the project: the same panel as on Today, without ✕.' },
-  { id: 'todo', title: 'A to-do list linked to the project', kind: 'todo', small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A to-do list linked to the project: the same panel as on Today, without ✕.' },
-  { id: 'one-at-a-time', title: 'A list one at a time, linked to the project', kind: 'list', drawnBy: 'today-panels/OneAtATime.tsx#OneAtATime', description: 'A linked list set to “One at a time”.' },
+  { id: 'note', title: 'A note linked to the project', kind: 'note', fileTypes: ['note'], drawnBy: 'today-panels/ListSettings.tsx#LinkedList', description: 'A note file linked to the project: its name and “open it to read and edit”, no editor.' },
+  { id: 'list', title: 'A list linked to the project', kind: 'list', fileTypes: ['list'], small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A plain list linked to the project: the same panel as on Today, without ✕.' },
+  { id: 'todo', title: 'A to-do list linked to the project', kind: 'todo', fileTypes: ['todo'], small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A to-do list linked to the project: the same panel as on Today, without ✕.' },
+  { id: 'one-at-a-time', title: 'A list one at a time, linked to the project', kind: 'list', feature: 'list-one-at-a-time', fileTypes: ['list'], drawnBy: 'today-panels/OneAtATime.tsx#OneAtATime', description: 'A linked list set to “One at a time”.' },
 ];
 
 /** No `kind` or `onRemove`: a removed one must stay on offer in Add panel. */
