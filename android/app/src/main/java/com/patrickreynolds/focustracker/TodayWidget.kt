@@ -6,11 +6,13 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.core.widget.RemoteViewsCompat
 import org.json.JSONObject
+import java.io.IOException
 import kotlin.concurrent.thread
 
 /**
@@ -63,19 +65,21 @@ class TodayWidget : AppWidgetProvider() {
                 // The widget's own profile (sent with the tap), so a tap never lands in another profile.
                 val mode = intent.getStringExtra(EXTRA_MODE)?.ifEmpty { null } ?: WidgetProfile.of(WidgetStore(context).config(widgetId))
                 if (mode != null || action == "refresh") {
-                    val api = Api(Prefs(context), fast = true, mode = mode)
-                    when (action) {
+                    val api = Api(Prefs(context), mode = mode)
+                    val kind = intent.getStringExtra(EXTRA_KIND) ?: "todo"
+                    TapRetry.run(action, kind) { when (action) {
                         "todo" -> api.post("/api/todos/$id/tick", JSONObject().put("done", true))
                         "card" -> api.post("/api/tasks/$id/tick", JSONObject().put("done", true))
                         "habit" -> api.post("/api/habits/$id/check", JSONObject().put("add", 1))
-                        "nottoday" -> when (val kind = intent.getStringExtra(EXTRA_KIND) ?: "todo") {
+                        "nottoday" -> when (kind) {
                             "habit" -> api.post("/api/habits/$id/not-today", JSONObject().put("on", true))
                             else -> api.post("/api/today/not-today", JSONObject().put("kind", kind).put("id", id).put("on", true))
                         }
                         "refresh" -> Unit
-                    }
+                    } }
                 }
             } catch (e: Exception) {
+                Log.w("TodayWidget", "tap $action failed", e)
                 android.os.Handler(context.mainLooper).post { Toast.makeText(context, "Focus Tracker: ${e.message}", Toast.LENGTH_SHORT).show() }
             } finally {
                 refresh(context)
@@ -103,6 +107,21 @@ class TodayWidget : AppWidgetProvider() {
         if (store.config(widgetId) == null) store.setConfig(widgetId, WidgetConfig(mode = mode))
         val pending = goAsync()
         thread { try { refresh(context, intArrayOf(widgetId)) } finally { pending.finish() } }
+    }
+
+    /** A tap's request, tried once more (on a fresh connection, see Api) when it failed and doing it twice is harmless. */
+    object TapRetry {
+        /** Ticking a to-do or card and "not today" set a state; a habit check adds 1, so a repeat would count twice. */
+        fun retryable(action: String, kind: String = "todo"): Boolean =
+            action == "todo" || action == "card" || (action == "nottoday" && kind != "habit")
+
+        fun run(action: String, kind: String, send: () -> Unit) {
+            try { send() } catch (e: IOException) {
+                if (!retryable(action, kind)) throw e
+                Log.w("TodayWidget", "tap $action: retrying", e)
+                send()
+            }
+        }
     }
 
     companion object {

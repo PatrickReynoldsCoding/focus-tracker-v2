@@ -754,6 +754,8 @@ Code: `android/app/src/main/java/com/patrickreynolds/focustracker/WidgetTicker.k
 
 Why: a tick on Today from a computer or from Claude left the widgets unticked for up to 15 minutes. A push service (FCM) was ruled out.
 
+Tap timeouts (app 0.9.1): the minute refresh left pooled keep-alive connections that the phone's network drops while the screen is off, so a tap's POST went down a dead one and timed out. Widget requests and every POST now send `Connection: close`; taps use the normal limits (10 s / 15 s); a tap that fails retries once, on a fresh connection, only when it is idempotent (tick a to-do or card, Not today), never a habit check (`TodayWidget.TapRetry`). The failure is in logcat (`TodayWidget`).
+
 Limits: OEM battery savers can stop the alarm; the widgets then wait for the fallback. Android 12 with exact alarms switched off uses an inexact alarm (it can be a little late). Doze or app standby can also hold an alarm back, but only while the screen is off.
 
 

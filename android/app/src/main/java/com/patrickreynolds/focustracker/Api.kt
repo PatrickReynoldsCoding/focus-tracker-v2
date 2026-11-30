@@ -68,6 +68,8 @@ class Api(private val prefs: Prefs, private val fast: Boolean = false, private v
         c.connectTimeout = if (fast) 4_000 else 10_000
         c.readTimeout = if (fast) 6_000 else 15_000
         headers(prefs.token, mode).forEach { (k, v) -> c.setRequestProperty(k, v) }
+        // A kept-alive connection the phone's network dropped while the screen was off would time out a POST: use a fresh one.
+        if (method != "GET" || fast) c.setRequestProperty("Connection", "close")
         if (body != null) {
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")
