@@ -108,8 +108,8 @@ function OldSmallItems(p: CompactProps) {
   const items = pickable(p.kind, p.cols);
   return (
     <>
-      <ul class="plain tp-items">
-        {items.slice(0, SMALL_ITEMS).map((c) =>
+      <ul class="plain tp-items tp-capped">
+        {items.map((c) =>
           p.kind === 'todo' ? (
             <li key={c.id}>
               <label>
@@ -121,7 +121,7 @@ function OldSmallItems(p: CompactProps) {
           ),
         )}
       </ul>
-      {items.length > SMALL_ITEMS && <p class="muted small">+{items.length - SMALL_ITEMS} more</p>}
+      {items.length > SMALL_ITEMS && <p class="muted small tp-more">+{items.length - SMALL_ITEMS} more</p>}
     </>
   );
 }

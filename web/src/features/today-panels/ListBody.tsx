@@ -62,7 +62,9 @@ function ListSmall({ l, setList }: { l: FullList; setList: SetList }) {
         </h2>
         <span class="muted">{countOf(l)}</span>
       </div>
-      <SmallItems {...boardProps(l, setList)} />
+      <div class="tp-list-scroll">
+        <SmallItems {...boardProps(l, setList)} />
+      </div>
     </section>
   );
 }
@@ -84,7 +86,9 @@ function FullListPanel({ l, setList, onRemove, count }: { l: FullList; setList: 
           )}
         </span>
       </div>
-      <CompactItems {...boardProps(l, setList)} />
+      <div class="tp-list-scroll">
+        <CompactItems {...boardProps(l, setList)} />
+      </div>
     </section>
   );
 }

@@ -135,14 +135,14 @@ export function flatDrop(cols: Column[], shown: Card[], cardId: string, index: n
   return { col: col.id, index: others[index] ? at : at + 1 };
 }
 
-/** The small version: the first few items (a to-do's checkbox), draggable among themselves, and how many more. */
+/** The small version: every item (a to-do's checkbox), draggable among themselves. Where the panel has no height of its own only the first few show, and how many more (CSS, `tp-capped`); in a panel with its own height the list scrolls. */
 export function SmallPanelItems(p: PanelProps) {
   const colsRef = useRef(p.cols);
   colsRef.current = p.cols;
   const b = panelCtx(p, () => colsRef.current);
   const { onOpen, dialog } = useOpenItem(b, p.cols);
   const items = openColumns(p.cols, b.done).flatMap((c) => c.cards);
-  const shown = items.slice(0, SMALL_ITEMS);
+  const shown = items;
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const list = useRef<HTMLUListElement>(null);
@@ -158,10 +158,10 @@ export function SmallPanelItems(p: PanelProps) {
   );
   return (
     <>
-      <ul class={`${p.kind === 'list' ? 'll-items' : 'checks'} pi-items ub-drag`} ref={list} data-col="small">
+      <ul class={`${p.kind === 'list' ? 'll-items' : 'checks'} pi-items ub-drag tp-capped`} ref={list} data-col="small">
         {shown.map((c) => (p.kind === 'list' ? <ListItem key={c.id} b={b} c={c} groups={[]} onOpen={onOpen} menu={false} /> : <Item key={c.id} b={b} c={c} done={false} onOpen={onOpen} del={false} />))}
       </ul>
-      {items.length > SMALL_ITEMS && <p class="muted small">+{items.length - SMALL_ITEMS} more</p>}
+      {items.length > SMALL_ITEMS && <p class="muted small tp-more">+{items.length - SMALL_ITEMS} more</p>}
       {dialog}
     </>
   );

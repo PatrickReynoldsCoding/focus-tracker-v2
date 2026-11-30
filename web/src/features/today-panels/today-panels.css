@@ -70,3 +70,12 @@ a.list-title { text-decoration: none; }
 .list-gear { margin-left: 2px; vertical-align: middle; }
 .list-gear:hover { color: var(--fg); }
 html[data-theme='eink'] .list-gear { min-width: 44px; color: var(--fg); }
+
+/* A to-do's or list's panel given its own height (free arranging, the older grid, the phone's sized rows): the card fills it, the
+   title stays and the items scroll in what is left, all of them. A panel with no height of its own keeps showing the first few
+   and "+n more" (tp-capped, tp-more). */
+:is(.fr-item:not(.fr-auto), .lg-fixed-h) :is(.po-slot, .panel-adaptive):has(> .tp-list, > .panel-adaptive > .tp-list) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+:is(.fr-item:not(.fr-auto), .lg-fixed-h) .panel-adaptive > .tp-list { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+:is(.fr-item:not(.fr-auto), .lg-fixed-h) .tp-list > .tp-list-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.tp-capped:not(:is(.fr-item:not(.fr-auto), .lg-fixed-h) *) > :nth-child(n + 5) { display: none; }
+:is(.fr-item:not(.fr-auto), .lg-fixed-h) .tp-more { display: none; }
