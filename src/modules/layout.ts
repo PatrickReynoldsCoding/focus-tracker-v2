@@ -159,8 +159,61 @@ export async function readLayout(ctx: Ctx, p: string) {
     ctx.jsonSetting<View>(`layout.${p}.view`, {}),
     p === 'desktop' ? readDesktopPanels(ctx) : Promise.resolve(null),
   ]);
+  if (p === 'project') {
+    const notes = await linkedNoteIds(ctx, [grid, ...Object.values(grids)]);
+    if (notes.size) return { grid: grid && swapLinkedNotes(grid, notes), pills, grids: Object.fromEntries(Object.entries(grids).map(([k, g]) => [k, swapLinkedNotes(g, notes)])), view };
+  }
   // panels: only the Desktop page keeps its own list (null = the usual ones).
   return { grid, pills, grids, view, ...(p === 'desktop' ? { panels, usual: DESKTOP_USUAL } : {}) };
+}
+
+/** The project's ✎ Notes panel, which took the place of "A note linked to the project" (D72). */
+export const PROJECT_NOTES = 'notes';
+const LINKED = 'list-';
+
+/** The ids of the `list-<id>` panels in these grids that are notes (one query, none when there are no such panels). */
+async function linkedNoteIds(ctx: Ctx, grids: (Grid | null)[]): Promise<Set<string>> {
+  const ids = new Set<string>();
+  for (const g of grids) {
+    if (!g) continue;
+    for (const id of [...Object.keys(g.items ?? {}), ...Object.keys(g.cells ?? {}), ...Object.keys(g.phone ?? {}), ...(g.removed ?? [])]) if (id.startsWith(LINKED)) ids.add(id.slice(LINKED.length));
+  }
+  if (!ids.size) return ids;
+  // D1 takes at most 100 bound values a query.
+  const all = [...ids];
+  const chunks: string[][] = [];
+  for (let i = 0; i < all.length; i += 90) chunks.push(all.slice(i, i + 90));
+  const found = await Promise.all(
+    chunks.map((c) =>
+      ctx.db
+        .prepare(`SELECT id FROM lists WHERE mode = ? AND kind = 'note' AND id IN (${c.map(() => '?').join(',')})`)
+        .bind(ctx.mode, ...c)
+        .all<{ id: string }>(),
+    ),
+  );
+  return new Set(found.flatMap((r) => r.results.map((x) => LINKED + x.id)));
+}
+
+/** "A note linked to the project" was removed (D72): a saved project layout naming one (`list-<note id>`)
+ *  shows the project's ✎ Notes panel in its place. When Notes was removed from project pages and a linked
+ *  note was shown, Notes comes back with that note's place and size; when Notes is already on the page, the
+ *  linked note is dropped. Done on read, so no stored layout is rewritten until the next save. */
+export function swapLinkedNotes(grid: Grid, notes: Set<string>): Grid {
+  const has = (id: string) => notes.has(id);
+  const removed = grid.removed ?? [];
+  const shown = (id: string) => !removed.includes(id) && (id in (grid.items ?? {}) || id in (grid.cells ?? {}) || id in (grid.phone ?? {}));
+  const takeOver = removed.includes(PROJECT_NOTES) ? [...Object.keys(grid.cells ?? {}), ...Object.keys(grid.items ?? {}), ...Object.keys(grid.phone ?? {})].find((id) => has(id) && shown(id)) : undefined;
+  const pick = <T,>(rec: Record<string, T> | undefined): Record<string, T> | undefined => {
+    if (!rec) return rec;
+    const out: Record<string, T> = {};
+    for (const [id, v] of Object.entries(rec)) if (!has(id) && !(takeOver && id === PROJECT_NOTES)) out[id] = v;
+    if (takeOver && rec[takeOver]) out[PROJECT_NOTES] = rec[takeOver];
+    return out;
+  };
+  const out: Grid = { items: pick(grid.items) ?? {}, removed: removed.filter((id) => !has(id) && !(takeOver && id === PROJECT_NOTES)) };
+  if (grid.cells) out.cells = pick(grid.cells);
+  if (grid.phone) out.phone = pick(grid.phone);
+  return out;
 }
 
 export function pillId(raw: string): string {

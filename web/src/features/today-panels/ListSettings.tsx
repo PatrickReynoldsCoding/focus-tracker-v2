@@ -8,6 +8,7 @@ import { useFlag } from '../../core/features';
 import type { PanelDef, PanelVariant, ProjectPanelProps } from '../../core/registry';
 import { useData } from '../../core/ui';
 import { ListPanel, listVariant, type FullList, type SetList } from './ListBody';
+import { NotePanel } from './OnToday';
 
 type ListPage = { id: string; name: string; kind: 'list' | 'todo' | 'note'; project_id: string | null; display: 'full' | 'one'; seconds: number };
 
@@ -86,28 +87,31 @@ export function ListSettings({ list, setList }: { list: ListPage; setList: (fn: 
   );
 }
 
-/** A linked list on its project's page: the same panel as on Today. */
-function LinkedList({ id }: { id: string }) {
+/** The project's ✎ Notes panel (the project page's `notes`): the same NotePanel as a project's notes on Today. */
+export function ProjectNotes({ project, setProject }: ProjectPanelProps) {
+  return (
+    <NotePanel
+      here
+      n={{ type: 'note', key: `project:${project.id}`, name: project.name, kind: 'project', project_id: project.id, color: null, body: project.notes }}
+      setBody={(notes) => setProject((p: any) => ({ ...p, notes }))}
+    />
+  );
+}
+
+/** A linked list on its project's page: the same panel as on Today. A note linked to the project is no
+ *  longer a panel of its own (D72); a saved window or place naming one shows the project's ✎ Notes. */
+function LinkedList({ id, props }: { id: string; props: ProjectPanelProps }) {
   const { data, setData } = useData<Omit<FullList, 'kind'> & { kind: string }>(`/lists/${id}/full`);
   if (!data) return null;
-  if (data.kind === 'note') {
-    return (
-      <section class="card">
-        <h2>
-          <a href={`#/n/${id}`}>✎ {data.name}</a>
-        </h2>
-        <p class="muted small">A note: open it to read and edit.</p>
-      </section>
-    );
-  }
+  if (data.kind === 'note') return <ProjectNotes {...props} />;
   return <ListPanel l={data as unknown as FullList} setList={setData as SetList} />;
 }
 
 const LINKED_LIST_ID = /^list-([A-Za-z0-9_-]+)$/;
 
-/** Every kind of panel the linked-lists source makes, for the Panel gallery (D72). */
+/** Every kind of panel the linked-lists source makes, for the Panel gallery (D72). A linked note is not
+ *  one: "A note linked to the project" was removed, and the project's ✎ Notes panel shows its notes. */
 export const LINKED_LIST_VARIANTS: PanelVariant[] = [
-  { id: 'note', title: 'A note linked to the project', kind: 'note', fileTypes: ['note'], drawnBy: 'today-panels/ListSettings.tsx#LinkedList', description: 'A note file linked to the project: its name and “open it to read and edit”, no editor.' },
   { id: 'list', title: 'A list linked to the project', kind: 'list', fileTypes: ['list'], small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A plain list linked to the project: the same panel as on Today, without ✕.' },
   { id: 'todo', title: 'A to-do list linked to the project', kind: 'todo', fileTypes: ['todo'], small: true, drawnBy: 'today-panels/ListBody.tsx#ListPanel', description: 'A to-do list linked to the project: the same panel as on Today, without ✕.' },
   { id: 'one-at-a-time', title: 'A list one at a time, linked to the project', kind: 'list', feature: 'list-one-at-a-time', fileTypes: ['list'], drawnBy: 'today-panels/OneAtATime.tsx#OneAtATime', description: 'A linked list set to “One at a time”.' },
@@ -122,12 +126,12 @@ function linkedListPanel(listId: string, title: string, variant?: string): Panel
     description: 'A list linked to this project.',
     variant,
     order: 0,
-    render: () => <LinkedList key={listId} id={listId} />,
+    render: (props) => <LinkedList key={listId} id={listId} props={props} />,
   };
 }
 
 export function LinkedListSource({ props, children }: { props: ProjectPanelProps; children: (panels: PanelDef<ProjectPanelProps>[]) => VNode | null }) {
-  const lists: { id: string; name: string; kind: string; display?: string }[] = props.project.lists;
+  const lists: { id: string; name: string; kind: string; display?: string }[] = props.project.lists.filter((l: { kind: string }) => l.kind !== 'note');
   return children(lists.map((l) => linkedListPanel(l.id, l.name, listVariant(l))));
 }
 

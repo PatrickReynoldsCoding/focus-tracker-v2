@@ -121,7 +121,8 @@ export function pageTarget(place: string, all: PanelDef<any>[], props: any): Pan
       addPanel,
       files: project
         ? {
-            accepts: (t) => !t.fixed,
+            // A note is not a panel on a project page (D72): the project's ✎ Notes is.
+            accepts: (t) => !t.fixed && t.type !== 'note',
             has: (f) => f.project_id === project.id,
             add: async (f) => {
               // The folder decides the project (D31): moving it into the project's folder files it here.

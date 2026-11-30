@@ -186,15 +186,20 @@ async function desktop() {
   ok(!(await api.get('/layout/project')).grid.removed.includes('criteria'), `${name}: Acceptance criteria is back on project pages`);
   await page.click('.lg-add-panel button');
   await page.click('dialog[open] .ap-file');
+  // A note is not offered (its panel was removed, D72: the project's ✎ Notes shows the notes).
   await page.fill('dialog[open] input[type=search]', 'Gift');
-  await page.waitForSelector('dialog[open] .ap-row:has-text("Gift ideas")');
-  await page.click('dialog[open] .ap-row:has-text("Gift ideas")');
+  await page.waitForTimeout(800);
+  ok(!(await page.locator('dialog[open] .ap-row:has-text("Gift ideas")').count()), `${name}: a note is not offered on a project page`);
+  await page.fill('dialog[open] input[type=search]', 'Read and');
+  await page.waitForSelector('dialog[open] .ap-row:has-text("Read and watch")');
+  await page.click('dialog[open] .ap-row:has-text("Read and watch")');
   await page.waitForTimeout(1200);
-  const gift = byName('Gift ideas');
+  const gift = byName('Read and watch');
   ok((await api.get(`/lists/${gift.id}`)).project_id === p1.id, `${name}: a file added on a project page is filed in the project`);
+  await page.waitForSelector(`.lg-item[data-panel="list-${gift.id}"]`);
   await shot(page, `${name}-project`);
   await api.call('POST', '/files/move', {
-    items: [{ type: 'note', id: gift.id }],
+    items: [{ type: 'list', id: gift.id }],
     folder_id: null,
   });
   await ctx.close();

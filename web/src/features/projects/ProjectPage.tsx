@@ -4,7 +4,7 @@ import { Panels, registerPanel, registerPlace, registerRoute, type ProjectPanelP
 import { AddInput, daysAgo, fmtDay, fmtMinutes, go, InlineEdit, Linkify, Loading, MarkdownEditor, todayLocal, useData } from '../../core/ui';
 import { TodoBoard, type Column } from '../board';
 import { CategorySelect } from './CategorySelect';
-import { NotePanel } from '../today-panels/OnToday';
+import { ProjectNotes } from '../today-panels/ListSettings';
 import { lastProject } from './last-project';
 
 type Criterion = { id: string; text: string; done: boolean };
@@ -98,13 +98,7 @@ registerPanel('project', {
   order: 20,
   oneCopy: ({ project }) => `note:project:${project.id}`,
   // The same panel as a project's notes on Today (features/today-panels/OnToday.tsx).
-  render: ({ project, setProject }) => (
-    <NotePanel
-      here
-      n={{ type: 'note', key: `project:${project.id}`, name: project.name, kind: 'project', project_id: project.id, color: null, body: project.notes }}
-      setBody={(notes) => setProject((p: any) => ({ ...p, notes }))}
-    />
-  ),
+  render: (p) => <ProjectNotes {...p} />,
 });
 // The 'resources' panel (order 40) is registered by features/resources.
 registerPanel('project', {

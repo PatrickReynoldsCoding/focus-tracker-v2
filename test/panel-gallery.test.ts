@@ -26,13 +26,13 @@ function registeredInSource(): { place: string; id: string; source: boolean }[] 
 }
 
 /** Every kind of panel each panel source can make, one for each code path its panels take (read from
- *  the sources' code: OnToday.tsx itemPanel, ListSettings.tsx LinkedList, ListBody.tsx ListPanel,
+ *  the sources' code: OnToday.tsx itemPanel, ListSettings.tsx LinkedList (lists only), ListBody.tsx ListPanel,
  *  whiteboards/index.tsx TodayBoard). A new source, or a new branch, fails here until it is listed
  *  and has a card. */
 const SOURCE_KINDS: Record<string, string[]> = {
   'today/on-today': ['note', 'project-notes', 'list', 'todo', 'one-at-a-time'],
   'today/whiteboards': ['whiteboard'],
-  'project/linked-lists': ['note', 'list', 'todo', 'one-at-a-time'],
+  'project/linked-lists': ['list', 'todo', 'one-at-a-time'],
 };
 
 /** The entries that show a place's panel. */
@@ -156,13 +156,14 @@ describe('Panel gallery: every kind of panel, by concept', () => {
     await realRegistry();
     const { onTodayVariant } = await load('../web/src/features/today-panels/OnToday');
     const { listVariant } = await load('../web/src/features/today-panels/ListBody');
-    // Every branch a list can take is a listed kind.
-    for (const kind of ['note', 'list', 'todo']) for (const display of ['full', 'one']) expect(SOURCE_KINDS['project/linked-lists']).toContain(listVariant({ kind, display }));
+    // Every branch a list can take is a listed kind (a linked note is no panel: D72, removed-panels.test.ts).
+    for (const kind of ['list', 'todo']) for (const display of ['full', 'one']) expect(SOURCE_KINDS['project/linked-lists']).toContain(listVariant({ kind, display }));
     for (const type of ['note', 'list']) for (const kind of ['note', 'project', 'list', 'todo']) for (const display of ['full', 'one']) expect(SOURCE_KINDS['today/on-today']).toContain(onTodayVariant({ type, kind, display }));
     // The example story has a file of every kind on each page, so no card says "no example data".
     const onToday = F.answers['/today-panels'] as { type: string; kind: string; display?: string }[];
     expect([...new Set(onToday.map(onTodayVariant))].sort()).toEqual([...SOURCE_KINDS['today/on-today']].sort());
     const project = F.answers[`/projects/${F.refs.project}/full`] as { lists: { id: string; kind: string; display: string }[] };
+    project.lists = project.lists.filter((l) => l.kind !== 'note');
     expect([...new Set(project.lists.map(listVariant))].sort()).toEqual([...SOURCE_KINDS['project/linked-lists']].sort());
     expect((F.answers['/whiteboards?show_today=true'] as unknown[]).length).toBeGreaterThan(0);
     // ... and each loads on its own, as the Desktop page and a pop-out window draw it.
@@ -182,11 +183,11 @@ describe('Panel gallery: every kind of panel, by concept', () => {
     }
   });
 
-  it('puts every kind of note panel side by side under Notes (the owner’s two note panels among them)', async () => {
+  it('puts every kind of note panel side by side under Notes', async () => {
     const reg = await realRegistry();
     const notes = catalogue(reg).filter((e) => e.concept === 'notes');
-    expect(notes.map((e) => e.key)).toEqual(expect.arrayContaining(['project/notes', 'project/source:linked-lists/note', 'today/source:on-today/note', 'today/source:on-today/project-notes']));
-    expect(notes.find((e) => e.key === 'project/source:linked-lists/note')?.drawnBy).toBe('today-panels/ListSettings.tsx#LinkedList');
+    expect(notes.map((e) => e.key)).toEqual(expect.arrayContaining(['project/notes', 'today/source:on-today/note', 'today/source:on-today/project-notes']));
+    expect(notes.map((e) => e.key)).not.toContain('project/source:linked-lists/note');
     expect(notes.find((e) => e.key === 'project/notes')?.drawnBy).toBe('today-panels/OnToday.tsx#NotePanel');
     const lists = catalogue(reg).filter((e) => e.concept === 'lists').map((e) => e.key);
     expect(lists).toEqual(expect.arrayContaining(['today/source:on-today/list', 'project/source:linked-lists/list', 'today/source:on-today/one-at-a-time']));
@@ -208,12 +209,12 @@ describe('Panel gallery: one card per type of panel (the code that draws it)', (
     const drawers = new Set(list.map((e) => e.drawnBy).filter(Boolean));
     expect(types.filter((t) => t.drawnBy).length).toBe(drawers.size);
     const of = (d: string) => types.find((t) => t.drawnBy === d)!;
-    // The owner's example: one Notes card, used three ways; the linked note is a type of its own.
+    // The owner's example: one Notes card, used three ways; the linked note panel was removed.
     const notes = of('today-panels/OnToday.tsx#NotePanel');
     expect(notes.title).toBe('Notes');
     expect(notes.uses.map((u) => u.key).sort()).toEqual(['project/notes', 'today/source:on-today/note', 'today/source:on-today/project-notes']);
     expect(notes.uses.map(useLabel)).toEqual(expect.arrayContaining(['a note on Today', 'a project’s notes on Today']));
-    expect(of('today-panels/ListSettings.tsx#LinkedList').uses.map((u) => u.key)).toEqual(['project/source:linked-lists/note']);
+    expect(types.find((t) => t.drawnBy === 'today-panels/ListSettings.tsx#LinkedList')).toBeUndefined();
     // Lists and to-do lists on Today and linked to a project; one at a time on both.
     expect(of('today-panels/ListBody.tsx#ListPanel').uses.map((u) => u.key).sort()).toEqual(['project/source:linked-lists/list', 'project/source:linked-lists/todo', 'today/source:on-today/list', 'today/source:on-today/todo']);
     expect(of('today-panels/ListBody.tsx#ListPanel').title).toBe('List or to-do list');
@@ -266,10 +267,11 @@ describe('Add panel: Browse panel types', () => {
   });
 
   it('shows only the types that can go on a project page', async () => {
-    const project = await forPage('project', ['note', 'list', 'todo', 'whiteboard']);
+    const project = await forPage('project', ['list', 'todo', 'whiteboard']);
     expect(project.every((t) => t.uses.every((k) => k.startsWith('project/')))).toBe(true);
     expect(project.find((t) => t.title === 'Notes')?.uses).toEqual(['project/notes']);
-    expect(project.find((t) => t.key.endsWith('#LinkedList'))?.how).toBe('file');
+    expect(project.find((t) => t.key.endsWith('#LinkedList'))).toBeUndefined(); // removed (D72)
+    expect(project.find((t) => t.key.endsWith('#ListPanel'))?.how).toBe('file');
     expect(project.find((t) => t.title === 'Board')?.how).toBe('on');
     expect(project.find((t) => t.key.endsWith('#TodayBoard'))).toBeUndefined();
     expect(project.find((t) => t.key.endsWith('#PomodoroPanel'))).toBeUndefined();
@@ -289,11 +291,11 @@ describe('Add panel: Browse panel types', () => {
   });
 
   it('passes the page’s choices to the frame in its address', () => {
-    const hash = embedHash({ place: 'project', uses: ['project/notes', 'project/source:linked-lists/note'], file: ['today-panels/ListSettings.tsx#LinkedList'], on: ['board/TodoBoard.tsx#TodoBoard'] });
+    const hash = embedHash({ place: 'project', uses: ['project/notes', 'project/source:linked-lists/list'], file: ['today-panels/ListBody.tsx#ListPanel'], on: ['board/TodoBoard.tsx#TodoBoard'] });
     const p = embedParams(hash)!;
     expect(p.place).toBe('project');
-    expect([...p.uses]).toEqual(['project/notes', 'project/source:linked-lists/note']);
-    expect(p.how.get('today-panels/ListSettings.tsx#LinkedList')).toBe('file');
+    expect([...p.uses]).toEqual(['project/notes', 'project/source:linked-lists/list']);
+    expect(p.how.get('today-panels/ListBody.tsx#ListPanel')).toBe('file');
     expect(p.how.get('board/TodoBoard.tsx#TodoBoard')).toBe('on');
     expect(embedParams('#/panels')).toBeNull();
   });
