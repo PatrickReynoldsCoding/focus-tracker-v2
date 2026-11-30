@@ -1,12 +1,13 @@
-// One card of the Panel gallery (D72): a panel (or one kind of panel a source makes, or a drawn copy)
-// with where it can go, the code that draws it and its versions side by side, each drawn by the
-// panel's own code with the example data.
+// One card of the Panel gallery (D72): a type of panel (every panel drawn by one piece of code: a
+// panel, kinds of panel a source makes, or a drawn copy) with where it can go, the code that draws it,
+// where it is used, and its first use's versions side by side, drawn by the panel's own code with the
+// example data.
 
 import { Component, type ComponentChildren, type VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useFlags } from '../../core/features';
 import { placeDef, type PanelDef, type PanelSourceDef as RegistrySource } from '../../core/registry';
-import { cardId, drawnByLabel, hasViews, tagsOf, whereOf, type Entry, type VersionKind } from './catalogue';
+import { cardId, drawnByLabel, hasViews, tagsOf, useLabel, whereOf, type Entry, type PanelType, type VersionKind } from './catalogue';
 import type { Fixtures } from './fixtures';
 import type { WidgetCopy } from './widgets';
 
@@ -16,7 +17,7 @@ const WIDE_PX = 860;
 const SMALL_PX = 360;
 
 /** A version that failed to draw says so, instead of taking the gallery down. */
-class Guard extends Component<{ children: ComponentChildren }, { error: string | null }> {
+export class Guard extends Component<{ children: ComponentChildren }, { error: string | null }> {
   state = { error: null as string | null };
   static getDerivedStateFromError(e: Error) {
     return { error: e?.message ?? String(e) };
@@ -58,7 +59,7 @@ function Frame({ label, width, children }: { label: string; width?: number; chil
 // ---------- the props each place's panels get ----------
 
 /** The props a place's panels get, loaded by the place's own `useProps` from the example data. */
-function usePlaceProps(place: string, f: Fixtures): { props: any; error?: string | null } {
+export function usePlaceProps(place: string, f: Fixtures): { props: any; error?: string | null } {
   const def = placeDef(place);
   // The same hooks every time for one card (its place does not change).
   const loaded = def ? def.useProps(place === 'project' ? f.refs.project : '') : null;
@@ -210,19 +211,20 @@ function CopyBody({ e, f, only }: { e: Entry; f: Fixtures; only: VersionKind | '
   );
 }
 
-export function Specimen({ e, f, only }: { e: Entry; f: Fixtures; only: VersionKind | 'all' }) {
+export function Specimen({ t, f, only }: { t: PanelType; f: Fixtures; only: VersionKind | 'all' }) {
   const flags = useFlags();
+  const e = t.uses[0];
   const wide = e.what === 'copy' || !!e.panel?.wide || (e.what === 'source' && !e.variant);
   const drawn = drawnByLabel(e.drawnBy);
   return (
-    <article class={`pg-spec${wide ? ' wide' : ''}`} data-key={e.key} id={cardId(e)}>
+    <article class={`pg-spec${wide ? ' wide' : ''}`} data-key={t.key} id={cardId(t)}>
       <header class="pg-sh">
-        <b>{e.title}</b>
+        <b>{t.title}</b>
         <span class="pg-id">
           {e.place} · {e.what === 'source' ? `source ${e.id}${e.variant ? ` · ${e.variant.id}` : ''}` : e.what === 'copy' ? (e.copy as WidgetCopy).source : e.id}
         </span>
         <span class="pg-where" aria-label="Where it lives">
-          {whereOf(e.places).map((w) => (
+          {whereOf(t.places).map((w) => (
             <span key={w} class="pg-w">
               {w}
             </span>
@@ -241,6 +243,11 @@ export function Specimen({ e, f, only }: { e: Entry; f: Fixtures; only: VersionK
           ))}
         </span>
       </header>
+      {t.uses.length > 1 && (
+        <p class="pg-uses">
+          <span class="pg-vl">Used as</span> {t.uses.map(useLabel).join(' · ')}
+        </p>
+      )}
       {e.description && <p class="pg-about">{e.description}</p>}
       {e.what === 'source' ? (
         <SourceBody e={e} f={f} only={only} />

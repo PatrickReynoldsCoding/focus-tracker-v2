@@ -44,6 +44,8 @@ export interface PanelVariant {
   description?: string;
   drawnBy?: string;
   small?: boolean;
+  feature?: string;
+  fileTypes?: string[];
 }
 export interface PanelSourceDef {
   id: string;
@@ -254,6 +256,88 @@ export function catalogue(reg: RegistryView, copies: CopyInfo[] = []): Entry[] {
   return out;
 }
 
+// ---------- panel types: one card per piece of code that draws panels ----------
+
+/** A type of panel: every entry drawn by the same code (`drawnBy`), one card in the gallery and in
+ *  Add panel's Browse panel types, listing where it is used ("Notes: on a project page · a note on
+ *  Today · a project’s notes on Today"). An entry that names no drawing code is a type of its own. */
+export interface PanelType {
+  /** Its `drawnBy`, or the entry's key when it names none. */
+  key: string;
+  title: string;
+  /** The first use's concept. */
+  concept: string;
+  drawnBy?: string;
+  /** Every entry drawn by this code, in the catalogue's order; the first is the one the card draws. */
+  uses: Entry[];
+  /** Every place any use can go. */
+  places: string[];
+}
+
+/** A component's name in words: 'ListPanel' → 'List panel', 'OneAtATime' → 'One at a time'. */
+export const componentWords = (c: string) =>
+  c
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    .split(' ')
+    .map((w, i) => (i ? w.toLowerCase() : w))
+    .join(' ');
+
+/** The words of a use's title that say where it is ("A list on Today" → "A list"). */
+const WHERE_WORDS = /,?\s+(on Today|on the Desktop|on a project page|linked to the project)$/i;
+
+/** A type's name: a grid panel's own (Notes), the one use's, else its uses' names without where they
+ *  are ("List or to-do list", "List one at a time"), else the drawing component's in words. */
+function typeTitle(uses: Entry[], drawnBy?: string): string {
+  const panel = uses.find((u) => u.what === 'panel');
+  if (panel) return panel.title;
+  if (uses.length === 1 || !drawnBy) return uses[0].title;
+  const names = [...new Set(uses.map((u) => u.title.replace(WHERE_WORDS, '').replace(/^An? /, '').trim()).filter(Boolean))].join(' or ');
+  if (names) return names[0].toUpperCase() + names.slice(1);
+  const [file, part] = drawnBy.split('#');
+  return componentWords(part ?? file.split('/').pop()!.replace(/\.\w+$/, ''));
+}
+
+const PAGE_WORDS: Record<string, string> = { today: 'Today', project: 'a project page', android: 'the phone' };
+/** How a use reads in a type's list: "a note on Today", "Notes on a project page". */
+export function useLabel(e: Entry): string {
+  if (e.what === 'panel') return `${e.title} on ${e.places.map((p) => PAGE_WORDS[p] ?? p).join(' and ')}`;
+  return e.title.replace(/^A /, 'a ');
+}
+
+/** The catalogue as types: entries that share drawing code are one. */
+export function panelTypes(entries: Entry[]): PanelType[] {
+  const out: PanelType[] = [];
+  const byKey = new Map<string, PanelType>();
+  for (const e of entries) {
+    const key = e.drawnBy ?? e.key;
+    const t = byKey.get(key);
+    if (t) {
+      t.uses.push(e);
+      for (const p of e.places) if (!t.places.includes(p)) t.places.push(p);
+      continue;
+    }
+    const n: PanelType = { key, title: '', concept: e.concept, drawnBy: e.drawnBy, uses: [e], places: [...e.places] };
+    byKey.set(key, n);
+    out.push(n);
+  }
+  for (const t of out) t.title = typeTitle(t.uses, t.drawnBy);
+  return out;
+}
+
+/** The types that can go on one place's page (Today, which the Desktop page and pills share, or a
+ *  project page), each with only the uses that can: `canUse` says which (flags on, Add panel takes
+ *  them). The copies of the Android widgets never can. */
+export function placeTypes(types: PanelType[], place: string, canUse: (e: Entry) => boolean): PanelType[] {
+  return types
+    .map((t) => ({ ...t, uses: t.uses.filter((u) => u.what !== 'copy' && (u.what === 'source' ? u.place === place : u.places.includes(place)) && canUse(u)) }))
+    .filter((t) => t.uses.length)
+    .map((t) => ({ ...t, places: [place] }));
+}
+
+/** The file types a type's uses show (their kinds' `fileTypes`), for the file picker. */
+export const fileTypesOf = (t: PanelType): string[] => [...new Set(t.uses.flatMap((u) => u.variant?.fileTypes ?? []))];
+
 /** A `drawnBy` as a card shows it: the file's name and the component ('OnToday.tsx · NotePanel'; an
  *  index file with its folder: 'whiteboards/index.tsx · TodayBoard'). */
 export function drawnByLabel(d?: string): string | null {
@@ -298,5 +382,5 @@ export const VERSION_CHIPS: { id: VersionKind | 'all'; label: string }[] = [
   { id: 'android', label: 'Android' },
 ];
 
-/** The id of an entry's card on the page. */
-export const cardId = (e: Entry) => `pg-${e.key.replace(/[^\w-]/g, '_')}`;
+/** The id of a type's card on the page. */
+export const cardId = (t: { key: string }) => `pg-${t.key.replace(/[^\w-]/g, '_')}`;

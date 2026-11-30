@@ -1,7 +1,5 @@
 /* The Panel gallery (D72). Colours are the tokens of styles.css only. */
 
-.pg-open { display: inline-flex; align-self: flex-start; align-items: center; min-height: 40px; padding: 8px 14px; border-radius: 10px; background: var(--accent); color: var(--accent-fg); font-weight: 600; }
-.pg-open:hover { text-decoration: none; }
 
 .shell.bare > .content:has(> .pg-page) { padding: 0; }
 .pg-page { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; background: var(--bg); }
@@ -164,3 +162,4 @@
   .pg-search { width: 100%; }
   .pg-compare { display: block; overflow-x: auto; }
 }
+.pg-uses { margin: 8px 12px 0; font-size: 0.85rem; }

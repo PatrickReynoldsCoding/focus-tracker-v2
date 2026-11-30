@@ -1,11 +1,11 @@
 // The Panel gallery (DECISIONS D72): it lists every real panel (the grid panels of the places a panel
 // layout arranges: Today and a project page) and every kind of panel each panel source makes, each
 // once, with no hand-kept list in the gallery (so a new panel cannot be missed), grouped by concept
-// with the code that draws each, and its example-data sandbox never lets a change reach the server
-// or the offline queue.
+// with the code that draws each, as one card per type (the code that draws it); and its
+// example-data sandbox never lets a change reach the server or the offline queue.
 import { describe, expect, it, vi } from 'vitest';
 import fixtures from '../web/src/features/panel-gallery/fixtures.json';
-import { catalogue, CONCEPTS, whereOf, type Entry, type RegistryView } from '../web/src/features/panel-gallery/catalogue';
+import { catalogue, CONCEPTS, fileTypesOf, panelTypes, useLabel, whereOf, type Entry, type RegistryView } from '../web/src/features/panel-gallery/catalogue';
 import { findAnswer, makeSandbox, shiftDates, shiftFor, type Fixtures } from '../web/src/features/panel-gallery/fixtures';
 import { load, realRegistry } from './web-registry';
 
@@ -190,6 +190,52 @@ describe('Panel gallery: every kind of panel, by concept', () => {
     expect(lists).toEqual(expect.arrayContaining(['today/source:on-today/list', 'project/source:linked-lists/list', 'today/source:on-today/one-at-a-time']));
     const todos = catalogue(reg).filter((e) => e.concept === 'todos').map((e) => e.key);
     expect(todos).toEqual(expect.arrayContaining(['today/todos', 'today/today-list', 'today/source:on-today/todo', 'project/source:linked-lists/todo']));
+  });
+});
+
+describe('Panel gallery: one card per type of panel (the code that draws it)', () => {
+  it('merges every entry drawn by the same code into one type, and only those', async () => {
+    const reg = await realRegistry();
+    const { WIDGET_COPIES } = await load('../web/src/features/panel-gallery/widgets');
+    const list = catalogue(reg, WIDGET_COPIES).filter((e) => !e.key.includes('gallery-test'));
+    const types = panelTypes(list);
+    // Every entry is in exactly one type, the type of its drawing code.
+    expect(types.flatMap((t) => t.uses).length).toBe(list.length);
+    expect(new Set(types.map((t) => t.key)).size).toBe(types.length);
+    for (const t of types) for (const u of t.uses) expect(u.drawnBy ?? u.key, t.key).toBe(t.key);
+    const drawers = new Set(list.map((e) => e.drawnBy).filter(Boolean));
+    expect(types.filter((t) => t.drawnBy).length).toBe(drawers.size);
+    const of = (d: string) => types.find((t) => t.drawnBy === d)!;
+    // The owner's example: one Notes card, used three ways; the linked note is a type of its own.
+    const notes = of('today-panels/OnToday.tsx#NotePanel');
+    expect(notes.title).toBe('Notes');
+    expect(notes.uses.map((u) => u.key).sort()).toEqual(['project/notes', 'today/source:on-today/note', 'today/source:on-today/project-notes']);
+    expect(notes.uses.map(useLabel)).toEqual(expect.arrayContaining(['a note on Today', 'a project’s notes on Today']));
+    expect(of('today-panels/ListSettings.tsx#LinkedList').uses.map((u) => u.key)).toEqual(['project/source:linked-lists/note']);
+    // Lists and to-do lists on Today and linked to a project; one at a time on both.
+    expect(of('today-panels/ListBody.tsx#ListPanel').uses.map((u) => u.key).sort()).toEqual(['project/source:linked-lists/list', 'project/source:linked-lists/todo', 'today/source:on-today/list', 'today/source:on-today/todo']);
+    expect(of('today-panels/ListBody.tsx#ListPanel').title).toBe('List or to-do list');
+    expect(of('today-panels/OneAtATime.tsx#OneAtATime').uses.map((u) => u.key).sort()).toEqual(['project/source:linked-lists/one-at-a-time', 'today/source:on-today/one-at-a-time']);
+    expect(of('today-panels/OneAtATime.tsx#OneAtATime').title).toBe('List one at a time');
+    // Each kind a source makes names the files it shows, so Browse can open the picker for them.
+    for (const e of list.filter((x) => x.what === 'source')) expect(e.variant?.fileTypes?.length, e.key).toBeGreaterThan(0);
+    expect(fileTypesOf(notes).sort()).toEqual(['note', 'project-note']);
+  });
+
+  it('merges a panel registered later with one drawn by the same code', () => {
+    const render = () => null;
+    const reg: RegistryView = {
+      places: () => ['today', 'project'],
+      gridPlaces: () => ['today', 'project'],
+      panels: (place) => (place === 'today' ? [{ id: 'a', title: 'A', order: 1, drawnBy: 'x/X.tsx#Same', render }] : [{ id: 'b', title: 'B', description: 'other', order: 1, drawnBy: 'x/X.tsx#Same', render }, { id: 'c', order: 2, render }]),
+      sources: () => [],
+    };
+    const types = panelTypes(catalogue(reg));
+    expect(types.map((t) => [t.key, t.uses.map((u) => u.key)])).toEqual([
+      ['x/X.tsx#Same', ['today/a', 'project/b']],
+      ['project/c', ['project/c']],
+    ]);
+    expect(types[0].places).toEqual(['today', 'project']);
   });
 });
 
