@@ -31,7 +31,7 @@ export function embedHash(p: { place: string; uses: string[]; file: string[]; on
 }
 
 /** The frame's parameters, from its address; null when the gallery is not embedded. */
-export function embedParams(hash: string = typeof location === 'undefined' ? '' : location.hash): EmbedParams | null {
+export function embedParams(hash: string = (globalThis as { location?: { hash: string } }).location?.hash ?? ''): EmbedParams | null {
   const q = new URLSearchParams(hash.split('?')[1] ?? '');
   if (!q.has('embed')) return null;
   const how = new Map<string, HowToAdd>();

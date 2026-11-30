@@ -52,8 +52,7 @@ export function BrowseTypes({ place, panels, addPanel, files, onClose, pickFile 
       void addPanel(p);
     } else if (h === 'file' && files) {
       const want = fileTypesOf(t).filter((x) => accepted.has(x));
-      const about = t.uses.find((u) => u.what === 'source')?.description;
-      pickFile((ft) => want.includes(ft.type), [about, files.hint].filter(Boolean).join(' '));
+      pickFile((ft) => want.includes(ft.type), `For “${t.title}”. ${files.hint}`);
     }
   };
   const actRef = useRef(act);
@@ -128,6 +127,8 @@ const CTA: Record<HowToAdd, string> = { add: 'Add', file: 'Choose a file…', on
 function Card({ t, how, f, place, onPick }: { t: PanelType; how: HowToAdd; f: Fixtures; place: string; onPick: () => void }) {
   const e = t.uses[0];
   const off = how === 'on';
+  // A grid panel's description is written for Add panel; a source's kinds describe their code.
+  const about = t.uses.find((u) => u.what === 'panel')?.description;
   return (
     <div
       class={`pb-card${off ? ' on' : ''}`}
@@ -144,7 +145,7 @@ function Card({ t, how, f, place, onPick }: { t: PanelType; how: HowToAdd; f: Fi
         <span class={`pb-cta ${how}`}>{CTA[how]}</span>
       </header>
       <p class="pb-uses">{t.uses.map(useLabel).join(' · ')}</p>
-      {e.description && <p class="pb-about">{e.description}</p>}
+      {about && <p class="pb-about">{about}</p>}
       <div class="pb-prev" inert>
         <div class="pb-prev-in" style={{ width: `${PREVIEW_PX}px` }}>
           <Guard>{e.what === 'source' ? <SourcePreview e={e} f={f} place={place} /> : <PanelPreview e={e} f={f} place={place} />}</Guard>
