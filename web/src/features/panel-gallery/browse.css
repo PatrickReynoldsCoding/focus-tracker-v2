@@ -1,0 +1,29 @@
+/* Add panel's Browse panel types (D72): the frame in the sheet, and the cards in the frame. Tokens only. */
+
+/* In the sheet */
+.pb { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pb-note { margin: 0; }
+.pb-frame { position: relative; height: min(68vh, 760px); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.pb-frame iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+.pb-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; }
+
+/* In the frame */
+html.pb-embed, html.pb-embed body, html.pb-embed .shell.bare { background: var(--surface); min-height: 0; }
+.shell.bare > .content:has(> .pb-embed-page) { padding: 0; }
+.pb-embed-page { padding: 12px; display: flex; flex-direction: column; gap: 16px; }
+.pb-group h2 { font-size: 1rem; margin: 0 0 8px; }
+.pb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); gap: 12px; }
+.pb-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); cursor: pointer; min-width: 0; }
+.pb-card:hover:not(.on), .pb-card:focus-visible { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
+.pb-card.on { cursor: default; opacity: 0.75; }
+.pb-head { display: flex; align-items: baseline; gap: 8px; }
+.pb-head b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pb-cta { flex: none; font-size: 0.8rem; font-weight: 600; color: var(--accent); }
+.pb-cta.on { color: var(--muted); font-weight: 500; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+.pb-uses, .pb-about { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.pb-uses { color: var(--fg); }
+/* The preview: the panel drawn 480 px wide (its full version), shown smaller, clipped, never touched. */
+.pb-prev { position: relative; height: 190px; overflow: hidden; border-radius: 8px; background: var(--surface); pointer-events: none; display: flex; justify-content: center; }
+.pb-prev::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 36px; background: linear-gradient(transparent, var(--surface)); }
+.pb-prev-in { zoom: 0.62; flex: none; }
+.pb-prev-in > .card, .pb-prev-in > section { margin: 0; }

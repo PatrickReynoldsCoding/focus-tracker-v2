@@ -2,13 +2,16 @@
 // panels, listing every place it is used), grouped by what it is for (By concept: every note panel
 // side by side, say, to spot two that do the same) or by page, each card with where it lives, the code
 // that draws it and its versions side by side, drawn by the panels' own code with example data. Desktop
-// first; on a phone the rail goes and the cards stack.
+// first; on a phone the rail goes and the cards stack. `?embed` draws Add panel's Browse panel types
+// instead (Browse.tsx).
 
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useFlags } from '../../core/features';
 import { useSignal } from '../../core/signal';
 import { cardId, CONCEPTS, drawnByLabel, matches, pageOf, pageRank, useLabel, VERSION_CHIPS, whereOf, type PanelType, type VersionKind } from './catalogue';
 import { galleryTypes } from './entries';
+import { embedParams } from './browse-link';
+import { BrowseEmbed } from './Browse';
 import { blocked, fixtures, galleryMode, misses } from './sandbox';
 import { Specimen } from './Specimen';
 
@@ -62,7 +65,8 @@ export function GalleryPage() {
   if (!galleryMode()) return <p class="empty">Opening the Panel gallery…</p>;
   const f = useSignal(fixtures);
   if (!f) return <p class="empty">Loading the example data…</p>;
-  return <Gallery />;
+  const embed = embedParams();
+  return embed ? <BrowseEmbed p={embed} /> : <Gallery />;
 }
 
 function Gallery() {

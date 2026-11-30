@@ -26,3 +26,8 @@
 .ap-crumbs { font-size: 0.95rem; }
 .ap-picker section { display: flex; flex-direction: column; gap: 6px; }
 .ap-picker h3 { margin: 4px 0 0; }
+/* The tabs at the top: the list, and views other features add (registerAddPanelView). */
+.ap-views { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; align-self: flex-start; max-width: 100%; }
+.ap-views button { border: 0; border-radius: 0; min-height: 36px; padding: 6px 12px; background: transparent; color: var(--fg); text-transform: none; font-weight: normal; white-space: nowrap; }
+.ap-views button[aria-selected='true'] { background: var(--fg); color: var(--bg); font-weight: 600; }
+dialog.sheet.wide.ap-browsing { max-width: min(1180px, 96vw); }

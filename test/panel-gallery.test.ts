@@ -1,11 +1,13 @@
 // The Panel gallery (DECISIONS D72): it lists every real panel (the grid panels of the places a panel
 // layout arranges: Today and a project page) and every kind of panel each panel source makes, each
 // once, with no hand-kept list in the gallery (so a new panel cannot be missed), grouped by concept
-// with the code that draws each, as one card per type (the code that draws it); and its
+// with the code that draws each, as one card per type (the code that draws it); Add panel's Browse
+// panel types shows only the types for its page and takes clicks only from its own frame; and its
 // example-data sandbox never lets a change reach the server or the offline queue.
 import { describe, expect, it, vi } from 'vitest';
 import fixtures from '../web/src/features/panel-gallery/fixtures.json';
-import { catalogue, CONCEPTS, fileTypesOf, panelTypes, useLabel, whereOf, type Entry, type RegistryView } from '../web/src/features/panel-gallery/catalogue';
+import { catalogue, CONCEPTS, fileTypesOf, panelTypes, placeTypes, useLabel, whereOf, type Entry, type RegistryView } from '../web/src/features/panel-gallery/catalogue';
+import { embedHash, embedParams, howToAdd, pickedKey, PICK, usableOn } from '../web/src/features/panel-gallery/browse-link';
 import { findAnswer, makeSandbox, shiftDates, shiftFor, type Fixtures } from '../web/src/features/panel-gallery/fixtures';
 import { load, realRegistry } from './web-registry';
 
@@ -236,6 +238,79 @@ describe('Panel gallery: one card per type of panel (the code that draws it)', (
       ['project/c', ['project/c']],
     ]);
     expect(types[0].places).toEqual(['today', 'project']);
+  });
+});
+
+describe('Add panel: Browse panel types', () => {
+  /** What Browse works out for a page: the types and how each is added. */
+  async function forPage(place: 'today' | 'project', files: string[], addable: string[] = []) {
+    const reg = await realRegistry();
+    const types = panelTypes(catalogue(reg).filter((e) => !e.key.includes('gallery-test')));
+    const flags = new Proxy({}, { get: () => true }) as Record<string, boolean>;
+    const panels = new Set(reg.panels(place).filter((p) => !p.fixed && p.id !== 'todos').map((p) => p.id));
+    const shown = placeTypes(types, place, usableOn({ panels, files: new Set(files), flags }));
+    return shown.map((t) => ({ title: t.title, key: t.key, uses: t.uses.map((u) => u.key), how: howToAdd(t, addable, new Set(files)) }));
+  }
+
+  it('shows only the types that can go on Today, with only Today’s uses', async () => {
+    const today = await forPage('today', ['note', 'project-note', 'list', 'todo', 'whiteboard'], ['pomodoro']);
+    const keys = today.flatMap((t) => t.uses);
+    expect(keys.every((k) => k.startsWith('today/'))).toBe(true);
+    expect(today.find((t) => t.title === 'Notes')?.uses.sort()).toEqual(['today/source:on-today/note', 'today/source:on-today/project-notes']);
+    expect(today.find((t) => t.key.endsWith('#LinkedList'))).toBeUndefined();
+    expect(today.find((t) => t.key.endsWith('#ProjectBoards'))).toBeUndefined();
+    expect(today.some((t) => t.uses.some((k) => k.includes('copy:')))).toBe(false);
+    expect(today.find((t) => t.title === 'Pomodoro')?.how).toBe('add');
+    expect(today.find((t) => t.title === 'Focus')?.how).toBe('on');
+    expect(today.find((t) => t.title === 'Notes')?.how).toBe('file');
+  });
+
+  it('shows only the types that can go on a project page', async () => {
+    const project = await forPage('project', ['note', 'list', 'todo', 'whiteboard']);
+    expect(project.every((t) => t.uses.every((k) => k.startsWith('project/')))).toBe(true);
+    expect(project.find((t) => t.title === 'Notes')?.uses).toEqual(['project/notes']);
+    expect(project.find((t) => t.key.endsWith('#LinkedList'))?.how).toBe('file');
+    expect(project.find((t) => t.title === 'Board')?.how).toBe('on');
+    expect(project.find((t) => t.key.endsWith('#TodayBoard'))).toBeUndefined();
+    expect(project.find((t) => t.key.endsWith('#PomodoroPanel'))).toBeUndefined();
+  });
+
+  it('leaves out a kind whose flag is off or whose files the page does not take', async () => {
+    const reg = await realRegistry();
+    const types = panelTypes(catalogue(reg));
+    const flags = new Proxy({}, { get: (_t, k) => k !== 'list-one-at-a-time' && k !== 'whiteboards' }) as Record<string, boolean>;
+    const shown = placeTypes(types, 'today', usableOn({ panels: new Set(), files: new Set(['note', 'list', 'whiteboard']), flags }));
+    const uses = shown.flatMap((t) => t.uses.map((u) => u.key));
+    expect(uses).toContain('today/source:on-today/list');
+    expect(uses).not.toContain('today/source:on-today/one-at-a-time'); // its flag is off
+    expect(uses).not.toContain('today/source:whiteboards/whiteboard'); // the source's flag is off
+    expect(uses).not.toContain('today/source:on-today/todo'); // to-do files not taken here
+    expect(uses).not.toContain('today/source:on-today/project-notes');
+  });
+
+  it('passes the page’s choices to the frame in its address', () => {
+    const hash = embedHash({ place: 'project', uses: ['project/notes', 'project/source:linked-lists/note'], file: ['today-panels/ListSettings.tsx#LinkedList'], on: ['board/TodoBoard.tsx#TodoBoard'] });
+    const p = embedParams(hash)!;
+    expect(p.place).toBe('project');
+    expect([...p.uses]).toEqual(['project/notes', 'project/source:linked-lists/note']);
+    expect(p.how.get('today-panels/ListSettings.tsx#LinkedList')).toBe('file');
+    expect(p.how.get('board/TodoBoard.tsx#TodoBoard')).toBe('on');
+    expect(embedParams('#/panels')).toBeNull();
+  });
+
+  it('takes a click only from its own frame, on its own origin, for a type it shows', () => {
+    const frame = {};
+    const want = { origin: 'https://ft.example', frame };
+    const keys = ['pomodoro/Pomodoro.tsx#PomodoroPanel'];
+    const msg = (o: Partial<{ origin: string; source: unknown; data: unknown }>) => ({ origin: 'https://ft.example', source: frame, data: { type: PICK, key: keys[0] }, ...o });
+    expect(pickedKey(msg({}), want, keys)).toBe(keys[0]);
+    expect(pickedKey(msg({ origin: 'https://evil.example' }), want, keys)).toBeNull();
+    expect(pickedKey(msg({ origin: 'null' }), want, keys)).toBeNull();
+    expect(pickedKey(msg({ source: {} }), want, keys)).toBeNull();
+    expect(pickedKey(msg({ source: null }), { ...want, frame: null }, keys)).toBeNull();
+    expect(pickedKey(msg({ data: { type: 'other', key: keys[0] } }), want, keys)).toBeNull();
+    expect(pickedKey(msg({ data: { type: PICK, key: 'not/a#Type' } }), want, keys)).toBeNull();
+    expect(pickedKey(msg({ data: 'pomodoro' }), want, keys)).toBeNull();
   });
 });
 
