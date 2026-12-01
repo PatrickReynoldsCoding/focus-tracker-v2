@@ -10,10 +10,27 @@ import { ApiError, bad } from './core/errors';
 import { alias, allModules, entity, type AppEnv } from './core/registry';
 import { kindOps } from './core/store';
 
-export async function resolveMode(env: Env, requested: string | null | undefined): Promise<string> {
-  const mode = requested || (await env.DB.prepare("SELECT value FROM settings WHERE mode = '' AND key = 'default_mode'").first<{ value: string }>())?.value || 'personal';
-  const ok = await env.DB.prepare('SELECT 1 FROM modes WHERE id = ?').bind(mode).first();
-  if (!ok) throw new ApiError(400, `No profile "${mode}" (it may have been deleted)`, 'unknown_mode');
+const FOLLOW_OPEN_PROFILE_HEADER = 'X-Follow-Open';
+const LAST_OPENED_PROFILE_KEY = 'profiles.last_opened';
+
+async function globalSetting(env: Env, key: string): Promise<string | undefined> {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE mode = '' AND key = ?").bind(key).first<{ value: string }>();
+  return row?.value;
+}
+
+async function profileExists(env: Env, id: string): Promise<boolean> {
+  return (await env.DB.prepare('SELECT 1 FROM modes WHERE id = ?').bind(id).first()) !== null;
+}
+
+async function lastOpenedProfile(env: Env): Promise<string | undefined> {
+  const lastOpened: string | undefined = await globalSetting(env, LAST_OPENED_PROFILE_KEY);
+  return lastOpened !== undefined && (await profileExists(env, lastOpened)) ? lastOpened : undefined;
+}
+
+export async function resolveMode(env: Env, requested: string | null | undefined, followOpenProfile = false): Promise<string> {
+  const lastOpened: string | undefined = followOpenProfile && !requested ? await lastOpenedProfile(env) : undefined;
+  const mode = requested || lastOpened || (await globalSetting(env, 'default_mode')) || 'personal';
+  if (!(await profileExists(env, mode))) throw new ApiError(400, `No profile "${mode}" (it may have been deleted)`, 'unknown_mode');
   return mode;
 }
 
@@ -68,7 +85,7 @@ export function buildApp() {
       ok = true;
     }
     if (!ok) throw new ApiError(401, 'Sign in, or send an API token');
-    const ctx = new Ctx(c.env, await resolveMode(c.env, c.req.header('X-Mode') ?? c.req.query('mode')));
+    const ctx = new Ctx(c.env, await resolveMode(c.env, c.req.header('X-Mode') ?? c.req.query('mode'), c.req.header(FOLLOW_OPEN_PROFILE_HEADER) === '1'));
     ctx.client = c.req.query('client') ?? null;
     ctx.label = `${c.req.method} ${new URL(c.req.url).pathname.replace(/^\/api\//, '')}`;
     c.set('ctx', ctx);

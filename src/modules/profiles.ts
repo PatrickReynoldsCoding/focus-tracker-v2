@@ -22,7 +22,7 @@ import { modesEntity } from './basics';
 import { cleanGrid, cleanPills } from './layout';
 
 /** Settings kept once for the whole tracker (settings rows with mode ''), not per profile. */
-export const GLOBAL_SETTINGS = ['timezone', 'default_mode', 'profiles.follow_open'] as const;
+export const GLOBAL_SETTINGS = ['timezone', 'default_mode', 'profiles.follow_open', 'profiles.last_opened'] as const;
 
 /** Settings that were global until v0.30.0 and are per profile now (migration 0021). */
 export const PER_PROFILE_SETTINGS = ['features', 'notify', 'session.length', 'links.types'] as const;
@@ -41,6 +41,7 @@ const COLOUR = /^#[0-9a-fA-F]{6}$/;
 const missing = (message: string) => new ApiError(404, message);
 const LABEL_MAX = 40;
 const FOLLOW_KEY = 'profiles.follow_open';
+const LAST_OPENED_KEY = 'profiles.last_opened';
 
 export const modeTables = (): string[] => [...new Set([...allEntities().filter((e) => e.modeScoped).map((e) => e.table), ...OTHER_MODE_TABLES])];
 
@@ -49,7 +50,7 @@ type Deleted = { id: string; label: string; color: string | null; deleted_at: st
 
 const shape = (r: Record<string, unknown>): Profile => ({ id: String(r.id), label: String(r.label), color: (r.color as string) || null, theme: (r.theme as string) || null, ord: Number(r.ord) });
 
-async function liveProfiles(ctx: Ctx): Promise<Profile[]> {
+export async function liveProfiles(ctx: Ctx): Promise<Profile[]> {
   return (await list(ctx, modesEntity)).map(shape);
 }
 
@@ -180,9 +181,10 @@ export async function setDefaultProfile(ctx: Ctx, id: string) {
   return listProfiles(ctx);
 }
 
-/** The app opened a profile: it becomes the default while follow_open is on. */
+/** The app (or the Mac menu bar) opened a profile: the Mac menu bar follows it always; it becomes the default only while follow_open is on. */
 export async function profileOpened(ctx: Ctx, id: string) {
   if (!(await exists(ctx, id))) throw missing(`No profile "${id}"`);
+  await ctx.setSetting(LAST_OPENED_KEY, id, '');
   const follow = await follows(ctx);
   if (follow) await ctx.setSetting('default_mode', id, '');
   return { default: await defaultProfile(ctx), follow_open: follow };

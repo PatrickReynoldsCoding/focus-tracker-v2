@@ -43,9 +43,9 @@ describe('menu bar', () => {
 
   it('follows the default profile when the client sends no mode', async () => {
     await call('PUT', '/settings/default_mode', { value: 'side-stuff', global: true });
-    expect(await text()).toContain('Profile: side-stuff');
+    expect(await text()).toContain('Profile: Side stuff');
     await call('PUT', '/settings/default_mode', { value: 'personal', global: true });
-    expect(await text()).toContain('Profile: personal');
+    expect(await text()).toContain('Profile: Personal');
   });
 });
 
@@ -227,7 +227,7 @@ describe('managing profiles', () => {
     const on = await call('PUT', '/profiles/follow-open', { on: true });
     expect(on.follow_open).toBe(true);
     expect(await call('POST', '/profiles/opened', { id: p.id })).toEqual({ default: p.id, follow_open: true });
-    expect(await text()).toContain(`Profile: ${p.id}`);
+    expect(await text()).toContain(`Profile: ${p.label}`);
     await call('PUT', '/profiles/default', { id: 'personal' });
     await call('PUT', '/profiles/follow-open', { on: false });
     expect(await call('POST', '/profiles/opened', { id: p.id })).toEqual({ default: 'personal', follow_open: false });

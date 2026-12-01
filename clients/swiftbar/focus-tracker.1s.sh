@@ -21,7 +21,11 @@ if [ -z "$FT_URL" ] || [ -z "$FT_TOKEN" ]; then
 fi
 
 # No FT_MODE: follow the profile that is open in the web app (the server remembers it). FT_MODE pins one profile.
-api() { curl -fsS --max-time 10 -H "Authorization: Bearer $FT_TOKEN" ${FT_MODE:+-H "X-Mode: $FT_MODE"} "$@"; }
+api() {
+  local profile_header=(-H "X-Follow-Open: 1")
+  [ -n "$FT_MODE" ] && profile_header=(-H "X-Mode: $FT_MODE")
+  curl -fsS --max-time 10 -H "Authorization: Bearer $FT_TOKEN" "${profile_header[@]}" "$@"
+}
 action() { api -X POST "$FT_URL/api/swiftbar/action" --data-urlencode "action=$1" --data-urlencode "id=$2" "${@:3}" >/dev/null; }
 
 notify() {
@@ -45,13 +49,13 @@ case "$1" in
     where=$(ask "Where did you stop?" "") || exit 0
     action stop "" --data-urlencode "where_stopped=$where"
     exit 0 ;;
-  start|tick|card|nottoday|habit|dismiss|pause|resume|next|extend|pomodoro-start|pomodoro-next|pomodoro-pause|pomodoro-resume|pomodoro-stop)
+  start|tick|card|nottoday|habit|dismiss|pause|resume|next|extend|pomodoro-start|pomodoro-next|pomodoro-pause|pomodoro-resume|pomodoro-stop|profile)
     action "$1" "$2"
     rm -f "$CACHE"
     exit 0 ;;
 esac
 
-# The plugin runs every 5 seconds so a Pomodoro countdown can tick, but it only asks the server every 30 seconds
+# The plugin runs every second so a Pomodoro countdown ticks smoothly, but it only asks the server every 30 seconds
 # (and right after an action); in between it redraws the saved text.
 if [ -f "$CACHE" ] && [ $(( $(date +%s) - $(stat -f %m "$CACHE") )) -lt 30 ]; then
   out=$(cat "$CACHE")

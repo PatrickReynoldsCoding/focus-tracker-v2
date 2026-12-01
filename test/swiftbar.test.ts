@@ -82,4 +82,30 @@ describe('SwiftBar menu bar', () => {
     out = await text();
     expect(out).not.toContain('Break time'); // cleared when the session ended
   });
+
+  describe('profile', () => {
+    async function textFollowingOpenProfile() {
+      const res = await SELF.fetch(`${BASE}/api/swiftbar`, { headers: { Authorization: `Bearer ${await apiToken()}`, 'X-Follow-Open': '1' } });
+      expect(res.status).toBe(200);
+      return res.text();
+    }
+
+    it('lists the profiles under Profile, with the current one ticked', async () => {
+      const out = await text('personal');
+      expect(out).toContain('Profile: Personal | \n--✓ Personal | \n--Work | bash=__SELF__ param1=profile param2=work');
+    });
+
+    it('follows the profile opened last, not the default profile', async () => {
+      await call('POST', '/profiles/opened', { id: 'work' });
+      expect(await textFollowingOpenProfile()).toContain('Profile: Work | ');
+      await call('POST', '/profiles/opened', { id: 'personal' });
+      expect(await textFollowingOpenProfile()).toContain('Profile: Personal | ');
+    });
+
+    it('switches the profile the menu bar follows when Work is chosen in the menu', async () => {
+      await action({ action: 'profile', id: 'work' }, 'personal');
+      expect(await textFollowingOpenProfile()).toContain('Profile: Work | ');
+      await action({ action: 'profile', id: 'personal' }, 'work');
+    });
+  });
 });

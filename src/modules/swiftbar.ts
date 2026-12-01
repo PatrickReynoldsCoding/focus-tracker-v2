@@ -9,6 +9,7 @@ import { update } from '../core/store';
 import { requireFeature } from '../core/features';
 import { checkHabit, HABITS_FLAG, skipHabit } from './habits';
 import { dismiss, notificationsEntity } from './notifications';
+import { liveProfiles, profileOpened } from './profiles';
 import { nextPomodoroPeriod, pausePomodoro, resumePomodoro, startPomodoro, stopPomodoro } from './pomodoro';
 import { extendSession, nextPeriod, pauseSession, resumeSession, startSession, stopSession } from './sessions';
 import { status } from './today';
@@ -103,7 +104,14 @@ export async function swiftbarText(ctx: Ctx, origin: string): Promise<string> {
       lines.push(`${clean(n.title)}${n.body ? `: ${clean(n.body, 50)}` : ''} | ${act('dismiss', n.id)}`);
     }
   }
-  lines.push('---', `Open Focus Tracker | href=${origin}/#/today`, `Profile: ${ctx.mode}`, 'Refresh | refresh=true');
+  const profiles = await liveProfiles(ctx);
+  const currentProfileLabel = profiles.find((profile) => profile.id === ctx.mode)?.label ?? ctx.mode;
+  lines.push('---', `Open Focus Tracker | href=${origin}/#/today`, `Profile: ${clean(currentProfileLabel)} | `);
+  for (const profile of profiles) {
+    const isCurrent = profile.id === ctx.mode;
+    lines.push(`--${isCurrent ? '✓ ' : ''}${clean(profile.label)} | ${isCurrent ? '' : act('profile', profile.id)}`);
+  }
+  lines.push('Refresh | refresh=true');
   // Lines the plugin turns into macOS notifications (and then marks seen). SwiftBar never shows them:
   // the plugin removes every line starting with "#notify" before printing.
   for (const n of unseen) lines.push(`#notify\t${n.id}\t${clean(n.title, 80)}\t${clean(n.body ?? '', 200)}`);
@@ -155,6 +163,8 @@ export async function swiftbarAction(ctx: Ctx, form: Record<string, string>) {
       return checkHabit(ctx, id);
     case 'dismiss':
       return dismiss(ctx, id);
+    case 'profile':
+      return profileOpened(ctx, id);
     case 'seen':
       return update(ctx, notificationsEntity, id, { seen_at: ctx.now() });
     default:
