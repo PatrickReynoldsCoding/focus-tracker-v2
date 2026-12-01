@@ -756,6 +756,8 @@ Why: a tick on Today from a computer or from Claude left the widgets unticked fo
 
 Tap timeouts (app 0.9.1): the minute refresh left pooled keep-alive connections that the phone's network drops while the screen is off, so a tap's POST went down a dead one and timed out. Widget requests and every POST now send `Connection: close`; taps use the normal limits (10 s / 15 s); a tap that fails retries once, on a fresh connection, only when it is idempotent (tick a to-do or card, Not today), never a habit check (`TodayWidget.TapRetry`). The failure is in logcat (`TodayWidget`).
 
+Instant taps (app 0.9.2): 0.9.1 made a tap wait up to 50 s inside the broadcast with nothing drawn, and Android delivers a widget's broadcasts one at a time, so later taps queued behind it and the widget looked dead. Now a tap edits the saved status as the server will (ticked or put off: gone; a habit: one more session, done at its target), redraws every Today widget of that profile at once and ends the broadcast; `TapWorker` (WorkManager, needs a network, expedited on Android 12+) sends it. Until it is sent, each fresh status is drawn with the tap on top (`PendingTaps`, dropped after 10 min). A failed send is tried again up to 5 times when that is harmless; a habit session only when no connection was made, so it never counts twice. A send that finally fails shows "not saved" and the widget redraws from the server (`TapPlan`, replacing `TapRetry`).
+
 Limits: OEM battery savers can stop the alarm; the widgets then wait for the fallback. Android 12 with exact alarms switched off uses an inexact alarm (it can be a little late). Doze or app standby can also hold an alarm back, but only while the screen is off.
 
 

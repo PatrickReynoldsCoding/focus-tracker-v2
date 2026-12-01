@@ -9,10 +9,8 @@ import android.content.Intent
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
-import android.widget.Toast
 import androidx.core.widget.RemoteViewsCompat
 import org.json.JSONObject
-import java.io.IOException
 import kotlin.concurrent.thread
 
 /**
@@ -64,28 +62,28 @@ class TodayWidget : AppWidgetProvider() {
             try {
                 // The widget's own profile (sent with the tap), so a tap never lands in another profile.
                 val mode = intent.getStringExtra(EXTRA_MODE)?.ifEmpty { null } ?: WidgetProfile.of(WidgetStore(context).config(widgetId))
-                if (mode != null || action == "refresh") {
-                    val api = Api(Prefs(context), mode = mode)
-                    val kind = intent.getStringExtra(EXTRA_KIND) ?: "todo"
-                    TapRetry.run(action, kind) { when (action) {
-                        "todo" -> api.post("/api/todos/$id/tick", JSONObject().put("done", true))
-                        "card" -> api.post("/api/tasks/$id/tick", JSONObject().put("done", true))
-                        "habit" -> api.post("/api/habits/$id/check", JSONObject().put("add", 1))
-                        "nottoday" -> when (kind) {
-                            "habit" -> api.post("/api/habits/$id/not-today", JSONObject().put("on", true))
-                            else -> api.post("/api/today/not-today", JSONObject().put("kind", kind).put("id", id).put("on", true))
-                        }
-                        "refresh" -> Unit
-                    } }
-                }
+                if (action in Tap.ACTIONS && id != null && mode != null) {
+                    tapped(context, Tap.new(action, intent.getStringExtra(EXTRA_KIND) ?: "todo", id, mode, System.currentTimeMillis()))
+                } else if (action == "refresh") refresh(context)
             } catch (e: Exception) {
                 Log.w("TodayWidget", "tap $action failed", e)
-                android.os.Handler(context.mainLooper).post { Toast.makeText(context, "Focus Tracker: ${e.message}", Toast.LENGTH_SHORT).show() }
             } finally {
-                refresh(context)
                 pending.finish()
             }
         }
+    }
+
+    /**
+     * Shown at once, sent later (0.9.2): the tap is drawn on every Today widget of its profile from the saved status,
+     * and its request queued ([TapWorker]), so the broadcast ends in a moment and the next tap is never stuck behind it.
+     */
+    private fun tapped(context: Context, tap: Tap) {
+        PendingTaps(context).add(tap)
+        val store = WidgetStore(context)
+        val same = ids(context).filter { WidgetProfile.of(store.config(it)) == tap.mode }
+        for (w in same) store.saved(w)?.let { text -> TapPlan.apply(text, tap)?.let { store.save(w, it, store.savedAt(w)) } }
+        drawSaved(context, same.toIntArray(), note = null)
+        TapWorker.send(context, tap)
     }
 
     /** Folding is the widget's own business: redraw from the saved status, with no network. */
@@ -107,21 +105,6 @@ class TodayWidget : AppWidgetProvider() {
         if (store.config(widgetId) == null) store.setConfig(widgetId, WidgetConfig(mode = mode))
         val pending = goAsync()
         thread { try { refresh(context, intArrayOf(widgetId)) } finally { pending.finish() } }
-    }
-
-    /** A tap's request, tried once more (on a fresh connection, see Api) when it failed and doing it twice is harmless. */
-    object TapRetry {
-        /** Ticking a to-do or card and "not today" set a state; a habit check adds 1, so a repeat would count twice. */
-        fun retryable(action: String, kind: String = "todo"): Boolean =
-            action == "todo" || action == "card" || (action == "nottoday" && kind != "habit")
-
-        fun run(action: String, kind: String, send: () -> Unit) {
-            try { send() } catch (e: IOException) {
-                if (!retryable(action, kind)) throw e
-                Log.w("TodayWidget", "tap $action: retrying", e)
-                send()
-            }
-        }
     }
 
     companion object {
@@ -163,11 +146,14 @@ class TodayWidget : AppWidgetProvider() {
             val prefs = Prefs(context)
             val store = WidgetStore(context)
             migrate(prefs, store, ids)
+            val taps = PendingTaps(context).all()
             for (id in ids) if (WidgetProfile.of(store.config(id)) == null) draw(context, id, null, Result.failure(NoProfile()), null)
             WidgetProfile.byProfile(ids) { store.config(it) }.map { (mode, widgets) ->
                 thread {
-                    val fresh: Result<String> = if (prefs.ready) runCatching { Api(prefs, fast = true, mode = mode).get(STATUS_PATH).also { Status.parse(JSONObject(it)) } }
-                        else Result.failure(IllegalStateException("Open the app to connect"))
+                    val fresh: Result<String> = if (prefs.ready) runCatching {
+                        // Taps not sent yet stay drawn on top, so the minute redraw never brings a ticked item back.
+                        TapPlan.overlay(Api(prefs, fast = true, mode = mode).get(STATUS_PATH), taps, mode, System.currentTimeMillis()).also { Status.parse(JSONObject(it)) }
+                    } else Result.failure(IllegalStateException("Open the app to connect"))
                     fresh.onSuccess { text -> widgets.forEach { store.save(it, text) }; runCatching { learnLabels(prefs, mode) } }
                     for (id in widgets) {
                         val error = fresh.exceptionOrNull()
