@@ -49,6 +49,7 @@ Updated 2026-11-22. Phases from the spec (`SPEC.md` §7).
 | Panel gallery | Not released (branch `feat/panel-gallery`): Settings → Panel gallery (`#/panels`, flag `panel-gallery`) shows every panel that can go on Today, the Desktop page or a project page, each once with where it can go, in every version (full, small, compact, pill, views) with made-up example data, and drawn copies of the Android widgets; nothing it does is saved (D72). Branch `feat/gallery-real-panels`: real panels only, "Done when" renamed "Acceptance criteria", the This week and Blocked by panels removed. |
 | Add panel: Browse panel types | Not released (branch `feat/add-panel-gallery`): the gallery moves into "+ Add panel": a Browse panel types tab shows the types of panel that can go on the page (Today and its pills, a project, the Desktop page) with live previews in example data; a click adds one (a note, list or whiteboard opens the file picker). One card per type (the code that draws it). The Settings link is gone; `#/panels` stays by its address (D72). |
 | Owner's item, 8 Dec (comments) | v0.67.0: to-dos have comments: a dated thread in the to-do's dialog (add, delete, Markdown), beside the note; Claude's `add_comment` (flag `comments`, migration 0032, D73). |
+| Owner's item, 8 Dec (comments on cards) | v0.68.0: project cards have comments too; a flag for each kind, `todo-comments` and `card-comments` (D74). |
 | 9 Stretch | Parked: **export all data** button (wanted later), Work-mode PRs tab, fitness view. |
 
 ## To do next

@@ -1,6 +1,7 @@
-// Browser check for comments on to-dos (D73, flag `comments`): the to-do dialog's Comments section
-// (add with the button and with Ctrl+Enter, oldest first, each with its time, Markdown shown,
-// delete), none on a project card, kept after a reload, the flag off hiding it. Light, dark and
+// Browser check for comments (D73, D74; flags `todo-comments`, `card-comments`): the to-do dialog's
+// Comments section (add with the button and with Ctrl+Enter, oldest first, each with its time,
+// Markdown shown, delete), kept after a reload; a project card's section; each flag off hiding
+// its own kind only. Light, dark and
 // E-ink at 390 and 1280 px. Needs a seeded server (seed.mjs); makes its own list and deletes it.
 // Usage: FT_URL=http://localhost:8787 node scripts/ui/comments.mjs
 import { mkdirSync } from 'node:fs';
@@ -17,7 +18,8 @@ const shot = (page, name) => page.screenshot({ path: `${OUT}/comments-${name}.pn
 const PHONE = { width: 390, height: 844 };
 const DESK = { width: 1280, height: 860 };
 
-await api.put('/features/comments', { enabled: true });
+await api.put('/features/todo-comments', { enabled: true });
+await api.put('/features/card-comments', { enabled: true });
 await api.put('/features/unified-board', { enabled: true });
 
 async function makeList() {
@@ -72,32 +74,52 @@ try {
     await api.call('DELETE', `/lists/${list.id}`);
   }
 
-  // A project card has no Comments section.
-  {
-    const errors = [];
-    const { page, ctx } = await open(browser, DESK, errors, { name: 'project' });
-    const project = (await api.get('/projects')).find((p) => p.name === 'Focus Tracker v2');
+  const project = (await api.get('/projects')).find((p) => p.name === 'Focus Tracker v2');
+  async function openProjectCard(page) {
+    await page.goto(`${B}/#/today`);
     await page.goto(`${B}/#/p/${project.id}`);
     await page.reload();
     await page.waitForSelector('.shell');
     await page.locator('.kcard-title', { hasText: 'Design schema' }).first().click();
     await page.waitForSelector('dialog[open]');
     await page.waitForTimeout(400);
-    ok((await page.locator('dialog[open] .comment-section').count()) === 0, 'a project card has no Comments section');
+    return page.locator('dialog[open]');
+  }
+
+  // A project card has its own Comments section.
+  {
+    const errors = [];
+    const { page, ctx } = await open(browser, DESK, errors, { name: 'project' });
+    const card = (await api.get(`/tasks?project_id=${project.id}`)).find((t) => t.title === 'Design schema');
+    const dialog = await openProjectCard(page);
+    const section = dialog.locator('.comment-section');
+    ok((await section.count()) === 1, 'a project card has a Comments section');
+    await section.locator('textarea').fill('Check the indexes');
+    await section.locator('button', { hasText: 'Add comment' }).click();
+    await page.waitForTimeout(600);
+    ok(JSON.stringify(await commentsOn(card.id)) === JSON.stringify(['Check the indexes']), 'a comment on a project card is saved');
+    await shot(page, 'project-card');
+    for (const c of await api.get(`/comments?task_id=${card.id}`)) await api.call('DELETE', `/comments/${c.id}`);
+    ok(errors.length === 0, `project: no console errors ${errors.join(' | ')}`);
     await ctx.close();
   }
 
-  // The flag off hides the section.
+  // Each flag off hides its own kind only.
   {
     const { list } = await makeList();
-    await api.put('/features/comments', { enabled: false });
     const errors = [];
-    const { page, ctx } = await open(browser, DESK, errors, { name: 'flag-off' });
-    const dialog = await openTodoDialog(page, list.id, 'Call the bank');
-    await page.waitForTimeout(400);
-    ok((await dialog.locator('.comment-section').count()) === 0, 'flag off: no Comments section');
+    const { page, ctx } = await open(browser, DESK, errors, { name: 'flags-off' });
+    await api.put('/features/todo-comments', { enabled: false });
+    await page.reload();
+    ok((await (await openTodoDialog(page, list.id, 'Call the bank')).locator('.comment-section').count()) === 0, 'todo-comments off: no section on a to-do');
+    ok((await (await openProjectCard(page)).locator('.comment-section').count()) === 1, 'todo-comments off: a project card still has it');
+    await api.put('/features/todo-comments', { enabled: true });
+    await api.put('/features/card-comments', { enabled: false });
+    await page.reload();
+    ok((await (await openProjectCard(page)).locator('.comment-section').count()) === 0, 'card-comments off: no section on a project card');
+    ok((await (await openTodoDialog(page, list.id, 'Call the bank')).locator('.comment-section').count()) === 1, 'card-comments off: a to-do still has it');
+    await api.put('/features/card-comments', { enabled: true });
     await ctx.close();
-    await api.put('/features/comments', { enabled: true });
     await api.call('DELETE', `/lists/${list.id}`);
   }
 } catch (e) {

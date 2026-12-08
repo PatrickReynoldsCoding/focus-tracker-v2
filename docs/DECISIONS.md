@@ -839,10 +839,18 @@ Owner's decision on the gallery's purpose (2026-11-29): it belongs in "+ Add pan
 
 ## D73. Comments on to-dos: a dated thread beside the note (owner chose option 1, 2026-12-08)
 
-Code: server `src/modules/comments.ts` (entity, flag, Claude's `add_comment`), migration `0032_comments.sql`; web `features/comments/` (`index.tsx`, `Comments.tsx`, `comments.css`); `core/offline.ts` (comments may wait offline). Tests `test/comments.test.ts`, browser check `scripts/ui/comments.mjs`. Flag `comments` (on by default, per profile).
+Code: server `src/modules/comments.ts` (entity, flag, Claude's `add_comment`), migration `0032_comments.sql`; web `features/comments/` (`index.tsx`, `Comments.tsx`, `comments.css`); `core/offline.ts` (comments may wait offline). Tests `test/comments.test.ts`, browser check `scripts/ui/comments.mjs`. Flag `comments` (on by default, per profile; replaced by two flags in D74).
 
 - **What**: a to-do has a thread of comments, oldest first, each with the time it was written (`created`). The one Markdown note stays as it was; comments sit beside it.
 - **Where**: a Comments section in the to-do's dialog, after Subtasks: each comment with its time and ✕, a box to add one (Add comment, or Ctrl / ⌘ + Enter). Comments are Markdown.
-- **Only to-dos**: the server refuses a comment on a project card or a plain list's item (the owner asked for to-dos); the dialog shows the section only for a to-do.
+- **Only to-dos**: the server refuses a comment on a project card or a plain list's item (the owner asked for to-dos); the dialog shows the section only for a to-do. Changed by D74: project cards too.
 - **A table of its own** (`comments.task_id`, cascade): nothing that reads cards sees them. Deleting the to-do deletes them in the same undo step.
 - **Add and delete only**: no editing of a comment (not asked for).
+
+## D74. Comments on project cards too, with a flag for each kind (owner, 2026-12-08)
+
+Changes D73. The owner opened a project card and found no Comments, and asked for comments on project cards with flags to turn each kind on and off.
+
+- **Two flags** replace `comments` (nobody had switched it): `todo-comments` (Comments on to-dos) and `card-comments` (Comments on project cards), both on by default, per profile or for all profiles like every flag (D46).
+- **A flag off** hides the section on that kind's dialog and refuses new comments on it (REST and `add_comment`); its comments are kept and still listed by `GET /api/comments`.
+- **A plain list's item** still has no comments.
