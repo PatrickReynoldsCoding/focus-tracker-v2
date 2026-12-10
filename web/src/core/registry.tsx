@@ -402,6 +402,8 @@ export interface FileTypeDef {
   external?: boolean;
   /** Open it another way than following href (a whiteboard remembers where it was opened from). */
   open?: (f: FileItem) => void;
+  /** Ctrl/⌘-click or right-click: open it in a floating window; false when it cannot (the click then carries on as usual). */
+  popOut?: (f: FileItem) => boolean;
   /** A bigger view for the grid (a board's preview, a note's first lines). */
   preview?: (f: FileItem) => VNode | null;
   /** One short line about it ('3 open', 'Google Doc'). */

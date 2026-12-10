@@ -95,6 +95,43 @@ function popOut(place: string, key: string, p: PanelDef<any>, props: any) {
   write({ ...popState.value, wins: [...popState.value.wins, win] });
 }
 
+/** A whiteboard's editor in a free window (panel `wbedit-<id>` of Today's panel sources). One window per board:
+ *  asking again shows that one. */
+export function popOutBoard(boardId: string, name: string) {
+  const panel = `wbedit-${boardId}`;
+  const open = popState.value.wins.find((w) => w.panel === panel);
+  if (open) return raise(open.uid);
+  const n = popState.value.wins.filter((w) => w.style === 'float').length;
+  const w = Math.min(760, innerWidth - 40);
+  const h = Math.min(560, innerHeight - 100);
+  write({
+    ...popState.value,
+    wins: [
+      ...popState.value.wins,
+      {
+        uid: `today..${panel}.${Date.now().toString(36)}`,
+        place: 'today',
+        key: '',
+        panel,
+        title: name,
+        one: `wb:${boardId}`,
+        style: 'float',
+        x: Math.max(8, innerWidth - w - 32 - (n % 5) * 28),
+        y: 60 + (n % 5) * 28,
+        w,
+        h,
+        min: false,
+        z: topZ(),
+      },
+    ],
+  });
+}
+export const boardWindowOpen = (boardId: string) => popState.value.wins.some((w) => w.panel === `wbedit-${boardId}`);
+export function closeBoardWindow(boardId: string) {
+  const open = popState.value.wins.find((w) => w.panel === `wbedit-${boardId}`);
+  if (open) putBack(open.uid);
+}
+
 /** The window a panel of a page is in (itself, or another panel editing the same note). */
 function windowFor(wins: Win[], place: string, key: string, p: PanelDef<any>, props: any): Win | undefined {
   const one = p.oneCopy?.(props) ?? null;

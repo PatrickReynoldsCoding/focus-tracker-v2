@@ -1,7 +1,10 @@
 // Shared bits of the whiteboards feature: the board type, the device's favourite tool, opening a board.
 import { localStorageSet } from '../../core/api';
+import { flags } from '../../core/features';
 import { signal } from '../../core/signal';
 import { go, route } from '../../core/ui';
+import { boardWindowOpen, popOutBoard } from '../layout/popout';
+import { WINDOWS } from '../layout/store';
 
 export type Board = {
   id: string;
@@ -47,8 +50,31 @@ export function setFavouriteTool(t: string) {
 }
 
 const FROM_KEY = 'ft.wb.from';
-/** Open a board full screen; closing it comes back here. */
+const windowsAvailable = () => !!flags.value['popout-windows'] && matchMedia(WINDOWS).matches;
+
+/** Open the board in a floating window (not on a phone, or with pop-out windows off): says if it did. */
+export function openBoardInWindow(board: { id: string; name: string }): boolean {
+  if (!windowsAvailable()) return false;
+  popOutBoard(board.id, board.name);
+  return true;
+}
+/** Ctrl/⌘-click or right-click opens a board in a window; other clicks do not (the caller carries on). */
+export function wantsBoardWindow(ev: MouseEvent): boolean {
+  return ev.type === 'contextmenu' || ev.ctrlKey || ev.metaKey;
+}
+/** Click handler for a way into a board: Ctrl/⌘-click or right-click opens a window, a plain click opens it full screen. */
+export const openBoardOnClick = (board: { id: string; name: string }) => (ev: MouseEvent) => {
+  if (wantsBoardWindow(ev) && openBoardInWindow(board)) return ev.preventDefault();
+  openBoard(board.id);
+};
+/** The same for right-click, which only opens a window (otherwise the browser's own menu shows). */
+export const openBoardOnRightClick = (board: { id: string; name: string }) => (ev: MouseEvent) => {
+  if (openBoardInWindow(board)) ev.preventDefault();
+};
+
+/** Open a board full screen; closing it comes back here. A board already in a window shows that window instead. */
 export function openBoard(id: string) {
+  if (windowsAvailable() && boardWindowOpen(id)) return popOutBoard(id, '');
   try {
     sessionStorage.setItem(FROM_KEY, route.value);
   } catch {

@@ -228,8 +228,12 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
 
   // ---------- pieces ----------
 
+  const popOutFile = (f: FileItem) => (ev: MouseEvent) => {
+    if (typeOf(f)?.popOut?.(f)) ev.preventDefault();
+  };
   const openFile = (f: FileItem) => (ev: MouseEvent) => {
     const t = typeOf(f);
+    if ((ev.ctrlKey || ev.metaKey) && t?.popOut?.(f)) return ev.preventDefault();
     if (!t?.open || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button !== 0) return;
     ev.preventDefault();
     t.open(f);
@@ -281,7 +285,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     const preview = t.preview?.(f) ?? (f.preview ? <Markdown text={f.preview} blankLines class="file-text-preview" /> : null);
     return (
       <li key={entryKey(e)} class="file-card" {...dragProps(e)}>
-        <a class="files-open" href={t.href(f)} draggable={false} onClick={openFile(f)} {...(t.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+        <a class="files-open" href={t.href(f)} draggable={false} onClick={openFile(f)} onContextMenu={popOutFile(f)} {...(t.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
           <span class="file-thumb">{preview ?? <span class="file-big-icon">{fileIcon(f, 44)}</span>}</span>
           <span class="file-meta">
             {fileIcon(f)}
@@ -304,7 +308,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     const e: Entry = { kind: 'file', file: f };
     return (
       <li key={entryKey(e)} class="file-row" {...dragProps(e)}>
-        <a class="files-open" href={t.href(f)} draggable={false} onClick={openFile(f)} {...(t.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+        <a class="files-open" href={t.href(f)} draggable={false} onClick={openFile(f)} onContextMenu={popOutFile(f)} {...(t.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
           {fileIcon(f)}
           <span class="files-text">
             <span class="files-name">{f.name}</span>
