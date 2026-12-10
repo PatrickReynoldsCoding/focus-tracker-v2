@@ -32,7 +32,9 @@ function loadHost() {
   return hostModule;
 }
 
-export function BoardEditor({ id }: { id: string }) {
+/** `onClose`: the board is in a window, which closes instead of going back to the page it came from. */
+export function BoardEditor({ id, onClose }: { id: string; onClose?: () => void }) {
+  const leave = onClose ?? leaveBoard;
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -198,7 +200,7 @@ export function BoardEditor({ id }: { id: string }) {
   }, [data]);
 
   async function saveAndClose() {
-    if (!s.host) return leaveBoard();
+    if (!s.host) return leave();
     s.closing = true;
     const ok = await save({ thumbnail: true });
     if (!ok) {
@@ -208,7 +210,7 @@ export function BoardEditor({ id }: { id: string }) {
     s.host?.destroy();
     s.host = null;
     version.value++;
-    leaveBoard();
+    leave();
   }
 
   async function closeWithoutSaving() {
@@ -232,13 +234,13 @@ export function BoardEditor({ id }: { id: string }) {
     s.host?.destroy();
     s.host = null;
     version.value++;
-    leaveBoard();
+    leave();
   }
 
   const statusText = status.kind === 'saving' ? 'Saving…' : status.kind === 'saved' ? 'Saved' : status.kind === 'idle' ? '' : 'Not saved';
   return (
     <div
-      class="wb-full"
+      class={onClose ? 'wb-full wb-windowed' : 'wb-full'}
       role="dialog"
       aria-label={data?.name ?? 'Whiteboard'}
       // Ctrl/⌘+Z and Y belong to the drawing here, not to the app's undo (main.tsx listens on window).
