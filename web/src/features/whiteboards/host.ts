@@ -5,6 +5,8 @@ import {
   convertToExcalidrawElements,
   Excalidraw,
   exportToBlob,
+  exportToCanvas,
+  FONT_FAMILY,
   getSceneVersion,
   MainMenu,
   serializeAsJSON,
@@ -35,11 +37,36 @@ export interface MountOptions {
   onChange(key: { content: number; view: string }): void;
 }
 
-/** Elements Claude wrote with only the basics (no version or seed) are filled in by Excalidraw.
+/** How long to wait for Excalidraw's fonts before measuring a board's text with what is there. */
+const FONT_LOAD_TIMEOUT_MS = 3000;
+
+/** Elements Claude wrote with only the basics (no version or seed). */
+const isSkeleton = (elements: any[]) => elements.some((e) => e && (e.version == null || e.seed == null));
+
+/** Each text and label of the elements as a bare text element in the font it is drawn in. */
+function textElementsInTheirFonts(elements: any[]) {
+  return elements.flatMap((element) => {
+    const textProps = element?.type === 'text' ? element : element?.label;
+    if (typeof textProps?.text !== 'string' || !textProps.text) return [];
+    return [{ type: 'text', x: 0, y: 0, width: 1, height: 1, text: textProps.text, fontFamily: textProps.fontFamily || FONT_FAMILY.Excalifont }];
+  });
+}
+
+/** convertToExcalidrawElements measures text with the fonts loaded at that moment. Excalidraw 0.18
+ *  loads its fonts only for a scene on the canvas or for an export (its Fonts class is not exported),
+ *  so exporting the text alone loads them first. Gives up after FONT_LOAD_TIMEOUT_MS. */
+async function loadFontsOfText(elements: any[]) {
+  const textElements = textElementsInTheirFonts(elements);
+  if (!textElements.length) return;
+  const fontsLoaded = exportToCanvas({ elements: textElements as any, files: null }).catch(() => null);
+  await Promise.race([fontsLoaded, new Promise((resolve) => setTimeout(resolve, FONT_LOAD_TIMEOUT_MS))]);
+}
+
+/** Skeleton elements are filled in by Excalidraw.
  *  `size` is the canvas now: a view saved on a screen of another size keeps its centre. */
 function prepare(scene: AnyScene, size?: { width: number; height: number }) {
   const elements = scene?.elements ?? [];
-  const skeleton = elements.some((e) => e && (e.version == null || e.seed == null));
+  const skeleton = isSkeleton(elements);
   const ready = skeleton ? convertToExcalidrawElements(elements as any, { regenerateIds: false }) : elements;
   const a = { ...(scene?.appState ?? {}) };
   const zoom = a.zoom?.value || 1;
@@ -74,7 +101,9 @@ async function blobToDataUrl(b: Blob): Promise<string> {
   });
 }
 
-export function mount(el: HTMLElement, opts: MountOptions): Promise<Board> {
+export async function mount(el: HTMLElement, opts: MountOptions): Promise<Board> {
+  const elements = opts.scene?.elements ?? [];
+  if (isSkeleton(elements)) await loadFontsOfText(elements);
   const root = createRoot(el);
   return new Promise((resolve) => {
     let api: any = null;
