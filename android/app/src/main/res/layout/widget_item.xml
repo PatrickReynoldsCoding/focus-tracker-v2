@@ -6,6 +6,7 @@
     android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="32dp">
     <TextView android:id="@+id/mark" android:layout_width="24dp" android:layout_height="wrap_content" android:gravity="center"
         android:textColor="@color/accent" android:textSize="15sp" />
+    <ImageView android:id="@+id/icon" android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="2dp" android:scaleType="fitCenter" android:visibility="gone" android:importantForAccessibility="no" />
     <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:paddingStart="6dp"
         android:textColor="@color/fg" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
     <TextView android:id="@+id/detail" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="6dp"

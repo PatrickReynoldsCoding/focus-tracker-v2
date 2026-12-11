@@ -20,6 +20,8 @@ export interface TodayItem {
   state: TodayState;
   /** Habits: how much one session is ("30 min"). */
   size?: string | null;
+  /** Habits: the icon ("e:🦀", "s:pill", "l:rust"). */
+  icon?: string | null;
   /** Habits: sessions done of the target, "1/3" today or "1/3 wk" this week (none for a single daily session). */
   progress?: string | null;
   /** Habits: "day" or "week". */
@@ -58,6 +60,7 @@ export interface TodayHabitIn {
   done_this_period: number;
   skipped_today: boolean;
   size?: string | null;
+  icon?: string | null;
   planned_today?: number;
   /** Today is not one of the habit's weekdays (habits.days, D68): it is left out of the list. */
   off_day?: boolean;
@@ -88,7 +91,7 @@ export function habitItem(h: TodayHabitIn): TodayItem | null {
   if (h.off_day) return null; // not one of its days (D68)
   const weekly = h.per === 'week';
   const target = h.target && h.target > 0 ? h.target : 1;
-  const base = { key: `habit:${h.id}`, kind: 'habit' as const, id: h.id, title: h.name, size: h.size ?? null, per: weekly ? ('week' as const) : ('day' as const), planned: (h.planned_today ?? 0) > h.done_today };
+  const base = { key: `habit:${h.id}`, kind: 'habit' as const, id: h.id, title: h.name, size: h.size ?? null, icon: h.icon ?? null, per: weekly ? ('week' as const) : ('day' as const), planned: (h.planned_today ?? 0) > h.done_today };
   if (!weekly) {
     if (h.skipped_today && h.done_today < target) return { ...base, state: 'skipped', progress: null };
     const done = h.done_today >= target;

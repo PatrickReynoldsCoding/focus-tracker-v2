@@ -25,6 +25,7 @@ import m0029 from '../../migrations/0029_today_stickies.sql';
 import m0030 from '../../migrations/0030_focus_queue.sql';
 import m0031 from '../../migrations/0031_habit_days.sql';
 import m0032 from '../../migrations/0032_comments.sql';
+import m0033 from '../../migrations/0033_habit_icon.sql';
 
 /** Every migration, in order. A new file in migrations/ needs a line here (a test checks). */
 export const MIGRATIONS: [name: string, sql: string][] = [
@@ -51,6 +52,7 @@ export const MIGRATIONS: [name: string, sql: string][] = [
   ['0030_focus_queue.sql', m0030],
   ['0031_habit_days.sql', m0031],
   ['0032_comments.sql', m0032],
+  ['0033_habit_icon.sql', m0033],
 ];
 
 let done = false;

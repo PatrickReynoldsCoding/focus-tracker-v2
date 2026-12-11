@@ -82,3 +82,12 @@ dialog.sheet.habits-popup .sheet-head .icon { min-width: 44px; min-height: 44px;
   dialog.sheet.habits-popup { width: min(720px, 94vw); height: auto; max-height: 90vh; margin: auto; border-radius: 16px; border: 1px solid var(--line); }
   dialog.sheet.habits-popup .sheet-inner { min-height: 0; }
 }
+
+.icon-field { display: flex; flex-direction: column; gap: 4px; }
+.icon-picker { display: flex; flex-direction: column; gap: 8px; }
+.icon-picker .row { align-items: center; flex-wrap: wrap; gap: 6px; }
+.icon-now { min-width: 30px; display: inline-flex; align-items: center; justify-content: center; }
+.icon-section { display: flex; flex-direction: column; gap: 4px; }
+.icon-grid { display: flex; flex-wrap: wrap; gap: 4px; max-height: 190px; overflow-y: auto; }
+.icon-choice { width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line, #ccc); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.icon-choice.on { border-color: var(--accent, #2f5d50); background: color-mix(in srgb, var(--accent, #2f5d50) 15%, transparent); }

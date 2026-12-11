@@ -33,9 +33,9 @@ class TodayRowsTest {
         is TodayRows.Divider -> "— ${r.label}"
     }
 
-    private fun rows(json: String = status, folded: Set<String> = emptySet(), todosFirst: Boolean = false, habitTiles: Boolean = true): List<String> {
+    private fun rows(json: String = status, folded: Set<String> = emptySet(), todosFirst: Boolean = false, habitTiles: Boolean = true, groupBy: String = WidgetConfig.GROUP_CATEGORY, perRow: Int = 2): List<String> {
         val s = Status.parse(JSONObject(json))
-        return TodayRows.of(s.items, s.habitGroups, folded, todosFirst, habitTiles).map(::show)
+        return TodayRows.of(s.items, s.habitGroups, folded, todosFirst, habitTiles, groupBy, perRow).map(::show)
     }
 
     @Test fun putsHabitsUnderTheirCategoryInTheCategoriesOrder() {
@@ -60,14 +60,33 @@ class TodayRowsTest {
         assertEquals(11, rows(eight).size)
     }
 
-    @Test fun aNarrowWidgetKeepsTwoTilesARow() {
-        // One set of rows for every width; at 2 cells wide the tiles are smaller (widget_tiles_narrow.xml), still a pair.
+    @Test fun everyTileSizeHasThreeSlotsAndOneLineNames() {
         assertEquals(2, TodayRows.TILES_PER_ROW)
         assertEquals(listOf("▾ Health (3 left)", "Run | Stretch", "Piano", "▾ Mind (3 left)"), rows(eight).take(4))
         val res = listOf(java.io.File("src/main/res"), java.io.File("app/src/main/res")).first { it.isDirectory }
-        val narrow = java.io.File(res, "layout/widget_tiles_narrow.xml").readText()
-        for (n in 1..2) for (id in listOf("tile", "name", "detail", "skip")) assertTrue("narrow tiles $id$n", narrow.contains("id/$id$n\""))
-        assertTrue("a tile's name is one line", Regex("id/name1\"[^>]*maxLines=\"1\"[^>]*ellipsize=\"end\"").containsMatchIn(narrow))
+        for (name in listOf("widget_tiles", "widget_tiles_compact", "widget_tiles_full")) {
+            val layout = java.io.File(res, "layout/$name.xml").readText()
+            assertTrue("$name: a tile's name is one line", Regex("id/name1\"[^>]*maxLines=\"1\"[^>]*ellipsize=\"end\"").containsMatchIn(layout))
+        }
+    }
+
+    @Test fun tilesPerRowFollowsTheSetting() {
+        assertEquals(listOf("▾ Health (3 left)", "Run | Stretch | Piano"), rows(eight, perRow = 3).take(2))
+        assertEquals(listOf("▾ Health (3 left)", "Run", "Stretch", "Piano"), rows(eight, perRow = 1).take(4))
+    }
+
+    @Test fun habitsCanGroupByHowOftenTheyRepeat() {
+        val json = """{"day":"2026-12-11","today_list":{"items":[
+            {"kind":"habit","id":"a","title":"Vitamins","per":"day"},{"kind":"habit","id":"b","title":"Rust","per":"week"},
+            {"kind":"habit","id":"c","title":"Violin","per":"day"}]},
+            "habit_groups":[{"id":"health","label":"Health","habit_ids":["a"]},{"id":"learn","label":"Learning","habit_ids":["b","c"]}]}"""
+        assertEquals(listOf("▾ Daily (2 left)", "Vitamins | Violin", "▾ Weekly (1 left)", "Rust"), rows(json, groupBy = WidgetConfig.GROUP_FREQ))
+        assertEquals(
+            listOf("▾ Daily · Health (1 left)", "Vitamins", "▾ Daily · Learning (1 left)", "Violin", "▾ Weekly · Learning (1 left)", "Rust"),
+            rows(json, groupBy = WidgetConfig.GROUP_BOTH),
+        )
+        assertEquals(listOf("Vitamins | Rust", "Violin"), rows(json, groupBy = WidgetConfig.GROUP_NONE))
+        assertEquals(listOf("▾ Health (1 left)", "Vitamins", "▾ Learning (2 left)", "Rust | Violin"), rows(json))
     }
 
     @Test fun toDosAndCardsShowNoDetailHabitsKeepTheirs() {

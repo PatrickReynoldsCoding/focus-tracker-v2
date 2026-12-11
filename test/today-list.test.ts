@@ -96,7 +96,12 @@ describe('GET /api/today/list', () => {
     expect(t.todo_lists).toEqual({ [other.id]: 'Shopping' });
     const s = await call('GET', '/status', undefined, m);
     expect(s.today_list.left).toBe(6);
-    expect(s.today_list.items[0]).toEqual({ kind: 'habit', id: daily.id, title: 'Stretch', progress: '0/2', late: null, can_skip: true });
+    expect(s.today_list.items[0]).toEqual({ kind: 'habit', id: daily.id, title: 'Stretch', progress: '0/2', late: null, can_skip: true, per: 'day', icon: null });
+
+    // A habit's icon travels with it to the widget.
+    await call('PATCH', `/habits/${daily.id}`, { icon: 'l:rust' }, m);
+    const withIcon = await call('GET', '/status', undefined, m);
+    expect(withIcon.today_list.items[0]).toMatchObject({ id: daily.id, icon: 'l:rust', per: 'day' });
   });
 
   it('ticks a project card into Done and back, and a list item in place', async () => {

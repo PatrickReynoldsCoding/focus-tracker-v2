@@ -116,8 +116,6 @@ class TodayWidget : AppWidgetProvider() {
         const val EXTRA_KIND = "ft.kind"
         const val EXTRA_MODE = "ft.mode"
         const val STATUS_PATH = "/api/status?client=android"
-        /** ⚙ + in the list's top-right corner; the logo (open the app) sits top-left, one icon wide (widget_today.xml), each R.dimen.today_icon wide. */
-        private const val CORNER_ICONS = 2
 
         /** The broadcast MainActivity.pinWidget asks Android to send once the widget is placed. */
         fun pinnedCallback(context: Context, mode: String): PendingIntent =
@@ -209,16 +207,30 @@ class TodayWidget : AppWidgetProvider() {
 
         private class NoProfile : Exception(WidgetProfile.CHOOSE)
 
-        /** The views of one habit tile in widget_tiles.xml. */
-        private data class TileIds(val tile: Int, val name: Int, val detail: Int, val skip: Int)
+        /** The views of one habit tile in widget_tiles.xml (three slots a row; the layout comes in three sizes). */
+        private data class TileIds(val tile: Int, val icon: Int, val emoji: Int, val text: Int, val name: Int, val detail: Int, val skip: Int)
         private val TILE_IDS = listOf(
-            TileIds(R.id.tile1, R.id.name1, R.id.detail1, R.id.skip1),
-            TileIds(R.id.tile2, R.id.name2, R.id.detail2, R.id.skip2),
+            TileIds(R.id.tile1, R.id.ico1, R.id.emo1, R.id.txt1, R.id.name1, R.id.detail1, R.id.skip1),
+            TileIds(R.id.tile2, R.id.ico2, R.id.emo2, R.id.txt2, R.id.name2, R.id.detail2, R.id.skip2),
+            TileIds(R.id.tile3, R.id.ico3, R.id.emo3, R.id.txt3, R.id.name3, R.id.detail3, R.id.skip3),
         )
+
+        private fun tilesLayout(size: String) = when (size) {
+            WidgetConfig.SIZE_COMPACT -> R.layout.widget_tiles_compact
+            WidgetConfig.SIZE_FULL -> R.layout.widget_tiles_full
+            else -> R.layout.widget_tiles
+        }
+
+        /** The drawable of a symbol ("s:pill") or language ("l:rust") icon, 0 when it is neither or is not bundled. */
+        private fun iconDrawable(context: Context, icon: String?): Int {
+            if (icon == null || icon.length < 3 || icon[1] != ':') return 0
+            val prefix = if (icon[0] == 's') "hi_s_" else if (icon[0] == 'l') "hi_l_" else return 0
+            return context.resources.getIdentifier(prefix + icon.substring(2), "drawable", context.packageName)
+        }
 
         private fun views(context: Context, widgetId: Int, mode: String?, result: Result<Status>, note: String?): RemoteViews {
             val width = WidgetDraw.width(context, widgetId)
-            val narrow = width == WidgetSizes.Width.NARROW // 2 cells: its own layouts, smaller icons, tiles and text
+            val narrow = width == WidgetSizes.Width.NARROW // 2 cells: its own layouts, smaller header, icons and text
             val v = RemoteViews(context.packageName, if (narrow) R.layout.widget_today_narrow else R.layout.widget_today)
             if (width == WidgetSizes.Width.COMPACT) {
                 val pad = (10 * context.resources.displayMetrics.density).toInt()
@@ -262,34 +274,35 @@ class TodayWidget : AppWidgetProvider() {
                 if (!item.done) row.setOnClickFillInIntent(body, Intent(base).putExtra(EXTRA_ACTION, TodayText.tickAction(item.kind)))
                 row.setOnClickFillInIntent(skip, Intent(base).putExtra(EXTRA_ACTION, "nottoday"))
             }
-            val iconSize = context.resources.getDimensionPixelSize(if (narrow) R.dimen.today_icon_narrow else R.dimen.today_icon)
-            val iconsWidth = iconSize * CORNER_ICONS
-            /**
-             * A row of the list. The first shares its line with the corner icons, so its end padding is widened by their
-             * width (its other padding as its layout has it, read by inflating the layout here).
-             */
-            fun rowViews(layout: Int, first: Boolean): RemoteViews {
-                val row = RemoteViews(context.packageName, layout)
-                if (first) {
-                    val own = android.view.LayoutInflater.from(context).inflate(layout, null)
-                    row.setViewPadding(R.id.row, own.paddingStart + iconSize, own.paddingTop, own.paddingEnd + iconsWidth, own.paddingBottom)
-                }
-                return row
-            }
-            fun heading(h: TodayRows.Heading, first: Boolean): RemoteViews {
-                val row = rowViews(R.layout.widget_group, first)
+            val store = WidgetStore(context)
+            val cfg = store.config(widgetId)
+            fun rowViews(layout: Int) = RemoteViews(context.packageName, layout)
+            fun heading(h: TodayRows.Heading): RemoteViews {
+                val row = rowViews(R.layout.widget_group)
                 row.setTextViewText(R.id.title, TodayRows.headingText(h))
                 row.setTextViewText(R.id.detail, TodayRows.headingCount(h))
                 row.setOnClickFillInIntent(R.id.row, fillIn(h.groupId).putExtra(EXTRA_ACTION, FOLD))
                 return row
             }
-            fun tiles(t: TodayRows.Tiles, first: Boolean): RemoteViews {
-                val row = rowViews(if (narrow) R.layout.widget_tiles_narrow else R.layout.widget_tiles, first)
+            fun tiles(t: TodayRows.Tiles): RemoteViews {
+                val row = rowViews(tilesLayout(cfg?.tileSize ?: WidgetConfig.SIZE_MEDIUM))
+                val perRow = (cfg?.tilesPerRow ?: 2).coerceIn(1, 3)
+                val show = cfg?.tileShow ?: WidgetConfig.SHOW_BOTH
                 TILE_IDS.forEachIndexed { n, ids ->
                     val habit = t.habits.getOrNull(n)
-                    // Always set: the list reuses row views, so a half hidden for an earlier row would stay hidden.
-                    row.setViewVisibility(ids.tile, if (habit == null) View.INVISIBLE else View.VISIBLE) // the last of an odd group keeps its half
-                    if (habit == null) return@forEachIndexed
+                    // Set every time: the list reuses row views, so a half hidden for an earlier row would stay hidden.
+                    row.setViewVisibility(ids.tile, when { n >= perRow -> View.GONE; habit == null -> View.INVISIBLE; else -> View.VISIBLE })
+                    if (habit == null || n >= perRow) return@forEachIndexed
+                    val drawable = iconDrawable(context, habit.icon)
+                    val emoji = habit.icon?.takeIf { it.startsWith("e:") }?.substring(2)
+                    val hasIcon = drawable != 0 || emoji != null
+                    val iconOnly = show == WidgetConfig.SHOW_ICON && hasIcon
+                    val withIcon = show != WidgetConfig.SHOW_TEXT && hasIcon
+                    row.setViewVisibility(ids.icon, if (withIcon && drawable != 0) View.VISIBLE else View.GONE)
+                    if (withIcon && drawable != 0) row.setImageViewResource(ids.icon, drawable)
+                    row.setViewVisibility(ids.emoji, if (withIcon && emoji != null) View.VISIBLE else View.GONE)
+                    if (withIcon && emoji != null) row.setTextViewText(ids.emoji, emoji)
+                    row.setViewVisibility(ids.text, if (iconOnly) View.GONE else View.VISIBLE)
                     row.setTextViewText(ids.name, TodayRows.tileName(habit))
                     row.setTextColor(ids.name, context.getColor(if (habit.done) R.color.muted else R.color.fg))
                     val detail = TodayRows.detail(habit)
@@ -299,11 +312,15 @@ class TodayWidget : AppWidgetProvider() {
                 }
                 return row
             }
-            fun entry(item: Status.Item, first: Boolean): RemoteViews {
-                val row = rowViews(if (narrow) R.layout.widget_item_narrow else R.layout.widget_item, first)
+            fun entry(item: Status.Item): RemoteViews {
+                val row = rowViews(if (narrow) R.layout.widget_item_narrow else R.layout.widget_item)
                 // A done habit in the List look: ✓ and dimmed, as its tile would be.
                 row.setTextViewText(R.id.mark, if (item.done) "✓" else TodayText.mark(item.kind))
-                row.setTextViewText(R.id.title, item.title)
+                val listDrawable = if (cfg?.tileShow != WidgetConfig.SHOW_TEXT && item.kind == "habit") iconDrawable(context, item.icon) else 0
+                val listEmoji = if (cfg?.tileShow != WidgetConfig.SHOW_TEXT && item.kind == "habit") item.icon?.takeIf { it.startsWith("e:") }?.substring(2) else null
+                row.setViewVisibility(R.id.icon, if (listDrawable != 0) View.VISIBLE else View.GONE)
+                if (listDrawable != 0) row.setImageViewResource(R.id.icon, listDrawable)
+                row.setTextViewText(R.id.title, if (listEmoji != null) "$listEmoji ${item.title}" else item.title)
                 row.setTextColor(R.id.title, context.getColor(if (item.done) R.color.muted else R.color.fg))
                 val detail = TodayRows.detail(item) // a habit's progress; no "From <date>" on a to-do or card
                 row.setTextViewText(R.id.detail, detail ?: "")
@@ -311,19 +328,16 @@ class TodayWidget : AppWidgetProvider() {
                 taps(row, item, R.id.row, R.id.skip)
                 return row
             }
-            fun divider(d: TodayRows.Divider, first: Boolean): RemoteViews =
-                rowViews(R.layout.widget_divider, first).apply { setTextViewText(R.id.title, d.label) }
-            val store = WidgetStore(context)
-            val cfg = store.config(widgetId)
-            TodayRows.of(s.items, s.habitGroups, store.folded(widgetId), cfg?.todosFirst == true, cfg?.habitList != true).forEachIndexed { n, r ->
-                val first = n == 0
+            fun divider(d: TodayRows.Divider): RemoteViews =
+                rowViews(R.layout.widget_divider).apply { setTextViewText(R.id.title, d.label) }
+            TodayRows.of(s.items, s.habitGroups, store.folded(widgetId), cfg?.todosFirst == true, cfg?.habitList != true, cfg?.groupBy ?: WidgetConfig.GROUP_CATEGORY, cfg?.tilesPerRow ?: 2).forEachIndexed { n, r ->
                 items.addItem(
                     n.toLong(),
                     when (r) {
-                        is TodayRows.Heading -> heading(r, first)
-                        is TodayRows.Tiles -> tiles(r, first)
-                        is TodayRows.Entry -> entry(r.item, first)
-                        is TodayRows.Divider -> divider(r, first)
+                        is TodayRows.Heading -> heading(r)
+                        is TodayRows.Tiles -> tiles(r)
+                        is TodayRows.Entry -> entry(r.item)
+                        is TodayRows.Divider -> divider(r)
                     },
                 )
             }

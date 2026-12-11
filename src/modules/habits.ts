@@ -56,6 +56,7 @@ export const habitsEntity: Entity = {
     step_up_every: { type: 'text', desc: 'How often to consider stepping up: "1 week", "2 weeks", "3 weeks", "4 weeks". Empty = never ask.' },
     prompts: { type: 'text', desc: 'Step-up prompts: "on", "off" or "at goal" (set when the owner says they are at their goal)' },
     category_id: { type: 'text', ref: 'categories' },
+    icon: { type: 'text', desc: 'The habit\'s icon: "e:<emoji>" ("e:🦀"), "s:<Material symbol>" ("s:pill") or "l:<language logo>" ("l:rust"). Empty = none. Shown on the Today widget\'s tiles.' },
     project_id: { type: 'text', ref: 'projects', desc: 'The one project this habit belongs to (empty: none). The habit then also shows on that project’s page.' },
     description: { type: 'markdown', desc: 'The why and any anchor: "after coffee"' },
     notes: { type: 'markdown', desc: 'The habit’s notes: anything useful for doing it (Markdown). Shown at the top of the habit’s dialog in the app.' },
@@ -379,6 +380,8 @@ export interface HabitProgress {
   skipped_today: boolean;
   left: number;
   small_version: string | null;
+  /** The habit's icon ("e:🦀", "s:pill", "l:rust"), null when it has none. */
+  icon: string | null;
   /** The habit's notes (Markdown), null when it has none. */
   notes: string | null;
   /** The weekdays it shows on ("tue,thu"), null = every day (D68). */
@@ -452,6 +455,7 @@ export async function habitProgress(ctx: Ctx, day?: string): Promise<HabitProgre
       skipped_today: skipped,
       left: target == null || asksNothing ? 0 : Math.max(0, target - period),
       small_version: (h.small_version as string | null) ?? null,
+      icon: (h.icon as string | null) || null,
       notes: (h.notes as string | null) || null,
       on_days: (h.days as string | null) || null,
       off_day: offDay,

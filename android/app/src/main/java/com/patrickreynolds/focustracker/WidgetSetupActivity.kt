@@ -57,6 +57,10 @@ class WidgetSetupActivity : Activity() {
     /** Today widget: the to-dos below or above the habits. */
     private lateinit var blocks: RadioGroup
     private lateinit var habitLook: RadioGroup
+    private lateinit var groupBy: RadioGroup
+    private lateinit var perRow: RadioGroup
+    private lateinit var tileSize: RadioGroup
+    private lateinit var tileShow: RadioGroup
     private lateinit var look: Spinner
     private lateinit var search: EditText
     private lateinit var results: LinearLayout
@@ -143,6 +147,10 @@ class WidgetSetupActivity : Activity() {
 
         blocks = RadioGroup(this)
         habitLook = RadioGroup(this)
+        groupBy = RadioGroup(this)
+        perRow = RadioGroup(this)
+        tileSize = RadioGroup(this)
+        tileShow = RadioGroup(this)
         if (today) {
             col.addView(label("To-dos"))
             radio(blocks, ID_TODOS_BELOW, "Below the habits")
@@ -150,10 +158,36 @@ class WidgetSetupActivity : Activity() {
             blocks.check(if (c?.todosFirst == true) ID_TODOS_ABOVE else ID_TODOS_BELOW)
             col.addView(blocks)
             col.addView(label("Habits"))
-            radio(habitLook, ID_HABITS_TILES, "Tiles, two to a row")
+            radio(habitLook, ID_HABITS_TILES, "Tiles")
             radio(habitLook, ID_HABITS_LIST, "A list, one per line")
             habitLook.check(if (c?.habitList == true) ID_HABITS_LIST else ID_HABITS_TILES)
             col.addView(habitLook)
+            col.addView(label("Group habits by"))
+            radio(groupBy, ID_GROUP_CATEGORY, "Category")
+            radio(groupBy, ID_GROUP_FREQ, "Daily and weekly")
+            radio(groupBy, ID_GROUP_BOTH, "Both (Daily · Health)")
+            radio(groupBy, ID_GROUP_NONE, "No headings")
+            groupBy.check(when (c?.groupBy) { WidgetConfig.GROUP_FREQ -> ID_GROUP_FREQ; WidgetConfig.GROUP_BOTH -> ID_GROUP_BOTH; WidgetConfig.GROUP_NONE -> ID_GROUP_NONE; else -> ID_GROUP_CATEGORY })
+            col.addView(groupBy)
+            col.addView(label("Tiles to a row"))
+            radio(perRow, ID_PER_1, "1")
+            radio(perRow, ID_PER_2, "2")
+            radio(perRow, ID_PER_3, "3")
+            perRow.check(when (c?.tilesPerRow) { 1 -> ID_PER_1; 3 -> ID_PER_3; else -> ID_PER_2 })
+            perRow.orientation = LinearLayout.HORIZONTAL
+            col.addView(perRow)
+            col.addView(label("Tile size"))
+            radio(tileSize, ID_SIZE_COMPACT, "Compact")
+            radio(tileSize, ID_SIZE_MEDIUM, "Medium")
+            radio(tileSize, ID_SIZE_FULL, "Full")
+            tileSize.check(when (c?.tileSize) { WidgetConfig.SIZE_COMPACT -> ID_SIZE_COMPACT; WidgetConfig.SIZE_FULL -> ID_SIZE_FULL; else -> ID_SIZE_MEDIUM })
+            col.addView(tileSize)
+            col.addView(label("A habit shows"))
+            radio(tileShow, ID_SHOW_TEXT, "Its name")
+            radio(tileShow, ID_SHOW_BOTH, "Its name and icon")
+            radio(tileShow, ID_SHOW_ICON, "Its icon only (the name when it has none)")
+            tileShow.check(when (c?.tileShow) { WidgetConfig.SHOW_TEXT -> ID_SHOW_TEXT; WidgetConfig.SHOW_ICON -> ID_SHOW_ICON; else -> ID_SHOW_BOTH })
+            col.addView(tileShow)
         } else if (!single) {
             col.addView(label("Show"))
             radio(source, ID_ALL, "Every file of the profile")
@@ -378,7 +412,13 @@ class WidgetSetupActivity : Activity() {
         val mode = profile.chosenId(profiles) ?: return
         val by = source.checkedRadioButtonId
         val cfg = if (today) {
-            WidgetConfig(mode = mode, todosFirst = blocks.checkedRadioButtonId == ID_TODOS_ABOVE, habitList = habitLook.checkedRadioButtonId == ID_HABITS_LIST)
+            WidgetConfig(
+                mode = mode, todosFirst = blocks.checkedRadioButtonId == ID_TODOS_ABOVE, habitList = habitLook.checkedRadioButtonId == ID_HABITS_LIST,
+                groupBy = when (groupBy.checkedRadioButtonId) { ID_GROUP_FREQ -> WidgetConfig.GROUP_FREQ; ID_GROUP_BOTH -> WidgetConfig.GROUP_BOTH; ID_GROUP_NONE -> WidgetConfig.GROUP_NONE; else -> WidgetConfig.GROUP_CATEGORY },
+                tilesPerRow = when (perRow.checkedRadioButtonId) { ID_PER_1 -> 1; ID_PER_3 -> 3; else -> 2 },
+                tileSize = when (tileSize.checkedRadioButtonId) { ID_SIZE_COMPACT -> WidgetConfig.SIZE_COMPACT; ID_SIZE_FULL -> WidgetConfig.SIZE_FULL; else -> WidgetConfig.SIZE_MEDIUM },
+                tileShow = when (tileShow.checkedRadioButtonId) { ID_SHOW_TEXT -> WidgetConfig.SHOW_TEXT; ID_SHOW_ICON -> WidgetConfig.SHOW_ICON; else -> WidgetConfig.SHOW_BOTH },
+            )
         } else if (single) {
             val f = chosenFile ?: run { status.text = "Choose a file first."; return }
             WidgetConfig(mode = mode, unit = if (lines()) WidgetConfig.UNIT_LINES else WidgetConfig.UNIT_CHARS, max = lengthValue(), fileKind = f.first, fileId = f.second, fileTitle = f.third)
@@ -418,6 +458,19 @@ class WidgetSetupActivity : Activity() {
         private const val ID_TODOS_ABOVE = 132
         private const val ID_HABITS_TILES = 133
         private const val ID_HABITS_LIST = 134
+        private const val ID_GROUP_CATEGORY = 140
+        private const val ID_GROUP_FREQ = 141
+        private const val ID_GROUP_BOTH = 142
+        private const val ID_GROUP_NONE = 143
+        private const val ID_PER_1 = 144
+        private const val ID_PER_2 = 145
+        private const val ID_PER_3 = 146
+        private const val ID_SIZE_COMPACT = 147
+        private const val ID_SIZE_MEDIUM = 148
+        private const val ID_SIZE_FULL = 149
+        private const val ID_SHOW_TEXT = 150
+        private const val ID_SHOW_BOTH = 151
+        private const val ID_SHOW_ICON = 152
         /** What the Single file widget can show. */
         private val FILE_KINDS = setOf("note", "list", "todo", "project-note")
         private val KIND_LABELS = mapOf("note" to "Note", "list" to "List", "todo" to "To-do", "project-note" to "Project notes")

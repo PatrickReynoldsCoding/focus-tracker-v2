@@ -1,34 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A row of habit tiles on the Today widget (TodayRows.Tiles, D71): two halves side by side; the second is hidden
-     (invisible) for the last habit of an odd group. At 2 cells wide, widget_tiles_narrow.xml. A tap on a tile counts
-     a session; its ✕ is Not today. Each tile and each ✕ has its own fill-in intent. -->
+<!-- A row of habit tiles on the Today widget, medium size (36 dp tall; TodayRows.Tiles). Three slots; TodayWidget hides the
+     slots a row does not use (GONE) and keeps the half of an odd group's last tile (INVISIBLE). Every tile has the same
+     height and every icon the same box, so icon-only tiles are all one size. A tap on a tile counts a session; its ✕,
+     fixed at the far right, is Not today. Each has its own fill-in intent. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/row" android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="horizontal" android:paddingTop="2dp" android:paddingBottom="2dp">
-
-    <LinearLayout android:id="@+id/tile1" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-        android:minHeight="40dp" android:layout_marginEnd="2dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tile_bg" android:paddingStart="10dp">
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
-            <TextView android:id="@+id/name1" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
-            <TextView android:id="@+id/detail1" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/muted" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+    <FrameLayout android:id="@+id/tile1" android:layout_width="0dp" android:layout_weight="1" android:layout_height="36dp"
+        android:layout_marginStart="0dp" android:layout_marginEnd="2dp" android:background="@drawable/tile_bg">
+        <LinearLayout android:id="@+id/body1" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="26dp">
+            <ImageView android:id="@+id/ico1" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="6dp"
+                android:scaleType="fitCenter" android:visibility="gone" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/emo1" android:layout_width="22dp" android:layout_height="wrap_content" android:layout_marginEnd="6dp"
+                android:gravity="center" android:textSize="17sp" android:includeFontPadding="false" android:visibility="gone" />
+            <LinearLayout android:id="@+id/txt1" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:id="@+id/name1" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@+id/detail1" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/muted" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
         </LinearLayout>
-        <TextView android:id="@+id/skip1" android:layout_width="28dp" android:layout_height="36dp" android:gravity="center"
-            android:text="✕" android:textColor="@color/muted" android:textSize="12sp" android:contentDescription="Not today" />
-    </LinearLayout>
-
-    <LinearLayout android:id="@+id/tile2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-        android:minHeight="40dp" android:layout_marginStart="2dp" android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@drawable/tile_bg" android:paddingStart="10dp">
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
-            <TextView android:id="@+id/name2" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
-            <TextView android:id="@+id/detail2" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/muted" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/skip1" android:layout_width="26dp" android:layout_height="match_parent" android:layout_gravity="end"
+            android:gravity="center" android:text="✕" android:textColor="@color/muted" android:textSize="12sp" android:contentDescription="Not today" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/tile2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="36dp"
+        android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:background="@drawable/tile_bg">
+        <LinearLayout android:id="@+id/body2" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="26dp">
+            <ImageView android:id="@+id/ico2" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="6dp"
+                android:scaleType="fitCenter" android:visibility="gone" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/emo2" android:layout_width="22dp" android:layout_height="wrap_content" android:layout_marginEnd="6dp"
+                android:gravity="center" android:textSize="17sp" android:includeFontPadding="false" android:visibility="gone" />
+            <LinearLayout android:id="@+id/txt2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:id="@+id/name2" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@+id/detail2" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/muted" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
         </LinearLayout>
-        <TextView android:id="@+id/skip2" android:layout_width="28dp" android:layout_height="36dp" android:gravity="center"
-            android:text="✕" android:textColor="@color/muted" android:textSize="12sp" android:contentDescription="Not today" />
-    </LinearLayout>
+        <TextView android:id="@+id/skip2" android:layout_width="26dp" android:layout_height="match_parent" android:layout_gravity="end"
+            android:gravity="center" android:text="✕" android:textColor="@color/muted" android:textSize="12sp" android:contentDescription="Not today" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/tile3" android:layout_width="0dp" android:layout_weight="1" android:layout_height="36dp"
+        android:layout_marginStart="2dp" android:layout_marginEnd="0dp" android:background="@drawable/tile_bg">
+        <LinearLayout android:id="@+id/body3" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="26dp">
+            <ImageView android:id="@+id/ico3" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="6dp"
+                android:scaleType="fitCenter" android:visibility="gone" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/emo3" android:layout_width="22dp" android:layout_height="wrap_content" android:layout_marginEnd="6dp"
+                android:gravity="center" android:textSize="17sp" android:includeFontPadding="false" android:visibility="gone" />
+            <LinearLayout android:id="@+id/txt3" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:id="@+id/name3" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@+id/detail3" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/muted" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+        </LinearLayout>
+        <TextView android:id="@+id/skip3" android:layout_width="26dp" android:layout_height="match_parent" android:layout_gravity="end"
+            android:gravity="center" android:text="✕" android:textColor="@color/muted" android:textSize="12sp" android:contentDescription="Not today" />
+    </FrameLayout>
 </LinearLayout>

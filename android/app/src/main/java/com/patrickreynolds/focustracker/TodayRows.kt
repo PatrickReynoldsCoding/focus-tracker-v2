@@ -32,10 +32,12 @@ object TodayRows {
         folded: Set<String>,
         todosFirst: Boolean = false,
         habitTiles: Boolean = true,
+        groupBy: String = WidgetConfig.GROUP_CATEGORY,
+        perRow: Int = TILES_PER_ROW,
     ): List<Row> {
         val habits = items.filter { it.kind == HABIT }
         val todos = items.filter { it.kind != HABIT }.map(::Entry)
-        val habitRows = habitBlock(habits, groups, folded, habitTiles)
+        val habitRows = habitBlock(habits, groupsFor(habits, groups, groupBy), folded, habitTiles, perRow)
         val blocks = if (todosFirst) listOf(TODOS to todos, HABITS to habitRows) else listOf(HABITS to habitRows, TODOS to todos)
         val shown = blocks.filter { it.second.isNotEmpty() }
         if (shown.size < 2) return shown.flatMap { it.second }
@@ -43,9 +45,29 @@ object TodayRows {
     }
 
     /** `habitTiles` false: the widget's List look (D71), each habit a one-line row like a to-do. */
-    private fun habitBlock(habits: List<Status.Item>, groups: List<Status.HabitGroup>, folded: Set<String>, habitTiles: Boolean): List<Row> {
+    /** The habit groups to draw: the categories', Daily and Weekly, each category within each (Both), or none. */
+    fun groupsFor(habits: List<Status.Item>, categories: List<Status.HabitGroup>, groupBy: String): List<Status.HabitGroup> {
+        val freq = listOf(
+            Status.HabitGroup("freq:day", "Daily", habits.filter { it.per != "week" }.map { it.id }),
+            Status.HabitGroup("freq:week", "Weekly", habits.filter { it.per == "week" }.map { it.id }),
+        ).filter { it.habitIds.isNotEmpty() }
+        return when (groupBy) {
+            WidgetConfig.GROUP_NONE -> emptyList()
+            WidgetConfig.GROUP_FREQ -> freq
+            WidgetConfig.GROUP_BOTH -> if (categories.isEmpty()) freq else freq.flatMap { f ->
+                val inCategories = categories.map { c ->
+                    Status.HabitGroup("${f.id}:${c.id}", "${f.label} · ${c.label}", f.habitIds.filter { it in c.habitIds })
+                }
+                val none = f.habitIds.filter { id -> categories.none { id in it.habitIds } }
+                (inCategories + Status.HabitGroup("${f.id}:none", f.label, none)).filter { it.habitIds.isNotEmpty() }
+            }
+            else -> categories
+        }
+    }
+
+    private fun habitBlock(habits: List<Status.Item>, groups: List<Status.HabitGroup>, folded: Set<String>, habitTiles: Boolean, perRow: Int): List<Row> {
         fun tiles(list: List<Status.Item>): List<Row> =
-            if (habitTiles) list.chunked(TILES_PER_ROW).map(::Tiles) else list.map(::Entry)
+            if (habitTiles) list.chunked(perRow.coerceIn(1, 3)).map(::Tiles) else list.map(::Entry)
         if (groups.isEmpty()) return tiles(habits)
         val grouped = groups.flatMap { group ->
             val mine = habits.filter { it.id in group.habitIds }

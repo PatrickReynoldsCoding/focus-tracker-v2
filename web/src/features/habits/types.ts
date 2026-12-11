@@ -12,6 +12,8 @@ export type Habit = {
   step_up_every: string | null;
   prompts: string | null;
   category_id: string | null;
+  /** "e:<emoji>", "s:<symbol>" or "l:<language>" (HabitIcon). */
+  icon?: string | null;
   project_id: string | null;
   description: string | null;
   /** Notes and useful information (Markdown, D56). */

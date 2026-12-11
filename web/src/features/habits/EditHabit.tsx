@@ -1,3 +1,4 @@
+import { IconPicker } from './HabitIcon';
 import { useState } from 'preact/hooks';
 import { CategorySelect } from '../projects/CategorySelect';
 import { change, del, patch } from '../../core/api';
@@ -46,6 +47,7 @@ export function EditHabitForm({
                 name: fields.name,
                 intention: fields.intention,
                 category_id: fields.category_id,
+                icon: fields.icon ?? null,
                 project_id: fields.project_id ?? null,
                 sessions: fields.sessions,
                 per: fields.per,
@@ -68,6 +70,10 @@ export function EditHabitForm({
           Why (your intention)
           <input value={h.intention ?? ''} onInput={text('intention')} />
         </label>
+        <div class="icon-field">
+          <span>Icon</span>
+          <IconPicker value={h.icon ?? null} onPick={(icon) => set('icon', icon)} />
+        </div>
         <label>
           Category
           <CategorySelect value={h.category_id} cats={cats} onPick={(id) => setH((now) => ({ ...now, category_id: id }))} />

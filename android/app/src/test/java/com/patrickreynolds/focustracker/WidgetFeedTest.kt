@@ -77,24 +77,26 @@ class WidgetFeedTest {
         val narrow = File(layouts, "widget_today_narrow.xml").readText()
         for (name in listOf("widget_today.xml", "widget_today_narrow.xml")) {
             val today = File(layouts, name).readText()
-            for (id in listOf("background", "list", "empty", "icons", "open", "settings", "add", "note")) assertTrue("$name $id", today.contains("id/$id\""))
+            for (id in listOf("background", "list", "empty", "open", "title", "settings", "add", "note")) assertTrue("$name $id", today.contains("id/$id\""))
             // D71: no top bar (title, session line), no Start button or session row.
             for (id in listOf("header", "focus", "next", "session_row", "timer", "pomodoro", "action")) assertFalse("$name $id", today.contains("id/$id\""))
-            // The corner icons float over the list (drawn after it, in the same FrameLayout), top right.
-            assertTrue("$name icons over the list", today.indexOf("id/icons\"") > today.indexOf("id/list\""))
-            assertTrue("$name icons top right", Regex("id/icons\"[^>]*layout_gravity=\"top\\|end\"").containsMatchIn(today))
+            // The header bar (the logo and name open the app, then ⚙ and +) is above the list, not over it.
+            assertTrue("$name header above the list", today.indexOf("id/open\"") < today.indexOf("id/list\""))
+            assertTrue("$name logo", today.contains("@drawable/widget_logo"))
         }
         // Every kind of row can be the first, which TodayWidget pads to clear the corner icons: each has the `row` id.
-        for (name in listOf("widget_group.xml", "widget_tiles.xml", "widget_tiles_narrow.xml", "widget_item.xml", "widget_item_narrow.xml", "widget_divider.xml")) {
+        for (name in listOf("widget_group.xml", "widget_tiles.xml", "widget_tiles_compact.xml", "widget_tiles_full.xml", "widget_item.xml", "widget_item_narrow.xml", "widget_divider.xml")) {
             assertTrue("$name row", File(layouts, name).readText().contains("android:id=\"@+id/row\""))
         }
         for (name in listOf("widget_item.xml", "widget_item_narrow.xml")) {
             val item = File(layouts, name).readText()
             for (id in listOf("row", "mark", "title", "detail", "skip")) assertTrue("$name $id", item.contains("id/$id\""))
         }
-        // Two habit tiles a row, each with its own name, detail and ✕ (TodayWidget.TILE_IDS).
-        val tiles = File(layouts, "widget_tiles.xml").readText()
-        for (n in 1..2) for (id in listOf("tile", "name", "detail", "skip")) assertTrue("tiles $id$n", tiles.contains("id/$id$n\""))
+        // Up to three habit tiles a row, in three sizes, each with its own icon, name, detail and ✕ (TodayWidget.TILE_IDS).
+        for (name in listOf("widget_tiles.xml", "widget_tiles_compact.xml", "widget_tiles_full.xml")) {
+            val tiles = File(layouts, name).readText()
+            for (n in 1..3) for (id in listOf("tile", "ico", "emo", "txt", "name", "detail", "skip")) assertTrue("$name $id$n", tiles.contains("id/$id$n\""))
+        }
         assertTrue(File(layouts, "widget_divider.xml").readText().contains("id/title\""))
         assertFalse("a widget cannot inflate a plain View", File(layouts, "widget_divider.xml").readText().contains("<View"))
     }

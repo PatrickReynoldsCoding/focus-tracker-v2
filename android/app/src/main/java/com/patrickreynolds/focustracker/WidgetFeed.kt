@@ -77,11 +77,20 @@ data class WidgetConfig(
     val todosFirst: Boolean = false,
     /** Today widget: habits as one-line rows instead of tiles (D71). */
     val habitList: Boolean = false,
+    /** Today widget: how habits are grouped under headings: category (the default), freq (daily / weekly), both, none. */
+    val groupBy: String = GROUP_CATEGORY,
+    /** Today widget: habit tiles to a row, 1 to 3. */
+    val tilesPerRow: Int = 2,
+    /** Today widget: compact, medium or full tiles. */
+    val tileSize: String = SIZE_MEDIUM,
+    /** Today widget: what a tile shows: text, both (text and icon) or icon. */
+    val tileShow: String = SHOW_BOTH,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("mode", mode).put("source", source).put("sourceId", sourceId).put("sourceName", sourceName)
         .put("deep", deep).put("others", others).put("unit", unit).put("max", max).put("sort", sort)
         .put("fileKind", fileKind).put("fileId", fileId).put("fileTitle", fileTitle).put("todosFirst", todosFirst).put("habitList", habitList)
+        .put("groupBy", groupBy).put("tilesPerRow", tilesPerRow).put("tileSize", tileSize).put("tileShow", tileShow)
 
     private fun lengthQuery(charCap: Int): String = if (unit == UNIT_LINES) "lines=$max&max=$charCap" else "max=$max"
 
@@ -107,6 +116,16 @@ data class WidgetConfig(
     }
 
     companion object {
+        const val GROUP_CATEGORY = "category"
+        const val GROUP_FREQ = "freq"
+        const val GROUP_BOTH = "both"
+        const val GROUP_NONE = "none"
+        const val SIZE_COMPACT = "compact"
+        const val SIZE_MEDIUM = "medium"
+        const val SIZE_FULL = "full"
+        const val SHOW_TEXT = "text"
+        const val SHOW_BOTH = "both"
+        const val SHOW_ICON = "icon"
         const val UNIT_CHARS = "chars"
         const val UNIT_LINES = "lines"
         /** The lengths the settings screen offers (the server caps them too: src/modules/widgets.ts CAPS).
@@ -133,6 +152,10 @@ data class WidgetConfig(
             fileTitle = o.optString("fileTitle"),
             todosFirst = o.optBoolean("todosFirst", false),
             habitList = o.optBoolean("habitList", false),
+            groupBy = o.optString("groupBy", GROUP_CATEGORY),
+            tilesPerRow = o.optInt("tilesPerRow", 2).coerceIn(1, 3),
+            tileSize = o.optString("tileSize", SIZE_MEDIUM),
+            tileShow = o.optString("tileShow", SHOW_BOTH),
         )
     }
 }
