@@ -70,9 +70,9 @@ async function badge(page) {
 }
 async function editRun(page) {
   await page.goto(`${B}/#/habits`);
-  await page.waitForSelector('.habits-page .habit-item');
+  await page.waitForSelector('.habits-page .ht-tile');
   await settle(page);
-  await page.click('.habit-item button[aria-label="Edit Run"]');
+  await page.click('.ht-more[aria-label="Open Run"]');
   await dialog(page).waitFor();
   await dialog(page).locator('.day-picker').scrollIntoViewIfNeeded();
   await settle(page, 300);
@@ -88,7 +88,8 @@ async function choose(page, days, phone) {
   await dialog(page).waitFor({ state: 'detached' });
   ok(await until(async () => (await api.get(`/habits/${run.id}`)).days === want), `saved days ${want ?? 'every day'}`);
 }
-const levelLine = async (page) => (await page.locator('.habit-item:has(.habit-name:has-text("Run")) .habit-main > span.muted').last().textContent()).trim();
+// The tile's tooltip on the Habits tab (D75) says the level, as the level line under the habit did.
+const levelLine = async (page) => ((await page.locator('.ht-tile:has(.ht-name:text-is("Run")) .ht-log').getAttribute('title')) ?? '').trim();
 
 async function check(name, vp, opts) {
   const phone = vp === PHONE;
@@ -122,7 +123,7 @@ async function check(name, vp, opts) {
   await dialog(page).waitFor({ state: 'detached' });
   ok(await until(async () => (await api.get(`/habits/${run.id}`)).days === 'tue,thu'), `${name}: Save stores tue,thu`);
   await settle(page, 600);
-  ok(await until(async () => (await levelLine(page)).includes('3 a week · Tue, Thu')), `${name}: the Habits tab says "3 a week · Tue, Thu"`);
+  ok(await until(async () => (await levelLine(page)).includes('3 a week · Tue, Thu')), `${name}: the Habits tab's Run tile says "3 a week · Tue, Thu"`);
   await shot(page, `${name}-habits-tab`);
   await today(page);
   ok((await todayRow(page).count()) === (tueThuHasToday ? 1 : 0), `${name}: Tue, Thu: Run ${tueThuHasToday ? 'is' : 'is not'} on Today (${LONG[ti]})`);
@@ -158,7 +159,7 @@ async function check(name, vp, opts) {
 
   // Every day again.
   await choose(page, [], phone);
-  ok(await until(async () => (await levelLine(page)) === 'Level 3 a week'), `${name}: the level line has no days again ("Level 3 a week")`);
+  ok(await until(async () => (await levelLine(page)) === 'Level 3 a week'), `${name}: the tile has no days again ("Level 3 a week")`);
   await today(page);
   ok((await todayRow(page).count()) === 1, `${name}: every day again: Run is back on Today`);
   await ctx.close();

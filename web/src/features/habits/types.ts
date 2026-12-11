@@ -62,4 +62,6 @@ export type Progress = {
   pending: { day: string; text: string; due: boolean } | null;
   step_up: StepUp | null;
   ask_stop: boolean;
+  /** The habit's icon ("e:🦀", "s:pill", "l:rust"), null when it has none. */
+  icon?: string | null;
 };

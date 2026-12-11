@@ -49,7 +49,7 @@ async function popup(name, vp, touch) {
   await page.waitForSelector('dialog.habits-popup[open] .habits-page');
   await settle(page);
   ok((await page.textContent('dialog.habits-popup .sheet-head h2')) === 'Habits', `${name}: the dialog is titled Habits`);
-  ok((await page.locator('dialog.habits-popup .habit-item').count()) >= 1 && (await page.locator('dialog.habits-popup button:has-text("+ New")').count()) === 1, `${name}: the Habits page is in it, with + New`);
+  ok((await page.locator('dialog.habits-popup .ht-tile').count()) >= 1 && (await page.locator('dialog.habits-popup button:has-text("New habit")').count()) === 1, `${name}: the Habits page is in it, with New habit`);
   const dbox = await page.locator('dialog.habits-popup').boundingBox();
   if (touch) ok(dbox.width >= vp.width - 1 && dbox.height >= vp.height - 1, `${name}: fills the screen (${dbox.width}x${dbox.height})`);
   else ok(dbox.width <= 722 && dbox.width > 400, `${name}: a modal over Today (${dbox.width}px wide)`);
@@ -58,20 +58,20 @@ async function popup(name, vp, touch) {
   ok(cbox.width >= 43.5 && cbox.height >= 43.5, `${name}: ✕ is 44 px`);
   await shot(page, `${name}-open`);
   // Tick a habit inside.
-  await page.locator('dialog.habits-popup .dot:not(.on)').first().click();
+  await page.locator('dialog.habits-popup .ht-tile:not(.met) .ht-log').first().click();
   await page.waitForTimeout(800);
   ok((await doneToday()) === 1, `${name}: a session ticked inside is saved`);
   // Edit opens the habit's own dialog on top; Esc closes only that one.
-  await page.locator('dialog.habits-popup button:has-text("Edit")').first().click();
+  await page.locator('dialog.habits-popup .ht-more').first().click();
   await page.waitForTimeout(500);
-  ok((await page.locator('dialog[open]').count()) === 2, `${name}: Edit opens on top of the pop-out`);
+  ok((await page.locator('dialog[open]').count()) === 2, `${name}: ⋯ opens the habit on top of the pop-out`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(500);
   ok((await page.locator('dialog[open]').count()) === 1, `${name}: Esc closes only the top dialog`);
-  // + New opens the new-habit form.
-  await page.click('dialog.habits-popup button:has-text("+ New")');
+  // New habit opens the new-habit form.
+  await page.click('dialog.habits-popup button:has-text("New habit")');
   await page.waitForTimeout(500);
-  ok((await page.locator('dialog[open]').count()) === 2, `${name}: + New opens the form`);
+  ok((await page.locator('dialog[open]').count()) === 2, `${name}: New habit opens the form`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(500);
   // Esc closes it.
@@ -97,7 +97,7 @@ async function popup(name, vp, touch) {
   const stateBefore = await page.$$eval('.today-list .tl-row', (r) => r.map((x) => x.textContent).join('|'));
   await head.click();
   await page.waitForSelector('dialog.habits-popup[open]');
-  await page.locator('dialog.habits-popup .dot:not(.on)').first().click();
+  await page.locator('dialog.habits-popup .ht-tile:not(.met) .ht-log').first().click();
   await page.waitForTimeout(800);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(1200);

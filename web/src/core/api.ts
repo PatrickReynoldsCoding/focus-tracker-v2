@@ -24,7 +24,7 @@ function savingStep(delta: 1 | 0, failed = false) {
   if (pending === 0 && last === 'saved') savedTimer = window.setTimeout(() => (saving.value = { pending: 0, last: 'none' }), 3000);
 }
 
-function localStorageGet(k: string): string | null {
+export function localStorageGet(k: string): string | null {
   try {
     return localStorage.getItem(k);
   } catch {

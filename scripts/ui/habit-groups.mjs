@@ -1,5 +1,5 @@
 // Browser check: habits grouped by category with headings that fold (features/habits/Groups.tsx):
-// on Today, the Habits tab, Plan my week and Insights, at 390 and 1280 px, light, dark and E-ink;
+// on Today, Plan my week and Insights (the Habits tab has tiles with its own grouping, D75: habit-tiles.mjs), at 390 and 1280 px, light, dark and E-ink;
 // a heading is 44 px tall, folds and unfolds, the fold is kept after a reload and only for its screen.
 // Needs a seeded server (seed.mjs); removes the category it makes.
 // Usage: FT_URL=http://localhost:8787 node scripts/ui/habit-groups.mjs
@@ -25,7 +25,6 @@ const madeCategories = [category.id];
 
 const screens = [
   ['today', '#/today', '.today-list'],
-  ['habits', '#/habits', '.habits-page'],
   ['plan', '#/plan', '.plan-picker'],
   ['insights', '#/insights', 'main'],
 ];
@@ -63,7 +62,7 @@ try {
   const { page, ctx } = await open(browser, { width: 390, height: 844 }, errors, { name: 'new-category', touch: true });
   await page.goto(`${B}/#/habits`);
   for (const [where, opener, label] of [
-    ['a habit’s settings', `button[aria-label="Edit ${habits[1].name}"]`, 'Made in settings'],
+    ['a habit’s settings', `.ht-more[aria-label="Open ${habits[1].name}"]`, 'Made in settings'],
     ['a new habit', '.habits-page .page-head button', 'Made in new habit'],
   ]) {
     await page.waitForSelector('.habits-page');

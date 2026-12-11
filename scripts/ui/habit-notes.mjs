@@ -175,14 +175,13 @@ async function desk() {
   ok((await progressOf(stretch.id)).done_today === 1 && !(await page.$('dialog[open]')), `${name}: the Habits panel's circle still checks in`);
   await api.post(`/habits/${stretch.id}/check`, { count: 0 });
 
-  // The Habits tab: the name, and Edit (with the move buttons).
+  // The Habits tab: a tile's ⋯ (D75) opens the same dialog, with the move buttons.
   await page.goto(`${B}/#/habits`);
-  await page.waitForSelector('.habits-page');
+  await page.waitForSelector('.habits-page .ht-tile');
   await settle(page);
-  await opensFrom(page, page.locator('.habit-item .habit-name:has-text("Run")'), `${name} Habits tab`);
-  await page.click('.habit-item button[aria-label="Edit Run"]');
+  await page.click('.ht-more[aria-label="Open Run"]');
   await dialog(page).waitFor();
-  ok((await dialog(page).locator('.habit-notes').count()) === 1 && (await dialog(page).locator('button:has-text("Move up")').count()) === 1, `${name}: Edit opens the same dialog, with the move buttons`);
+  ok((await dialog(page).locator('.habit-notes').count()) === 1 && (await dialog(page).locator('button:has-text("Move up")').count()) === 1, `${name}: ⋯ on the Habits tab opens the same dialog, with the move buttons`);
   await shot(page, `${name}-habits-tab-dialog`);
   await closeDialog(page);
 

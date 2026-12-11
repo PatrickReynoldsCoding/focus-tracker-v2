@@ -7,13 +7,14 @@ import { HabitDialog } from './HabitDialog';
 import { HabitGroups } from './Groups';
 import { HabitName, NotesMark } from './HabitName';
 import { openHabit } from './open';
-import { HabitCards, HabitLine } from './HabitRow';
+import { HabitCards } from './HabitRow';
+import { HabitTiles, TileGroupingPicker } from './HabitTiles';
 import { NewHabitDialog } from './NewHabit';
 import type { Habit, Progress } from './types';
 import './habits.css';
 
+// Active habits are tiles (HabitTiles); the other kinds are listed under them.
 const GROUPS: [string, string][] = [
-  ['active', 'Active'],
   ['aspiring', 'Aspiring'],
   ['paused', 'Paused'],
   ['ended', 'Ended'],
@@ -67,11 +68,16 @@ export function Habits({ inDialog }: { inDialog?: boolean } = {}) {
     <div class="stack habits-page">
       <div class={`page-head row ${inDialog ? 'in-dialog' : ''}`}>
         {inDialog ? <span /> : <h1>Habits</h1>}
-        <button class="primary" onClick={() => setCreating(null)}>
-          + New
-        </button>
+        <div class="row">
+          <TileGroupingPicker />
+          <button class="primary" onClick={() => setCreating(null)}>
+            New habit
+          </button>
+        </div>
       </div>
       <Panels<HabitsSectionProps> place="habits" props={{}} />
+      {progress?.map((p) => (habits.some((h) => h.id === p.id && h.status === 'active') ? <HabitCards key={p.id} h={p} set={setProg} /> : null))}
+      {progress ? <HabitTiles progress={progress} habits={habits} set={setProg} onOpen={(id) => setEditing(habits.find((h) => h.id === id) ?? null)} /> : <Loading />}
       {GROUPS.map(([status, label]) => {
         const hs = habits.filter((h) => h.status === status);
         if (!hs.length && status !== 'aspiring') return null;
@@ -86,7 +92,6 @@ export function Habits({ inDialog }: { inDialog?: boolean } = {}) {
               {(inCategory) => (
                 <ul class="habit-list">
                   {inCategory.map((h) => {
-                    const p = progress?.find((x) => x.id === h.id);
                     const m = mover(h);
                     if (status === 'aspiring')
                       return (
@@ -117,20 +122,12 @@ export function Habits({ inDialog }: { inDialog?: boolean } = {}) {
                       );
                     return (
                       <li key={h.id} class="habit-item">
-                        {status === 'active' && p ? (
-                          <div class="habit-main">
-                            <HabitCards h={p} set={setProg} />
-                            <HabitLine h={p} set={setProg} strip="toggle" />
-                            <span class="muted small">Level {withDays(p.level, p.on_days)}{p.goal ? ` · goal ${p.goal}` : ''}</span>
-                          </div>
-                        ) : (
-                          <div class="habit-main">
-                            <HabitName id={h.id} name={h.name} notes={h.notes}>
-                              <strong>{h.name}</strong>
-                            </HabitName>
-                            <span class="muted small">{withDays([h.sessions ? `${h.sessions} a ${h.per ?? 'day'}` : null, h.size].filter(Boolean).join(', '), h.days) || h.intention}</span>
-                          </div>
-                        )}
+                        <div class="habit-main">
+                          <HabitName id={h.id} name={h.name} notes={h.notes}>
+                            <strong>{h.name}</strong>
+                          </HabitName>
+                          <span class="muted small">{withDays([h.sessions ? `${h.sessions} a ${h.per ?? 'day'}` : null, h.size].filter(Boolean).join(', '), h.days) || h.intention}</span>
+                        </div>
                         <button class="small" aria-label={`Edit ${h.name}`} onClick={() => setEditing(h)}>
                           Edit
                         </button>

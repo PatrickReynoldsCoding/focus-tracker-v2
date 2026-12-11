@@ -1,0 +1,42 @@
+/* The Habits page's tiles (D75): tap logs a session, ⋯ opens the habit. Colours from the shared tokens. */
+.ht { display: flex; flex-direction: column; gap: 18px; }
+.ht-today { display: flex; align-items: center; gap: 12px; font-size: 0.85rem; color: var(--muted); }
+.ht-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.ht-bar span { display: block; height: 100%; background: var(--accent); }
+.ht-section { display: flex; flex-direction: column; gap: 8px; }
+.ht-head { margin: 0; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ht-head span { font-weight: 400; letter-spacing: 0; text-transform: none; margin-left: 4px; }
+.ht-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.ht-tile { position: relative; min-width: 0; }
+.ht-log { width: 100%; height: 100px; box-sizing: border-box; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; text-align: left; font: inherit; cursor: pointer; }
+@media (hover: hover) { .ht-log:hover { border-color: var(--muted); } }
+.ht-log:focus-visible, .ht-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ht-tile.met .ht-log { background: var(--accent-soft); border-color: var(--accent-soft); }
+.ht-tile.off .ht-log { background: transparent; border-style: dashed; color: var(--muted); }
+.ht-ring { position: relative; width: 38px; height: 38px; flex: none; display: grid; place-items: center; }
+.ht-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ht-ring circle { fill: none; stroke-width: 3; }
+.ht-track { stroke: var(--line); }
+.ht-fill { stroke: var(--accent); stroke-linecap: round; }
+.ht-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.ht-letter { font-weight: 600; font-size: 0.95rem; }
+.ht-text { display: flex; flex-direction: column; min-width: 0; width: 100%; }
+.ht-name, .ht-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ht-name { font-weight: 500; }
+.ht-status { font-size: 0.75rem; color: var(--muted); }
+.ht-more { position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; display: grid; place-items: center; color: var(--muted); }
+@media (hover: hover) { .ht-more:hover { background: var(--surface-2); color: var(--fg); } }
+.ht-more svg { width: 18px; height: 18px; fill: currentColor; }
+.ht-grouping { width: auto; min-height: 36px; padding: 4px 8px; }
+.habits-page .page-head .row { gap: 8px; align-items: center; }
+@media (max-width: 600px) {
+  .ht-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .ht-log { height: 96px; padding: 8px; }
+  .ht-more { top: 0; right: 0; width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ht-fill { transition: stroke-dasharray 0.25s ease; }
+  .ht-log { transition: background 0.15s, border-color 0.15s; }
+}
+html[data-theme='eink'] .ht-fill, html[data-theme='eink'] .ht-log { transition: none; }
+html[data-theme='eink'] .ht-tile.met .ht-log { border: 2px solid var(--fg); }
