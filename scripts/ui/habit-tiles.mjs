@@ -130,6 +130,8 @@ try {
       await runOpen.locator('button.primary:has-text("Save")').click();
       ok(await until(async () => (await api.get(`/habits/${run.id}`)).icon === 's:directions_run'), `${name}: Save keeps the chosen icon`);
       ok(await until(async () => (await tile(page, 'Run').locator('.ht-icon svg').count()) === 1), `${name}: the tile shows the icon`);
+      const iconBox = await tile(page, 'Run').locator('.ht-icon svg').boundingBox();
+      ok(iconBox && iconBox.width >= 14 && iconBox.height >= 14, `${name}: the symbol icon is drawn at its size, not shrunk to nothing (${iconBox && Math.round(iconBox.width)} px)`);
       await tile(page, 'Run').locator('.ht-more').click();
       await runOpen.waitFor();
     }

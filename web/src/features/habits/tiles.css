@@ -14,7 +14,8 @@
 .ht-tile.met { background: var(--accent-soft); border-color: var(--accent-soft); }
 .ht-tile.off { background: transparent; border-style: dashed; color: var(--muted); }
 .ht-ring { position: relative; width: 38px; height: 38px; flex: none; display: grid; place-items: center; pointer-events: none; }
-.ht-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Only the ring's own drawing: a symbol or language icon is an svg too, and must keep its size. */
+.ht-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ht-ring circle { fill: none; stroke-width: 3; }
 .ht-track { stroke: var(--line); }
 .ht-fill { stroke: var(--accent); stroke-linecap: round; }
