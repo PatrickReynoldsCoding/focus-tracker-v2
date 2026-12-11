@@ -54,7 +54,7 @@ const isMet = (h: Progress) => (h.target ? h.done_this_period >= h.target : h.do
 const period = (h: Progress) => (isWeekly(h) ? 'this week' : 'today');
 
 /** What the tile says under the name. */
-function status(h: Progress): string {
+export function status(h: Progress): string {
   if (h.off_day) return `${formatDays(h.on_days) ?? 'Other days'} only`;
   if (h.skipped_today) return 'Not today';
   if (isMet(h)) {
@@ -67,20 +67,20 @@ function status(h: Progress): string {
 }
 
 /** Log one session now, with Undo in the toast. */
-function logOne(set: SetHabits, h: Progress) {
+export function logOne(set: SetHabits, h: Progress) {
   const after = withRecorded(h, h.day, 1);
   const count = h.target ? ` · ${Math.min(after.done_this_period, h.target)} of ${h.target} ${period(h)}` : '';
   say(`${h.name} logged${count}`, 'info', { label: 'Undo', run: () => record(set, after, h.day, -1) });
   return record(set, h, h.day, 1);
 }
 
-function takeOne(set: SetHabits, h: Progress) {
+export function takeOne(set: SetHabits, h: Progress) {
   const after = withRecorded(h, h.day, -1);
   say(`${h.name}: one session taken off`, 'info', { label: 'Undo', run: () => record(set, after, h.day, 1) });
   return record(set, h, h.day, -1);
 }
 
-function skip(set: SetHabits, h: Progress, on: boolean) {
+export function skip(set: SetHabits, h: Progress, on: boolean) {
   say(on ? `${h.name}: not today` : `${h.name} is back on today`, 'info', { label: 'Undo', run: () => notToday(set, { ...h, skipped_today: on }, !on) });
   return notToday(set, h, on);
 }
@@ -120,7 +120,7 @@ function TileFoot({ h, set }: { h: Progress; set: SetHabits }) {
   );
 }
 
-function Tile({ h, set, onOpen }: { h: Progress; set: SetHabits; onOpen: () => void }) {
+function Tile({ h, set, onOpen, selected }: { h: Progress; set: SetHabits; onOpen: () => void; selected?: boolean }) {
   const met = isMet(h);
   const fill = h.target ? Math.min(1, h.done_this_period / h.target) : met ? 1 : 0;
   const tap = () => {
@@ -130,7 +130,7 @@ function Tile({ h, set, onOpen }: { h: Progress; set: SetHabits; onOpen: () => v
   };
   const state = met ? 'met' : h.off_day || h.skipped_today ? 'off' : 'open';
   return (
-    <li class={`ht-tile ${state}`}>
+    <li class={`ht-tile ${state}${selected ? ' sel' : ''}`}>
       <button
         type="button"
         class="ht-log"
@@ -180,7 +180,7 @@ function sections(list: Progress[], habits: Habit[], categories: GroupCategory[]
 
 const left = (items: Progress[]) => items.filter((h) => !isMet(h) && !h.off_day && !h.skipped_today).length;
 
-export function HabitTiles({ progress, habits, set, onOpen }: { progress: Progress[]; habits: Habit[]; set: SetHabits; onOpen: (id: string) => void }) {
+export function HabitTiles({ progress, habits, set, onOpen, openId }: { progress: Progress[]; habits: Habit[]; set: SetHabits; onOpen: (id: string) => void; openId?: string }) {
   const [grouping] = useTileGrouping();
   const { data: categories } = useData<GroupCategory[]>(grouping === 'freq' ? null : '/categories');
   const active = progress.filter((p) => habits.some((h) => h.id === p.id && h.status === 'active'));
@@ -206,7 +206,7 @@ export function HabitTiles({ progress, habits, set, onOpen }: { progress: Progre
           </h2>
           <ul class="ht-grid">
             {s.items.map((h) => (
-              <Tile key={h.id} h={h} set={set} onOpen={() => onOpen(h.id)} />
+              <Tile key={h.id} h={h} set={set} selected={h.id === openId} onOpen={() => onOpen(h.id)} />
             ))}
           </ul>
         </section>

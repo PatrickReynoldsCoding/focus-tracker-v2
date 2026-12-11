@@ -54,7 +54,8 @@ async function reset() {
   await api.post(`/habits/${run.id}/not-today`, { on: false });
 }
 
-const dialog = (page) => page.locator('dialog[open]:has(.habit-dialog)');
+// The habit dialog, or on the Habits tab on a computer the side panel (D77) with the same body.
+const dialog = (page) => page.locator('dialog[open]:has(.habit-dialog), aside.habit-panel:has(.habit-dialog)');
 const chip = (page, label) => dialog(page).locator(`.day-chips button[aria-label="${label}"]`);
 const every = (page) => dialog(page).locator('.day-chips .day-every');
 const todayRow = (page) => page.locator('.today-list .tl-row:has(.tl-title:text-is("Run"))');

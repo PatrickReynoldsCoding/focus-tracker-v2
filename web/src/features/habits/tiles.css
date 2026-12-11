@@ -54,3 +54,16 @@
 html[data-theme='eink'] .ht-fill, html[data-theme='eink'] .ht-tile { transition: none; }
 html[data-theme='eink'] .ht-tile.met { border: 2px solid var(--fg); }
 html[data-theme='eink'] .ht-step, html[data-theme='eink'] .ht-skip { border: 2px solid var(--fg); }
+.ht-tile.sel { box-shadow: 0 0 0 2px var(--accent); }
+
+/* The open habit beside the tiles on a computer (D77): a side panel that scrolls on its own. */
+.habits-page.with-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); gap: 16px; align-items: start; }
+.habits-main { min-width: 0; }
+.habit-panel { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+.hp-head { display: flex; align-items: center; gap: 10px; position: sticky; top: -14px; z-index: 2; background: var(--surface); padding: 4px 0; }
+.hp-head h2 { flex: 1; margin: 0; font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-icon { flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; font-weight: 600; }
+.hp-today { display: flex; flex-direction: column; gap: 10px; }
+.hp-today .muted { margin: 0; }
+.hp-today .row { flex-wrap: wrap; gap: 8px; }
+html[data-theme='eink'] .habit-panel { border: 2px solid var(--fg); box-shadow: none; }

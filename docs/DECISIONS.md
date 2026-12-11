@@ -881,3 +881,14 @@ Code: web `features/habits/HabitTiles.tsx` (`TileFoot`), `tiles.css`, `actions.t
 - **Along the tile's bottom**: **Not today** before a session; **− n today +** once there is one (or the week is met): + logs another, past the target too, − takes one off; **Not today · Undo** once skipped. Every change also has Undo in the toast.
 - **Phone**: two tiles a row (was three) so the buttons are 40 to 44 px.
 - The tile's tap area sits under its text and buttons; the text is positioned so a theme that gives buttons a background (E-ink) does not hide it.
+
+## D77. On a computer the open habit is a side panel; the icon is a small button with a pop-up picker (owner, 2026-12-11)
+
+The owner said that on the web the habit should open in a sidebar, not a pop-up, and that the icon picker took far too much room in the settings.
+
+Code: web `features/habits/HabitPanel.tsx` (`HabitPanel`, `useWide`), `HabitDialog.tsx` (`HabitBody`: the notes and settings, shared by the dialog and the panel), `HabitIcon.tsx` (`IconButton`, search in `IconPicker`), `EditHabit.tsx`, `Habits.tsx`, `tiles.css`, `habits.css`. Browser checks `habit-tiles`, `habit-notes`, `habit-days`.
+
+- **Side panel**: on the Habits tab at 900 px and wider, ⋯ (or a right click, or Edit on a paused or ended habit) opens the habit beside the tiles, not over them; the tiles keep working and the open habit's tile is outlined. At the top: Log today (Log another, n today), Undo last, Not today / Back on today, and the week's days; below, the notes and settings as in the dialog. ✕ or Escape closes it; Save, Pause, End and Delete close it as before. It scrolls on its own and stays in view.
+- **Phone, and inside Today's Habits pop-out**: the habit dialog as before.
+- **A width change counts once it lasts 250 ms**, so a passing one (a full-page screenshot narrows the window for an instant) does not swap the panel for the dialog and lose what was typed.
+- **Icon**: a 44 px button showing the icon (or +) with Remove beside it; it opens the picker in a small pop-up with a search box (section and symbol names, language names) and the Emoji, Symbols and Languages tabs. Choosing closes it; Escape or a tap outside closes only the pop-up.

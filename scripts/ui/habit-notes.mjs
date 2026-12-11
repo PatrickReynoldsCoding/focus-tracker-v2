@@ -54,9 +54,10 @@ async function reset() {
 }
 await reset();
 
-const dialog = (page) => page.locator('dialog[open]:has(.habit-dialog)');
+// The habit dialog, or on the Habits tab on a computer the side panel (D77) with the same body.
+const dialog = (page) => page.locator('dialog[open]:has(.habit-dialog), aside.habit-panel:has(.habit-dialog)');
 async function closeDialog(page) {
-  await page.click('dialog[open] .sheet-head button[aria-label="Close"]');
+  await page.click(':is(dialog[open] .sheet-head, aside.habit-panel .hp-head) button[aria-label="Close"]');
   await dialog(page).waitFor({ state: 'detached' });
   await settle(page, 300);
 }

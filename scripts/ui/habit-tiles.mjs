@@ -1,7 +1,9 @@
 // The Habits page's tiles (D75, D76): Daily and Weekly sections; a tap on a tile logs a session and
 // the toast's Undo takes it off; − n today + on the tile (+ past the target, − takes one off), a tap
 // on a met tile logs nothing; Not today and Undo on the tile, a tap on a skipped tile;
-// ⋯ and a right click open the habit's dialog; the grouping picker (Category, Both) is kept after
+// ⋯ and a right click open the habit: a side panel beside the tiles on a computer (D77: the tiles
+// still work, Log today and Undo last, the icon button's pop-up picker with search, Escape closing
+// only the picker, Save keeping the icon), the dialog on a phone; the grouping picker (Category, Both) is kept after
 // a reload; two tiles a row and no sideways scroll on a 390 px phone; 44 px ⋯ and 40 px tile
 // buttons on a phone. Light, dark and E-ink at 390 and 1280 px. Needs a seeded server (seed.mjs); puts the
 // habits back as they were.
@@ -25,6 +27,7 @@ const reset = async () => {
   for (const h of [stretch, run]) {
     await api.post(`/habits/${h.id}/check`, { count: 0 });
     await api.post(`/habits/${h.id}/not-today`, { on: false });
+    await api.call('PATCH', `/habits/${h.id}`, { icon: null });
   }
 };
 const progressOf = async (id) => (await api.get('/habits/progress')).find((h) => h.id === id);
@@ -88,19 +91,53 @@ try {
     ok(await until(async () => (await progressOf(run.id)).skipped_today === false), `${name}: a tap on a skipped tile puts it back`);
     ok((await progressOf(run.id)).done_this_period === 0, `${name}: and logs nothing`);
 
-    // ⋯ opens the habit; a right click too (computer).
-    const runDialog = page.locator('dialog[open]').filter({ hasText: 'Run' });
+    // ⋯ opens the habit: a side panel beside the tiles on a computer (D77), the dialog on a phone.
+    const runOpen = page.locator(touch ? 'dialog[open]' : 'aside.habit-panel').filter({ hasText: 'Run' });
     const closes = async () => {
       await page.keyboard.press('Escape');
-      return runDialog.waitFor({ state: 'detached', timeout: 4000 }).then(() => true, () => false);
+      return runOpen.waitFor({ state: 'detached', timeout: 4000 }).then(() => true, () => false);
     };
     await tile(page, 'Run').locator('.ht-more').click();
-    ok(await runDialog.waitFor({ timeout: 4000 }).then(() => true, () => false), `${name}: ⋯ opens Run's dialog`);
+    ok(await runOpen.waitFor({ timeout: 4000 }).then(() => true, () => false), `${name}: ⋯ opens Run ${touch ? 'in the dialog' : 'in the side panel'}`);
+    if (!touch) {
+      ok((await page.locator('dialog[open]').count()) === 0, `${name}: no pop-up dialog on a computer`);
+      const panel = await runOpen.boundingBox();
+      const grid = await page.locator('.ht-grid').first().boundingBox();
+      ok(panel.x >= grid.x + grid.width, `${name}: the panel is beside the tiles, not over them`);
+      ok(await tile(page, 'Run').evaluate((el) => el.classList.contains('sel')), `${name}: the open habit's tile is marked`);
+      // The tiles still work with the panel open; the panel's own buttons log and undo.
+      await tile(page, 'Stretch').locator('.ht-log').click();
+      await page.waitForTimeout(300);
+      ok(await page.locator('.toast:has-text("Use + on the tile")').isVisible(), `${name}: a tile still answers with the panel open`);
+      await runOpen.locator('button:has-text("Log today")').click();
+      ok(await until(async () => (await progressOf(run.id)).done_today === 1), `${name}: the panel's Log today logs`);
+      await runOpen.locator('button:has-text("Undo last")').click();
+      ok(await until(async () => (await progressOf(run.id)).done_today === 0), `${name}: Undo last takes it off`);
+      // The icon: a small button that opens the picker in a pop-up, with search.
+      await runOpen.locator('.icon-btn').scrollIntoViewIfNeeded();
+      await runOpen.locator('.icon-btn').click();
+      const pop = runOpen.locator('.icon-pop');
+      ok(await pop.isVisible(), `${name}: the icon button opens the picker`);
+      const pb = await pop.boundingBox();
+      ok(pb.height <= 420, `${name}: the picker is a small pop-up (${Math.round(pb.height)} px tall)`);
+      await page.keyboard.press('Escape');
+      ok((await pop.count()) === 0 && (await runOpen.count()) === 1, `${name}: Escape closes only the picker`);
+      await runOpen.locator('.icon-btn').click();
+      await pop.locator('.icon-search').fill('run');
+      await pop.locator('button:has-text("Symbols")').click();
+      await pop.locator('button[aria-label="directions run"]').click();
+      ok((await pop.count()) === 0, `${name}: choosing an icon closes the picker`);
+      await runOpen.locator('button.primary:has-text("Save")').click();
+      ok(await until(async () => (await api.get(`/habits/${run.id}`)).icon === 's:directions_run'), `${name}: Save keeps the chosen icon`);
+      ok(await until(async () => (await tile(page, 'Run').locator('.ht-icon svg').count()) === 1), `${name}: the tile shows the icon`);
+      await tile(page, 'Run').locator('.ht-more').click();
+      await runOpen.waitFor();
+    }
     ok(await closes(), `${name}: Escape closes it`);
     ok((await progressOf(run.id)).done_this_period === 0, `${name}: opening logs nothing`);
     if (!touch) {
       await tile(page, 'Run').locator('.ht-log').click({ button: 'right' });
-      ok(await runDialog.waitFor({ timeout: 4000 }).then(() => true, () => false), `${name}: a right click opens the habit`);
+      ok(await runOpen.waitFor({ timeout: 4000 }).then(() => true, () => false), `${name}: a right click opens the habit`);
       ok(await closes(), `${name}: and Escape closes it`);
     }
 
