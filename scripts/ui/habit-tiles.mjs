@@ -1,8 +1,9 @@
-// The Habits page's tiles (D75): Daily and Weekly sections; a tap on a tile logs a session and
-// the toast's Undo takes it off; a tap on a met tile asks first and "Log another" adds one more;
+// The Habits page's tiles (D75, D76): Daily and Weekly sections; a tap on a tile logs a session and
+// the toast's Undo takes it off; − n today + on the tile (+ past the target, − takes one off), a tap
+// on a met tile logs nothing; Not today and Undo on the tile, a tap on a skipped tile;
 // ⋯ and a right click open the habit's dialog; the grouping picker (Category, Both) is kept after
-// a reload; three tiles a row and no sideways scroll on a 390 px phone; 44 px targets for ⋯ on a
-// phone. Light, dark and E-ink at 390 and 1280 px. Needs a seeded server (seed.mjs); puts the
+// a reload; two tiles a row and no sideways scroll on a 390 px phone; 44 px ⋯ and 40 px tile
+// buttons on a phone. Light, dark and E-ink at 390 and 1280 px. Needs a seeded server (seed.mjs); puts the
 // habits back as they were.
 import { B, OUT, launch, apiCtx, open } from './lib.mjs';
 
@@ -59,16 +60,33 @@ try {
     await page.click('.toast button:has-text("Undo")');
     ok(await until(async () => (await progressOf(stretch.id)).done_today === 0), `${name}: Undo takes the session off`);
 
-    // Met: a tap asks, Log another adds one more.
-    await api.post(`/habits/${stretch.id}/check`, { count: 2 });
-    await page.reload();
-    await page.waitForSelector('.ht-tile');
+    // The tile's own buttons (D76): − n today + once a session is logged.
+    const foot = (n) => tile(page, n).locator('.ht-foot');
+    await tile(page, 'Stretch').locator('.ht-log').click();
+    ok(await until(async () => (await foot('Stretch').innerText()).includes('1 today')), `${name}: after a session the tile shows − 1 today +`);
+    await foot('Stretch').locator('button[aria-label="Log another session of Stretch"]').click();
+    ok(await until(async () => (await progressOf(stretch.id)).done_today === 2), `${name}: + adds a session`);
     ok(await tile(page, 'Stretch').evaluate((el) => el.classList.contains('met')), `${name}: a met habit's tile is marked met`);
     await tile(page, 'Stretch').locator('.ht-log').click();
-    ok(await page.locator('.toast:has-text("already done today")').isVisible(), `${name}: a tap on a met tile asks first`);
+    ok(await page.locator('.toast:has-text("Use + on the tile")').isVisible(), `${name}: a tap on a met tile points to +`);
+    await page.waitForTimeout(400);
     ok((await progressOf(stretch.id)).done_today === 2, `${name}: and logs nothing`);
-    await page.click('.toast button:has-text("Log another")');
-    ok(await until(async () => (await progressOf(stretch.id)).done_today === 3), `${name}: Log another adds a session`);
+    await foot('Stretch').locator('button[aria-label="Log another session of Stretch"]').click();
+    ok(await until(async () => (await progressOf(stretch.id)).done_today === 3), `${name}: + adds one past the target`);
+    await foot('Stretch').locator('button[aria-label="Take one session of Stretch off"]').click();
+    ok(await until(async () => (await progressOf(stretch.id)).done_today === 2), `${name}: − takes one off`);
+
+    // Not today, then Undo on the tile; a tap on a skipped tile also brings it back.
+    await foot('Run').locator('button:has-text("Not today")').click();
+    ok(await until(async () => (await progressOf(run.id)).skipped_today === true), `${name}: Not today on the tile skips it`);
+    ok((await tile(page, 'Run').locator('.ht-status').innerText()) === 'Not today', `${name}: the tile says Not today`);
+    await foot('Run').locator('button:has-text("Undo")').click();
+    ok(await until(async () => (await progressOf(run.id)).skipped_today === false), `${name}: Undo on the tile puts it back`);
+    await foot('Run').locator('button:has-text("Not today")').click();
+    ok(await until(async () => (await progressOf(run.id)).skipped_today === true), `${name}: skipped again`);
+    await tile(page, 'Run').locator('.ht-log').click();
+    ok(await until(async () => (await progressOf(run.id)).skipped_today === false), `${name}: a tap on a skipped tile puts it back`);
+    ok((await progressOf(run.id)).done_this_period === 0, `${name}: and logs nothing`);
 
     // ⋯ opens the habit; a right click too (computer).
     const runDialog = page.locator('dialog[open]').filter({ hasText: 'Run' });
@@ -88,11 +106,22 @@ try {
 
     if (touch) {
       const cols = await page.locator('.ht-grid').first().evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
-      ok(cols === 3, `${name}: three tiles a row (${cols})`);
+      ok(cols === 2, `${name}: two tiles a row (${cols})`);
       const more = await tile(page, 'Run').locator('.ht-more').boundingBox();
       ok(more.width >= 44 && more.height >= 44, `${name}: ⋯ is ${Math.round(more.width)}×${Math.round(more.height)}`);
+      for (const b of await page.locator('.ht-foot button').all()) {
+        const box = await b.boundingBox();
+        if (box.height < 39.5 || box.width < 39.5) ok(false, `${name}: a tile button is ${Math.round(box.width)}×${Math.round(box.height)}`);
+      }
+      const t = await tile(page, 'Stretch').boundingBox();
+      const f = await foot('Stretch').boundingBox();
+      ok(f.x + f.width <= t.x + t.width, `${name}: the − n today + fits in the tile`);
     }
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name}: no sideways scroll`);
+    // The name is drawn above the tile's tap area (E-ink gives buttons a background).
+    // (the tap area is positioned, so the text must be too to paint above it).
+    const nameShows = await tile(page, 'Run').locator('.ht-text').evaluate((el) => getComputedStyle(el).position !== 'static');
+    ok(nameShows, `${name}: the name shows above the tap area`);
     await page.screenshot({ path: `${OUT}/habit-tiles-${name}.png`, fullPage: true });
 
     // Grouping, kept after a reload.

@@ -33,6 +33,17 @@ export function record(set: SetHabits, h: Progress, day: string, add: number) {
   );
 }
 
+/** "Not today" (on) for today, or back on today's list (off). */
+export function notToday(set: SetHabits, h: Progress, on: boolean) {
+  return optimistic(
+    () => {
+      replace(set, h.id, (x) => ({ ...x, skipped_today: on, left: on || x.target == null ? 0 : Math.max(0, x.target - x.done_this_period) }));
+      return () => replace(set, h.id, () => h);
+    },
+    () => post(`/habits/${h.id}/not-today`, { on }),
+  );
+}
+
 export function answerStepUp(set: SetHabits, h: Progress, answer: string, option?: string) {
   return optimistic(
     () => {

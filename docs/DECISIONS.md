@@ -870,3 +870,14 @@ Code: web `features/habits/HabitTiles.tsx`, `tiles.css`; `Habits.tsx` draws the 
 - **⋯** (44 px on a phone), a right click or a long press opens the habit's dialog (D56), with the move buttons.
 - **Sections**: Daily and Weekly by default; the picker beside New habit also offers Category and Both ("Daily · Health"), kept per device and profile. Step-up and new-level questions show above the tiles.
 - Next: one habit sheet for viewing, editing and making a habit (the new-habit steps and the dialog's settings in one), then the rest of the page.
+
+## D76. Each habit tile has its own buttons: Not today, − n today +, Undo (owner chose option 1, 2026-12-11)
+
+Changes D75. The owner wanted an easy way, right on the tile, to log, skip a day, log another session and undo. Of three clickable options (buttons on the tile, tap again for choices, tick and untick), they chose buttons on the tile: everything visible, nothing to remember.
+
+Code: web `features/habits/HabitTiles.tsx` (`TileFoot`), `tiles.css`, `actions.ts` (`notToday`). Browser check `scripts/ui/habit-tiles.mjs`.
+
+- **A tap** on a tile still logs a session (Undo in the toast). On a met tile it logs nothing and says to use +; on a skipped tile it puts the habit back on today.
+- **Along the tile's bottom**: **Not today** before a session; **− n today +** once there is one (or the week is met): + logs another, past the target too, − takes one off; **Not today · Undo** once skipped. Every change also has Undo in the toast.
+- **Phone**: two tiles a row (was three) so the buttons are 40 to 44 px.
+- The tile's tap area sits under its text and buttons; the text is positioned so a theme that gives buttons a background (E-ink) does not hide it.

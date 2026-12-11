@@ -1,12 +1,13 @@
-// The active habits as tiles on the Habits page (D75). A tap on a tile logs a session for today,
-// with Undo in the toast; once the day's (or week's) target is met a tap asks first, and the
-// toast's "Log another" adds the extra session. ⋯, a long press or a right click opens the habit.
+// The active habits as tiles on the Habits page (D75, D76). A tap on a tile logs a session for
+// today, with Undo in the toast. Each tile's own buttons along its bottom change with the day:
+// Not today before a session, − n today + after one (− takes one off, + adds another), Undo once
+// skipped. ⋯, a long press or a right click opens the habit.
 import { formatDays } from '../../../../src/core/habit-days';
 import { groupByCategory, type GroupCategory } from '../../../../src/core/habit-groups';
 import { localStorageGet, localStorageSet, mode, say } from '../../core/api';
 import { signal, useSignal } from '../../core/signal';
 import { useData } from '../../core/ui';
-import { record, withRecorded, type SetHabits } from './actions';
+import { notToday, record, withRecorded, type SetHabits } from './actions';
 import { withDays } from './DayPicker';
 import { HabitIcon } from './HabitIcon';
 import type { Habit, Progress } from './types';
@@ -73,12 +74,59 @@ function logOne(set: SetHabits, h: Progress) {
   return record(set, h, h.day, 1);
 }
 
+function takeOne(set: SetHabits, h: Progress) {
+  const after = withRecorded(h, h.day, -1);
+  say(`${h.name}: one session taken off`, 'info', { label: 'Undo', run: () => record(set, after, h.day, 1) });
+  return record(set, h, h.day, -1);
+}
+
+function skip(set: SetHabits, h: Progress, on: boolean) {
+  say(on ? `${h.name}: not today` : `${h.name} is back on today`, 'info', { label: 'Undo', run: () => notToday(set, { ...h, skipped_today: on }, !on) });
+  return notToday(set, h, on);
+}
+
+/** The buttons along the bottom of a tile: they change with the day. */
+function TileFoot({ h, set }: { h: Progress; set: SetHabits }) {
+  if (h.skipped_today)
+    return (
+      <div class="ht-foot">
+        <span class="ht-skipped">Not today</span>
+        <button type="button" class="ht-undo" aria-label={`${h.name}: back on today`} onClick={() => skip(set, h, false)}>
+          Undo
+        </button>
+      </div>
+    );
+  if (h.done_today > 0 || isMet(h))
+    return (
+      <div class="ht-foot">
+        <div class="ht-step" role="group" aria-label={`${h.name}: ${h.done_today} today`}>
+          <button type="button" aria-label={`Take one session of ${h.name} off`} disabled={!h.done_today} onClick={() => takeOne(set, h)}>
+            −
+          </button>
+          <span>{h.done_today} today</span>
+          <button type="button" aria-label={`Log another session of ${h.name}`} onClick={() => logOne(set, h)}>
+            +
+          </button>
+        </div>
+      </div>
+    );
+  if (h.off_day) return null;
+  return (
+    <div class="ht-foot">
+      <button type="button" class="ht-skip" aria-label={`${h.name}: not today`} onClick={() => skip(set, h, true)}>
+        Not today
+      </button>
+    </div>
+  );
+}
+
 function Tile({ h, set, onOpen }: { h: Progress; set: SetHabits; onOpen: () => void }) {
   const met = isMet(h);
   const fill = h.target ? Math.min(1, h.done_this_period / h.target) : met ? 1 : 0;
   const tap = () => {
+    if (h.skipped_today) return skip(set, h, false);
     if (!met) return logOne(set, h);
-    say(`${h.name}: ${isWeekly(h) ? 'met for the week' : 'already done today'}`, 'info', { label: 'Log another', run: () => logOne(set, h) });
+    say(`${h.name} is done ${period(h)}. Use + on the tile for another.`);
   };
   const state = met ? 'met' : h.off_day || h.skipped_today ? 'off' : 'open';
   return (
@@ -87,25 +135,24 @@ function Tile({ h, set, onOpen }: { h: Progress; set: SetHabits; onOpen: () => v
         type="button"
         class="ht-log"
         title={`Level ${withDays(h.level, h.on_days)}${h.goal ? ` · goal ${h.goal}` : ''}`}
-        aria-label={`${h.name}: ${status(h)}. ${met ? 'Done' : 'Tap to log a session'}`}
+        aria-label={`${h.name}: ${status(h)}. ${h.skipped_today ? 'Tap to put it back on today' : met ? 'Done' : 'Tap to log a session'}`}
         onClick={tap}
         onContextMenu={(e) => {
           e.preventDefault();
           onOpen();
         }}
-      >
-        <span class="ht-ring" aria-hidden="true">
-          <svg viewBox="0 0 38 38">
-            <circle class="ht-track" cx="19" cy="19" r="16.5" />
-            {fill > 0 && <circle class="ht-fill" cx="19" cy="19" r="16.5" stroke-dasharray={`${(fill * RING).toFixed(1)} ${RING.toFixed(1)}`} transform="rotate(-90 19 19)" />}
-          </svg>
-          <span class="ht-icon">{h.icon ? <HabitIcon icon={h.icon} size={17} /> : <span class="ht-letter">{h.name.trim().charAt(0).toUpperCase()}</span>}</span>
-        </span>
-        <span class="ht-text">
-          <span class="ht-name">{h.name}</span>
-          <span class="ht-status">{status(h)}</span>
-        </span>
-      </button>
+      />
+      <span class="ht-ring" aria-hidden="true">
+        <svg viewBox="0 0 38 38">
+          <circle class="ht-track" cx="19" cy="19" r="16.5" />
+          {fill > 0 && <circle class="ht-fill" cx="19" cy="19" r="16.5" stroke-dasharray={`${(fill * RING).toFixed(1)} ${RING.toFixed(1)}`} transform="rotate(-90 19 19)" />}
+        </svg>
+        <span class="ht-icon">{h.icon ? <HabitIcon icon={h.icon} size={17} /> : <span class="ht-letter">{h.name.trim().charAt(0).toUpperCase()}</span>}</span>
+      </span>
+      <span class="ht-text" aria-hidden="true">
+        <span class="ht-name">{h.name}</span>
+        <span class="ht-status">{status(h)}</span>
+      </span>
       <button type="button" class="ht-more" aria-label={`Open ${h.name}`} title={`Open ${h.name}`} onClick={onOpen}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="5" cy="12" r="1.8" />
@@ -113,6 +160,7 @@ function Tile({ h, set, onOpen }: { h: Progress; set: SetHabits; onOpen: () => v
           <circle cx="19" cy="12" r="1.8" />
         </svg>
       </button>
+      <TileFoot h={h} set={set} />
     </li>
   );
 }
