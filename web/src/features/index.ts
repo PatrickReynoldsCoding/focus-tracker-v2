@@ -7,6 +7,7 @@ import './habits/TodayHabits';
 import './habits/Habits';
 import './board';
 import './subtasks';
+import './comments';
 import './projects/Projects';
 import './projects/ProjectPage';
 import './resources';

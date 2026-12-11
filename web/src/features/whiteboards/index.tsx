@@ -11,7 +11,8 @@ import { useSignal } from '../../core/signal';
 import { FileGlyph, Loading, useData } from '../../core/ui';
 import { BoardGrid, NewBoardDialog, Preview } from './Boards';
 import { BoardEditor } from './Editor';
-import { favouriteTool, openBoard, setFavouriteTool, TOOLS, type Board } from './model';
+import { closeBoardWindow } from '../layout/popout';
+import { favouriteTool, openBoard, openBoardInWindow, openBoardOnClick, openBoardOnRightClick, setFavouriteTool, TOOLS, type Board } from './model';
 import './whiteboards.css';
 
 type Project = { id: string; name: string; status?: string };
@@ -117,7 +118,7 @@ function TodayBoard({ b, onRemove }: { b: Board; onRemove?: () => void }) {
     <section class="card wb-panel">
       <div class="card-head">
         <h2>
-          <button class="wb-name" onClick={() => openBoard(b.id)}>
+          <button class="wb-name" onClick={openBoardOnClick(b)} onContextMenu={openBoardOnRightClick(b)}>
             ✐ {b.name}
           </button>
           <ProjectLabel projectId={b.project_id} />
@@ -128,7 +129,7 @@ function TodayBoard({ b, onRemove }: { b: Board; onRemove?: () => void }) {
           </button>
         )}
       </div>
-      <button class="wb-open" onClick={() => openBoard(b.id)} aria-label={`Open ${b.name}`}>
+      <button class="wb-open" onClick={openBoardOnClick(b)} onContextMenu={openBoardOnRightClick(b)} aria-label={`Open ${b.name}`}>
         <Preview board={b} />
       </button>
     </section>
@@ -162,6 +163,8 @@ function LoadedBoard({ id }: { id: string }) {
 }
 
 const resolveBoard = (id: string): PanelDef<any> | null => {
+  const editing = /^wbedit-([A-Za-z0-9_-]+)$/.exec(id);
+  if (editing) return { id, title: 'Whiteboard', kind: 'whiteboard', order: 0, render: () => <BoardEditor key={id} id={editing[1]} onClose={() => closeBoardWindow(editing[1])} /> };
   const m = /^wb-([A-Za-z0-9_-]+)$/.exec(id);
   return m ? { id, title: 'Whiteboard', kind: 'whiteboard', order: 0, render: () => <LoadedBoard key={id} id={m[1]} /> } : null;
 };
@@ -237,6 +240,7 @@ registerFileType({
   ),
   href: (f) => `#/w/${f.id}`,
   open: (f) => openBoard(f.id),
+  popOut: (f) => openBoardInWindow(f),
   preview: (f) => (f.thumbnail ? <img src={`/api/whiteboards/${f.id}/thumbnail?mode=${encodeURIComponent(mode.value)}&v=${encodeURIComponent(f.updated_at)}`} alt="" loading="lazy" decoding="async" /> : null),
   rename: (f, name) => patch(`/whiteboards/${f.id}`, { name }),
   remove: (f) => del(`/whiteboards/${f.id}`),

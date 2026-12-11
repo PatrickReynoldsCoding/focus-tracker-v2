@@ -23,6 +23,7 @@ import { notifyPrefsModule } from './notify-prefs';
 import { panelGalleryModule } from './panel-gallery';
 import { panelRestyleModule } from './panel-restyle';
 import { projectLabelsModule } from './project-labels';
+import { commentsModule } from './comments';
 import { categoryButtonsModule } from './category-buttons';
 import { projectsModule } from './projects';
 import { resourcesModule } from './resources';
@@ -46,6 +47,7 @@ export const MODULES: Module[] = [
   boardsModule,
   doneColumnModule,
   subtasksModule,
+  commentsModule,
   focusQueueModule,
   basicsModule,
   categoriesModule,

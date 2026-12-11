@@ -838,3 +838,20 @@ Owner's decision on the gallery's purpose (2026-11-29): it belongs in "+ Add pan
 - **"A note linked to the project" removed** (owner, 2026-11-30): the linked-lists source's `note` kind (ListSettings.tsx `LinkedList`: the note's name and "A note: open it to read and edit.", no editor) is gone, so it is not in Add panel, Browse panel types or the gallery, and Add panel's file picker on a project page no longer offers notes; the project's ✎ Notes panel (NotePanel with the editor) is the note panel of a project page. Linked lists, to-do lists and one-at-a-time lists stay. A note file in a project's folder is untouched (Files, its own page, Today) but no longer shows on the project page. **Saved layouts**: when a project layout is read (`swapLinkedNotes` in src/modules/layout.ts, for the grid and any pill grids, every profile; nothing rewritten until the next save), a `list-<id>` naming a note becomes ✎ Notes: if Notes was removed from project pages and a linked note was placed, Notes comes back with that note's place and size (`items`, `cells`, `phone`); if Notes is already there, the linked note is dropped as a duplicate. A pop-out window naming one shows the project's Notes. Today is unchanged: there `list-<note id>` is a note on Today (NotePanel), never the removed panel. Test: `test/removed-panels.test.ts`.
 
 Widget logo and tile fix (app 0.9.3): the Today widget's ↗ is now the app's logo, top-left, and opens the app; ⚙ and + stay top-right. The second habit tile of a row was hidden for the last habit of an odd group and never shown again, and the list reuses row views, so a later row could keep it hidden (one tile per group after a new day's habits load, until a resize). Each tile's visibility is now set on every draw.
+## D73. Comments on to-dos: a dated thread beside the note (owner chose option 1, 2026-12-08)
+
+Code: server `src/modules/comments.ts` (entity, flag, Claude's `add_comment`), migration `0032_comments.sql`; web `features/comments/` (`index.tsx`, `Comments.tsx`, `comments.css`); `core/offline.ts` (comments may wait offline). Tests `test/comments.test.ts`, browser check `scripts/ui/comments.mjs`. Flag `comments` (on by default, per profile; replaced by two flags in D74).
+
+- **What**: a to-do has a thread of comments, oldest first, each with the time it was written (`created`). The one Markdown note stays as it was; comments sit beside it.
+- **Where**: a Comments section in the to-do's dialog, after Subtasks: each comment with its time and ✕, a box to add one (Add comment, or Ctrl / ⌘ + Enter). Comments are Markdown.
+- **Only to-dos**: the server refuses a comment on a project card or a plain list's item (the owner asked for to-dos); the dialog shows the section only for a to-do. Changed by D74: project cards too.
+- **A table of its own** (`comments.task_id`, cascade): nothing that reads cards sees them. Deleting the to-do deletes them in the same undo step.
+- **Add and delete only**: no editing of a comment (not asked for).
+
+## D74. Comments on project cards too, with a flag for each kind (owner, 2026-12-08)
+
+Changes D73. The owner opened a project card and found no Comments, and asked for comments on project cards with flags to turn each kind on and off.
+
+- **Two flags** replace `comments` (nobody had switched it): `todo-comments` (Comments on to-dos) and `card-comments` (Comments on project cards), both on by default, per profile or for all profiles like every flag (D46).
+- **A flag off** hides the section on that kind's dialog and refuses new comments on it (REST and `add_comment`); its comments are kept and still listed by `GET /api/comments`.
+- **A plain list's item** still has no comments.

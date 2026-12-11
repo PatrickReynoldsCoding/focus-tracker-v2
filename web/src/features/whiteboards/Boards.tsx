@@ -3,7 +3,7 @@
 import { useState } from 'preact/hooks';
 import { del, newId, optimistic, patch, post } from '../../core/api';
 import { Dialog } from '../../core/ui';
-import { openBoard, savedAgo, type Board } from './model';
+import { openBoard, openBoardOnClick, openBoardOnRightClick, savedAgo, type Board } from './model';
 
 type Project = { id: string; name: string };
 
@@ -53,11 +53,11 @@ export function BoardGrid({
       <ul class="wb-grid">
         {boards.map((b) => (
           <li key={b.id} class="wb-tile">
-            <button class="wb-open" onClick={() => openBoard(b.id)} aria-label={`Open ${b.name}`}>
+            <button class="wb-open" onClick={openBoardOnClick(b)} onContextMenu={openBoardOnRightClick(b)} aria-label={`Open ${b.name}`}>
               <Preview board={b} />
             </button>
             <div class="wb-meta">
-              <button class="wb-name" onClick={() => openBoard(b.id)}>
+              <button class="wb-name" onClick={openBoardOnClick(b)} onContextMenu={openBoardOnRightClick(b)}>
                 {b.name}
               </button>
               <span class="muted small">

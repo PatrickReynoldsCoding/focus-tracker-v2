@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core';
 export const B = process.env.FT_URL ?? 'http://localhost:8787';
 export const PASSWORD = 'test-password';
 export const OUT = process.env.FT_SHOTS ?? '/tmp/ft-ui-shots';
-export const launch = () => chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true });
+export const launch = () => chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', headless: true });
 export async function apiCtx(browser) {
   const c = await browser.newContext();
   await c.request.post(`${B}/auth/login`, { data: { password: PASSWORD } });
