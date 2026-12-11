@@ -1,7 +1,7 @@
-// The Today list (D30): everything for today in one slim checklist, as v1's "To do today" (mockup A,
-// v1 docs/mockups/today-list-phone.html). Habits first, then to-dos and cards for today or left
-// from an earlier day. A tick takes the line off at once; what was done folds into one line at the
-// bottom, and "Show" opens it to take something back. The rules are shared with the server
+// The Today list (D30): everything for today in one panel. Habits first, as a strip of icons
+// (D78, HabitStrip.tsx), then to-dos and cards for today or left from an earlier day as a slim
+// checklist. A tick takes the line off at once; to-dos and cards done fold into one line at the
+// bottom, and "Show" opens it to take one back. The rules are shared with the server
 // (src/core/today-list.ts); the data is Today's (GET /api/today), so every change here is the
 // same optimistic change the other Today panels make, and waits offline like them.
 
@@ -11,12 +11,10 @@ import { ProjectLabel, type TodayPanelProps } from '../../core/registry';
 import { useFlag } from '../../core/features';
 import { AddInput, fmtDay, go, Linkify, useData } from '../../core/ui';
 import { buildTodayList, type TodayItem, type TodayList as List } from '../../../../src/core/today-list';
-import { record, type SetHabits } from '../habits/actions';
+import type { SetHabits } from '../habits/actions';
 import { HabitCards } from '../habits/HabitRow';
-import { HabitGroups } from '../habits/Groups';
-import { NotesMark } from '../habits/HabitName';
-import { openHabit } from '../habits/open';
 import { HabitsPopup } from '../habits/Popup';
+import { HabitStrip } from './HabitStrip';
 import type { Progress } from '../habits/types';
 import { CardDialog, type Card, type Column } from '../board';
 
@@ -53,30 +51,17 @@ export function TodayList({ today, setToday }: { today: TodayData; setToday: Tod
   const list = listOf(today);
   const open = list.items.filter((x) => x.state === 'open');
   const done = list.items.filter((x) => x.state !== 'open');
+  // Habits done or put off stay in the strip: only to-dos and cards fold into the done line.
+  const doneThings = done.filter((x) => x.kind !== 'habit');
   const habits = new Map(today.habits.map((h) => [h.id, h]));
   const setHabits: SetHabits = (fn) => setToday((d: TodayData) => ({ ...d, habits: fn(d.habits) }));
   const setTodos = (fn: (l: Todo[]) => Todo[]) => setToday((d: TodayData) => ({ ...d, todos: fn(d.todos) }));
   const setCards = (fn: (l: CardIn[]) => CardIn[]) => setToday((d: TodayData) => ({ ...d, cards: fn(d.cards ?? []) }));
   useEffect(() => {
-    if (!done.length) setShowDone(false);
-  }, [done.length]);
+    if (!doneThings.length) setShowDone(false);
+  }, [doneThings.length]);
 
   // ---------- changes (each shows at once, is sent behind, and can wait offline) ----------
-  const habitSession = (x: TodayItem, add: 1 | -1) => {
-    const h = habits.get(x.id);
-    if (h) record(setHabits, h, h.day, add);
-  };
-  const notToday = (x: TodayItem, on: boolean) => {
-    const h = habits.get(x.id);
-    if (!h) return;
-    optimistic(
-      () => {
-        setHabits((l) => l.map((y) => (y.id === h.id ? { ...y, skipped_today: on, left: on || y.target == null ? 0 : Math.max(0, y.target - y.done_this_period) } : y)));
-        return () => setHabits((l) => l.map((y) => (y.id === h.id ? h : y)));
-      },
-      () => post(`/habits/${h.id}/not-today`, { on }),
-    );
-  };
   const tickTodo = (x: TodayItem, on: boolean) => {
     const before = today.todos.find((t) => t.id === x.id);
     if (!before) return;
@@ -99,11 +84,7 @@ export function TodayList({ today, setToday }: { today: TodayData; setToday: Tod
       () => post(`/tasks/${x.id}/tick`, { done: on }),
     );
   };
-  const tick = (x: TodayItem) => (x.kind === 'habit' ? habitSession(x, 1) : x.kind === 'todo' ? tickTodo(x, true) : tickCard(x, true));
-  const takeBack = (x: TodayItem) => {
-    if (x.kind === 'habit') return x.state === 'skipped' ? notToday(x, false) : habitSession(x, -1);
-    return x.kind === 'todo' ? tickTodo(x, false) : tickCard(x, false);
-  };
+  const tick = (x: TodayItem, on: boolean) => (x.kind === 'todo' ? tickTodo(x, on) : tickCard(x, on));
   const add = (title: string) => {
     const id = newId();
     optimistic(
@@ -116,17 +97,15 @@ export function TodayList({ today, setToday }: { today: TodayData; setToday: Tod
   };
   const openItem = (x: TodayItem) => {
     if (x.kind === 'card') return setCard(x.id);
-    if (x.kind === 'habit') return openHabit(x.id);
     go(x.list_id ? `/n/${x.list_id}` : '/notes');
   };
 
   // ---------- drawing ----------
-  const notesOf = (x: TodayItem) => (x.kind === 'habit' ? habits.get(x.id)?.notes : null);
   const prompts = today.habits.filter((h) => h.pending?.due || h.step_up || h.ask_stop);
-  const openHabits = open.filter((x) => x.kind === 'habit');
+  const habitItems = list.items.filter((x) => x.kind === 'habit');
   const openThings = open.filter((x) => x.kind !== 'habit');
   const doneWord = plural(done.length, 'thing', 'things');
-  const toggle = done.length > 0 && (
+  const toggle = doneThings.length > 0 && (
     <button class="link small tl-show" aria-expanded={showDone} aria-controls="tl-done" onClick={() => setShowDone(!showDone)}>
       {showDone ? 'Hide' : 'Show'}
     </button>
@@ -142,15 +121,17 @@ export function TodayList({ today, setToday }: { today: TodayData; setToday: Tod
       {prompts.map((h) => (
         <HabitCards key={h.id} h={h} set={setHabits} />
       ))}
-      {openHabits.length > 0 && <Section label="Habits" items={openHabits} tick={tick} notToday={notToday} open={openItem} notesOf={notesOf} />}
-      {openThings.length > 0 && <Section label="To-dos" items={openThings} tick={tick} notToday={notToday} open={openItem} notesOf={notesOf} />}
+      {habitItems.length > 0 && <HabitsSection items={habitItems} habits={habits} set={setHabits} />}
+      {openThings.length > 0 && <Section items={openThings} tick={(x) => tick(x, true)} open={openItem} />}
       {!list.items.length && <p class="muted small tl-empty">Nothing for today yet. Add a to-do here, or give a card a day.</p>}
       {done.length > 0 &&
         (open.length ? (
-          <div class="tl-foot">
-            <span>✓ {done.length} done</span>
-            {toggle}
-          </div>
+          doneThings.length > 0 && (
+            <div class="tl-foot">
+              <span>✓ {doneThings.length} done</span>
+              {toggle}
+            </div>
+          )
         ) : (
           <div class="tl-foot tl-all">
             <span>
@@ -159,17 +140,16 @@ export function TodayList({ today, setToday }: { today: TodayData; setToday: Tod
             {toggle}
           </div>
         ))}
-      {showDone && done.length > 0 && (
+      {showDone && doneThings.length > 0 && (
         <ul class="tl-rows tl-done" id="tl-done" aria-label="Done today">
-          {done.map((x) => (
+          {doneThings.map((x) => (
             <li key={x.key} class="tl-row done">
-              <span class={`tl-tick on ${x.kind === 'habit' ? '' : 'sq'}`} aria-hidden="true">
-                {x.state === 'skipped' ? '–' : '✓'}
+              <span class="tl-tick on sq" aria-hidden="true">
+                ✓
               </span>
-              <Name x={x} open={openItem} notes={notesOf(x)} />
-              <span class="tl-meta">{x.state === 'skipped' ? 'not today' : x.progress ?? ''}</span>
-              <button class="link small tl-act" aria-label={`${x.state === 'skipped' ? 'Back on today’s list' : 'Not done'}: ${x.title}`} onClick={() => takeBack(x)}>
-                {x.state === 'skipped' ? 'Back' : 'Undo'}
+              <Name x={x} open={openItem} />
+              <button class="link small tl-act" aria-label={`Not done: ${x.title}`} onClick={() => tick(x, false)}>
+                Undo
               </button>
             </li>
           ))}
@@ -181,68 +161,62 @@ export function TodayList({ today, setToday }: { today: TodayData; setToday: Tod
   );
 }
 
-function Section({ label, items, tick, notToday, open, notesOf }: { label: string; items: TodayItem[]; tick: (x: TodayItem) => void; notToday: (x: TodayItem, on: boolean) => void; open: (x: TodayItem) => void; notesOf: (x: TodayItem) => string | null | undefined }) {
-  // With project labels a card's project shows as its label, not as plain text too.
-  const labels = useFlag('project-labels');
+/** Today's habits under a heading that opens the Habits page in a pop-out. */
+function HabitsSection({ items, habits, set }: { items: TodayItem[]; habits: Map<string, Progress>; set: SetHabits }) {
   const habitsOn = useFlag('habits');
   const [popup, setPopup] = useState(false);
-  const list = (rows: TodayItem[]) => (
-    <ul class="tl-rows">
-      {rows.map((x) => (
-        <li key={x.key} class="tl-row">
-          <button class={`tl-tick ${x.kind === 'habit' ? '' : 'sq'}`} aria-label={x.kind === 'habit' ? `Done a session of ${x.title}` : `Done: ${x.title}`} onClick={() => tick(x)} />
-          <Name x={x} open={open} notes={notesOf(x)} />
-          <span class="tl-meta">
-            {x.planned && <span class="tag">planned</span>}
-            {x.late && (
-              <span class="tag late c-red" title={`For ${fmtDay(x.late)}`}>
-                {fmtDay(x.late)}
-              </span>
-            )}
-            {x.project_id && <ProjectLabel projectId={x.project_id} />}
-            {x.from && !(labels && x.kind === 'card' && x.project_id) && (
-              <span class="tl-from" title={x.from}>
-                {x.from}
-              </span>
-            )}
-            {x.progress}
-            {x.subtasks && <span class="tag" title="Subtasks done">☑ {x.subtasks[0]}/{x.subtasks[1]}</span>}
-          </span>
-          {x.can_skip && (
-            <button class="link small tl-act" aria-label={`Not today: ${x.title}`} onClick={() => notToday(x, true)}>
-              Not today
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
   return (
-    <div class="tl-sec">
-      {label === 'Habits' && habitsOn ? (
+    <div class="tl-sec tl-habits">
+      {habitsOn ? (
         <>
           <button class="tl-label tl-label-btn" aria-haspopup="dialog" title="Open the Habits page" onClick={() => setPopup(true)}>
-            {label} <span aria-hidden="true">↗</span>
+            Habits <span aria-hidden="true">↗</span>
           </button>
           {popup && <HabitsPopup onClose={() => setPopup(false)} />}
         </>
       ) : (
-        <div class="tl-label">{label}</div>
+        <div class="tl-label">Habits</div>
       )}
-      {label === 'Habits' ? (
-        <HabitGroups place="today-list" items={items} habitId={(x) => x.id} summary={(group) => `${group.length} left`}>
-          {list}
-        </HabitGroups>
-      ) : (
-        list(items)
-      )}
+      <HabitStrip items={items} habits={habits} set={set} />
     </div>
   );
 }
 
-/** The item's name: a tap opens it (its list, its card, a habit's notes and settings, D56); links in it still work. */
-function Name({ x, open, notes }: { x: TodayItem; open: (x: TodayItem) => void; notes?: string | null }) {
-  const where = x.kind === 'card' ? 'Open the card' : x.kind === 'habit' ? 'Open its notes and settings' : 'Open its list';
+function Section({ items, tick, open }: { items: TodayItem[]; tick: (x: TodayItem) => void; open: (x: TodayItem) => void }) {
+  // With project labels a card's project shows as its label, not as plain text too.
+  const labels = useFlag('project-labels');
+  return (
+    <div class="tl-sec">
+      <div class="tl-label">To-dos</div>
+      <ul class="tl-rows">
+        {items.map((x) => (
+          <li key={x.key} class="tl-row">
+            <button class="tl-tick sq" aria-label={`Done: ${x.title}`} onClick={() => tick(x)} />
+            <Name x={x} open={open} />
+            <span class="tl-meta">
+              {x.late && (
+                <span class="tag late c-red" title={`For ${fmtDay(x.late)}`}>
+                  {fmtDay(x.late)}
+                </span>
+              )}
+              {x.project_id && <ProjectLabel projectId={x.project_id} />}
+              {x.from && !(labels && x.kind === 'card' && x.project_id) && (
+                <span class="tl-from" title={x.from}>
+                  {x.from}
+                </span>
+              )}
+              {x.subtasks && <span class="tag" title="Subtasks done">☑ {x.subtasks[0]}/{x.subtasks[1]}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The item's name: a tap opens it (its list or its card); links in it still work. */
+function Name({ x, open }: { x: TodayItem; open: (x: TodayItem) => void }) {
+  const where = x.kind === 'card' ? 'Open the card' : 'Open its list';
   return (
     <span
       class="tl-name"
@@ -256,8 +230,6 @@ function Name({ x, open, notes }: { x: TodayItem; open: (x: TodayItem) => void; 
       <span class="tl-title">
         <Linkify text={x.title} />
       </span>
-      {x.size && <small> · {x.size}</small>}
-      {x.kind === 'habit' && <NotesMark notes={notes} />}
     </span>
   );
 }

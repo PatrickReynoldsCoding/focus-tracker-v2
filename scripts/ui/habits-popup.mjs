@@ -94,14 +94,14 @@ async function popup(name, vp, touch) {
   await page.waitForTimeout(800);
   ok(!(await hasDialog(page)) && /#\/today/.test(page.url()), `${name}: the phone's Back closes it and stays on Today`);
   // A habit ticked inside is on Today when it closes (a second session, ticked inside, changes the row).
-  const stateBefore = await page.$$eval('.today-list .tl-row', (r) => r.map((x) => x.textContent).join('|'));
+  const stateBefore = await page.$$eval('.today-list :is(.tl-row, .hs-chip)', (r) => r.map((x) => x.textContent + (x.getAttribute('aria-label') ?? '')).join('|'));
   await head.click();
   await page.waitForSelector('dialog.habits-popup[open]');
   await page.locator('dialog.habits-popup .ht-tile:not(.met) .ht-log').first().click();
   await page.waitForTimeout(800);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(1200);
-  const stateAfter = await page.$$eval('.today-list .tl-row', (r) => r.map((x) => x.textContent).join('|'));
+  const stateAfter = await page.$$eval('.today-list :is(.tl-row, .hs-chip)', (r) => r.map((x) => x.textContent + (x.getAttribute('aria-label') ?? '')).join('|'));
   ok(stateBefore !== stateAfter, `${name}: Today shows what was ticked inside`);
   await shot(page, `${name}-closed`);
   // Open Habits tab.

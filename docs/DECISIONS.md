@@ -892,3 +892,17 @@ Code: web `features/habits/HabitPanel.tsx` (`HabitPanel`, `useWide`), `HabitDial
 - **Phone, and inside Today's Habits pop-out**: the habit dialog as before.
 - **A width change counts once it lasts 250 ms**, so a passing one (a full-page screenshot narrows the window for an instant) does not swap the panel for the dialog and lose what was typed.
 - **Icon**: a 44 px button showing the icon (or +) with Remove beside it; it opens the picker in a small pop-up with a search box (section and symbol names, language names) and the Emoji, Symbols and Languages tabs. Choosing closes it; Escape or a tap outside closes only the pop-up.
+
+## D78. The Today list's habits are a strip of icons with a bar of buttons (owner, 2026-12-11)
+
+The owner asked for the Today panel to match the new Habits tiles, tried three clickable mock-ups (tiles, rows with the tile buttons, an icon strip) and chose the strip.
+
+Code: web `features/today-list/HabitStrip.tsx`, `TodayList.tsx`, `today-list.css`; `features/habits/HabitTiles.tsx` (`HabitRing`, `TileFoot` and `isMet` shared). Browser checks `today-list`, `habit-notes`, `habit-days`, `habits-popup`, `ui-smoke`.
+
+- **The strip**: every habit on Today's list (still to do, done, or put off) as its icon in a ring that fills, its name under it, and a small count of today's sessions (– when put off). A bar above says "n of m done today". Habits done or put off keep their place: done ones have a full ring, put-off ones fade (struck through on E-ink).
+- **A tap** logs a session, with Undo in the toast, and picks the habit. A tap on a habit already done for the day or week, or put off, only picks it.
+- **The bar** under the strip shows the picked habit: its name (📝 when it has notes), its status, the same buttons as its tile on the Habits page (Not today; − n today +; Undo when put off) and Open, which opens its notes and settings. Before a pick it says how the strip works.
+- **A long press** (a right click on a computer) picks a habit without logging, so Not today is two taps. (The mock-up had no way to put a habit off before a session.)
+- **The order holds while the panel is open**: still to do, then done, then put off, as they were when it opened; a habit never moves from under a second tap. The pick survives Today being drawn afresh (a resize).
+- **Done line**: only to-dos and cards fold into "✓ n done"; the habits stay in the strip. To-dos and cards are unchanged.
+- **Category groups**: with categories, each group has its own strip under its folding heading, as before; one bar serves them all.

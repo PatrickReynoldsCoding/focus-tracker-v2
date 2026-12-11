@@ -1,6 +1,8 @@
 // Browser check for the Today list (D30, flag today-panel): it is the first panel of the Today pill
-// in place of To do today and Habits; it lists habits, then to-dos and cards for today or from
-// earlier; tick, Not today, Show and Undo, add, opening a card and a to-do's list; a card's day in
+// in place of To do today and Habits; it shows habits as a strip of icons (D78: a tap logs and
+// picks, the bar has − n today +, Not today and Undo, a long press picks without logging, the order
+// holds), then to-dos and cards for today or from earlier; tick, Show and Undo, add, opening a card
+// and a to-do's list; a card's day in
 // the card dialog and on its tile; all done; a change made elsewhere showing when the app comes
 // back; a tick made offline; an old saved pill that names "todos"; the flag off. Light, dark and
 // E-ink at 390 and 1280 px.
@@ -56,6 +58,9 @@ async function reset() {
 }
 
 const openRows = (page) => page.$$eval('.today-list .tl-sec .tl-row .tl-title', (els) => els.map((e) => e.textContent.trim()));
+const chips = (page) => page.$$eval('.today-list .hs-chip', (els) => els.map((e) => e.title));
+const chip = (page, title) => page.locator(`.today-list .hs-chip[title="${title}"]`);
+const bar = (page) => page.locator('.today-list .hs-bar');
 const row = (page, title) => page.locator(`.today-list .tl-sec .tl-row:has(.tl-title:text-is("${title}"))`);
 const sideways = async (page, w, where) => ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= w + 1, `${where}: no sideways scroll`);
 
@@ -70,7 +75,9 @@ async function view(theme, vname, vp, act) {
   ok(/Today/.test(pillText) && /\d+ left/.test(pillText), `${name}: the Today pill is open and counts what is left (${pillText})`);
   ok(!(await page.$('#pl-panels .habits-panel')) && !(await page.$('#pl-panels h2:text-is("To do today")')), `${name}: no separate To do today or Habits panel in the Today pill`);
   const titles = await openRows(page);
-  ok(titles.slice(0, 3).join() === 'Stretch,Run,Guitar' && titles.indexOf('Post the parcel') < titles.indexOf('Dune') && titles.indexOf('Dune') < titles.indexOf('Reply to landlord') && titles.includes('MCP tools'), `${name}: habits first, then the oldest to-dos and cards (${titles.join(', ')})`);
+  const strip = await chips(page);
+  ok(strip.join() === 'Stretch,Run,Guitar' && titles.indexOf('Post the parcel') < titles.indexOf('Dune') && titles.indexOf('Dune') < titles.indexOf('Reply to landlord') && titles.includes('MCP tools'), `${name}: the habits' strip first, then the oldest to-dos and cards (${strip.join(', ')} | ${titles.join(', ')})`);
+  ok(!!(await page.$('.today-list .hs-hint')), `${name}: before a tap, the bar says how to use the strip`);
   ok((await row(page, 'Post the parcel').locator('.tag.late').count()) === 1 && (await row(page, 'Dune').textContent()).includes('Garden shed'), `${name}: late items are marked, a card says where it lives`);
   await sideways(page, vp.width, name);
   await shot(page, `${name}-start`);
@@ -83,24 +90,29 @@ async function interact(page, name, card, ctx) {
   await row(page, 'Reply to landlord').locator('.tl-tick').click();
   await settle(page);
   ok(!(await openRows(page)).includes('Reply to landlord') && (await page.textContent('.tl-foot')).includes('1 done'), `${name}: a ticked to-do leaves the list and is counted as done`);
-  // A daily habit with two sessions stays until both are done.
-  await row(page, 'Stretch').locator('.tl-tick').click();
+  // A tap logs a session of a daily habit with two and picks it: the bar shows 1 today.
+  await chip(page, 'Stretch').click();
   await settle(page);
-  ok((await row(page, 'Stretch').textContent()).includes('1/2'), `${name}: one session of Stretch: still there, 1/2`);
-  // Not today on a daily habit too, then back on the list at once (Stretch is checked again below).
-  ok(await row(page, 'Stretch').locator('.tl-act').count() === 1, `${name}: a daily habit has Not today`);
-  await row(page, 'Stretch').locator('.tl-act').click();
+  ok((await chip(page, 'Stretch').getAttribute('aria-label')).includes('1 of 2 today') && (await bar(page).locator('.ht-step span').textContent()) === '1 today', `${name}: a tap logs one session of Stretch; its bar shows 1 today`);
+  // A second tap finishes it: it keeps its place, with a full ring; a third logs nothing more.
+  await chip(page, 'Stretch').click();
   await settle(page);
-  ok(!(await openRows(page)).includes('Stretch'), `${name}: Not today takes the daily habit Stretch off`);
-  await api.post(`/habits/${(await api.get('/habits')).find((h) => h.name === 'Stretch').id}/not-today`, { on: false });
-  await page.reload();
-  await page.waitForSelector('.today-list');
+  ok((await chips(page)).join() === 'Stretch,Run,Guitar' && (await chip(page, 'Stretch').getAttribute('class')).includes('met') && (await chip(page, 'Stretch').locator('.hs-badge').textContent()) === '2', `${name}: a second tap finishes Stretch; it keeps its place`);
+  await chip(page, 'Stretch').click();
   await settle(page);
-  ok((await openRows(page)).includes('Stretch'), `${name}: Stretch is back on the list`);
-  // Not today on a weekly habit.
-  await row(page, 'Guitar').locator('.tl-act').click();
+  ok((await bar(page).locator('.ht-step span').textContent()) === '2 today', `${name}: a tap on a finished habit logs nothing more`);
+  // − in the bar takes one off.
+  await bar(page).locator('button[aria-label^="Take one session"]').click();
   await settle(page);
-  ok(!(await openRows(page)).includes('Guitar'), `${name}: Not today takes Guitar off`);
+  ok((await bar(page).locator('.ht-step span').textContent()) === '1 today', `${name}: − takes one session off`);
+  await shot(page, `${name}-strip`);
+  // A long press (a right click here) picks Guitar without logging; Not today fades it.
+  await chip(page, 'Guitar').click({ button: 'right' });
+  await settle(page);
+  ok((await bar(page).getAttribute('aria-label')) === 'Guitar' && (await chip(page, 'Guitar').getAttribute('aria-label')).includes('0 of 2 this week'), `${name}: a long press picks Guitar without logging`);
+  await bar(page).locator('.ht-skip').click();
+  await settle(page);
+  ok((await chip(page, 'Guitar').getAttribute('class')).includes('off') && (await bar(page).locator('.ht-undo').count()) === 1, `${name}: Not today fades Guitar; its bar has Undo`);
   // Tick a card: it goes to the board's Done column.
   await row(page, 'MCP tools').locator('.tl-tick').click();
   await page.waitForTimeout(800);
@@ -112,14 +124,14 @@ async function interact(page, name, card, ctx) {
   await page.click('.tl-show');
   await settle(page);
   const done = await page.$$eval('#tl-done .tl-title', (els) => els.map((e) => e.textContent.trim()));
-  ok(['Reply to landlord', 'MCP tools', 'Guitar'].every((x) => done.includes(x)), `${name}: Show lists what was done or put off (${done.join(', ')})`);
+  ok(['Reply to landlord', 'MCP tools'].every((x) => done.includes(x)) && !done.includes('Guitar') && !done.includes('Stretch'), `${name}: Show lists the to-dos and cards done, not the habits (${done.join(', ')})`);
   await shot(page, `${name}-done`);
   await page.click('#tl-done .tl-row:has(.tl-title:text-is("MCP tools")) .tl-act');
   await page.waitForTimeout(800);
   ok((await openRows(page)).includes('MCP tools') && (await api.get(`/projects/${p1.id}/full`)).columns[0].cards.some((c) => c.id === card.id), `${name}: Undo puts the card back on the list and in its first column`);
-  await page.click('#tl-done .tl-row:has(.tl-title:text-is("Guitar")) .tl-act');
+  await bar(page).locator('.ht-undo').click();
   await settle(page);
-  ok((await openRows(page)).includes('Guitar'), `${name}: Back puts Guitar back`);
+  ok(!(await chip(page, 'Guitar').getAttribute('class')).includes('off') && !(await api.get('/today')).habits.find((h) => h.name === 'Guitar').skipped_today, `${name}: Undo in the bar puts Guitar back on today`);
   // Add a to-do for today.
   await page.fill('.today-list .add-input input', 'Buy stamps');
   await page.press('.today-list .add-input input', 'Enter');
@@ -172,6 +184,16 @@ async function interact(page, name, card, ctx) {
     if (!(await tick.count())) break;
     await tick.click();
     await page.waitForTimeout(250);
+  }
+  // A daily habit is done for today at its target, a weekly one after one session today.
+  const progress = (await api.get('/today')).habits;
+  for (const n of ['Stretch', 'Run', 'Guitar']) {
+    const h = progress.find((x) => x.name === n);
+    const need = h.skipped_today ? 0 : h.per === 'week' ? (h.done_today ? 0 : 1) : Math.max(0, (h.target ?? 1) - h.done_today);
+    for (let i = 0; i < need; i++) {
+      await chip(page, n).click();
+      await page.waitForTimeout(250);
+    }
   }
   await page.waitForTimeout(600);
   ok((await page.textContent('.today-list')).includes('All done for today') && (await page.textContent('.pl-pill[aria-selected="true"]')).includes('✓'), `${name}: all done is one line and the pill shows ✓`);

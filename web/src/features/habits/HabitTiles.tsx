@@ -50,7 +50,7 @@ export function TileGroupingPicker() {
 
 const RING = 2 * Math.PI * 16.5;
 const isWeekly = (h: Progress) => h.per === 'week';
-const isMet = (h: Progress) => (h.target ? h.done_this_period >= h.target : h.done_today > 0);
+export const isMet = (h: Progress) => (h.target ? h.done_this_period >= h.target : h.done_today > 0);
 const period = (h: Progress) => (isWeekly(h) ? 'this week' : 'today');
 
 /** What the tile says under the name. */
@@ -85,8 +85,8 @@ export function skip(set: SetHabits, h: Progress, on: boolean) {
   return notToday(set, h, on);
 }
 
-/** The buttons along the bottom of a tile: they change with the day. */
-function TileFoot({ h, set }: { h: Progress; set: SetHabits }) {
+/** The buttons along the bottom of a tile (and in the bar under Today's strip): they change with the day. */
+export function TileFoot({ h, set }: { h: Progress; set: SetHabits }) {
   if (h.skipped_today)
     return (
       <div class="ht-foot">
@@ -120,9 +120,22 @@ function TileFoot({ h, set }: { h: Progress; set: SetHabits }) {
   );
 }
 
+/** The habit's icon (or first letter) in a ring that fills as the day's or week's sessions are done. */
+export function HabitRing({ h, size = 17 }: { h: Progress; size?: number }) {
+  const fill = h.target ? Math.min(1, h.done_this_period / h.target) : isMet(h) ? 1 : 0;
+  return (
+    <span class="ht-ring" aria-hidden="true">
+      <svg viewBox="0 0 38 38">
+        <circle class="ht-track" cx="19" cy="19" r="16.5" />
+        {fill > 0 && <circle class="ht-fill" cx="19" cy="19" r="16.5" stroke-dasharray={`${(fill * RING).toFixed(1)} ${RING.toFixed(1)}`} transform="rotate(-90 19 19)" />}
+      </svg>
+      <span class="ht-icon">{h.icon ? <HabitIcon icon={h.icon} size={size} /> : <span class="ht-letter">{h.name.trim().charAt(0).toUpperCase()}</span>}</span>
+    </span>
+  );
+}
+
 function Tile({ h, set, onOpen, selected }: { h: Progress; set: SetHabits; onOpen: () => void; selected?: boolean }) {
   const met = isMet(h);
-  const fill = h.target ? Math.min(1, h.done_this_period / h.target) : met ? 1 : 0;
   const tap = () => {
     if (h.skipped_today) return skip(set, h, false);
     if (!met) return logOne(set, h);
@@ -142,13 +155,7 @@ function Tile({ h, set, onOpen, selected }: { h: Progress; set: SetHabits; onOpe
           onOpen();
         }}
       />
-      <span class="ht-ring" aria-hidden="true">
-        <svg viewBox="0 0 38 38">
-          <circle class="ht-track" cx="19" cy="19" r="16.5" />
-          {fill > 0 && <circle class="ht-fill" cx="19" cy="19" r="16.5" stroke-dasharray={`${(fill * RING).toFixed(1)} ${RING.toFixed(1)}`} transform="rotate(-90 19 19)" />}
-        </svg>
-        <span class="ht-icon">{h.icon ? <HabitIcon icon={h.icon} size={17} /> : <span class="ht-letter">{h.name.trim().charAt(0).toUpperCase()}</span>}</span>
-      </span>
+      <HabitRing h={h} />
       <span class="ht-text" aria-hidden="true">
         <span class="ht-name">{h.name}</span>
         <span class="ht-status">{status(h)}</span>

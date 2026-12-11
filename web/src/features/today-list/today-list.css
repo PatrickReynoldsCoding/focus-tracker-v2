@@ -46,3 +46,30 @@ html[data-theme='eink'] .tl-label { font-weight: 700; }
 .tl-label-btn { background: none; border: 0; padding: 6px 0 0; min-height: 44px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font: inherit; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; text-align: left; }
 .tl-label-btn:hover { color: var(--fg); text-decoration: underline; }
 html[data-theme='eink'] .tl-label-btn { font-weight: 700; color: var(--fg); text-decoration: underline; }
+
+/* Today's habits as a strip of icons (D78): a tap logs and picks; the bar below has the buttons. */
+.hs-sum { display: flex; align-items: center; gap: 10px; }
+.hs-track { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.hs-track span { display: block; height: 100%; background: var(--accent); }
+.hs-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; padding: 2px 0; }
+.hs-chip { position: relative; min-width: 0; min-height: 0; padding: 6px 2px 4px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--fg);
+  display: flex; flex-direction: column; align-items: center; gap: 3px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hs-chip .ht-ring { width: 46px; height: 46px; }
+@media (hover: hover) { .hs-chip:hover { background: var(--accent-soft); } }
+.hs-chip.sel { border-color: var(--accent); background: var(--accent-soft); }
+.hs-chip.off .ht-ring, .hs-chip.off .hs-name { opacity: 0.5; }
+.hs-badge { position: absolute; top: 2px; right: calc(50% - 32px); min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: var(--accent-fg);
+  font-size: 0.7rem; font-weight: 700; line-height: 18px; text-align: center; pointer-events: none; }
+.hs-chip.off .hs-badge { background: var(--muted); }
+.hs-name { width: 100%; font-size: 0.72rem; line-height: 1.2; text-align: center; font-weight: 500; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.hs-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 6px 6px 6px 12px; }
+.hs-what { flex: 1 1 140px; display: flex; flex-direction: column; min-width: 0; }
+.hs-what strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hs-bar .ht-foot { margin-top: 0; }
+.hs-open { min-height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); }
+.hs-hint { margin: 0; border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; }
+@media (max-width: 600px) { .hs-open { min-height: 44px; } }
+html[data-theme='eink'] .hs-chip.sel, html[data-theme='eink'] .hs-bar { border: 2px solid var(--fg); }
+html[data-theme='eink'] .hs-chip.off .ht-ring, html[data-theme='eink'] .hs-chip.off .hs-name { opacity: 1; }
+html[data-theme='eink'] .hs-chip.off .hs-name { text-decoration: line-through; }

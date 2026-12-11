@@ -1,10 +1,10 @@
-// Browser check for habit notes and the habit dialog (D56): a habit's name in any panel (the Today
-// list, the Habits panel, the Habits tab, a project's page, Plan my week, Insights) opens one
+// Browser check for habit notes and the habit dialog (D56): a habit's name in any panel (Open in
+// the bar of the Today list's strip, D78; the Habits panel, the Habits tab, a project's page, Plan my week, Insights) opens one
 // dialog with the notes at the top and the settings below; the notes save as you type (the note
 // editor, conflict-safe: a change made elsewhere meanwhile asks Keep mine / Use theirs / Keep
-// both), and the plain text box with rich-editor off; 📝 shows on rows with notes, its tooltip the
-// first line; the tick circle still ticks and Not today still works; Enter opens it from the
-// keyboard; Back closes it on a phone; the habits flag off hides it. Light, dark and E-ink at 390
+// both), and the plain text box with rich-editor off; 📝 shows on rows (and in the strip's bar) with
+// notes, its tooltip the first line; a tap on the icon still logs and Not today still works; Enter
+// opens it from the keyboard; Back closes it on a phone; the habits flag off hides it. Light, dark and E-ink at 390
 // and 1280 px. Needs a seeded server (seed.mjs); puts the habits and switches back.
 // Usage: FT_URL=http://localhost:8787 node scripts/ui/habit-notes.mjs
 import { mkdirSync } from 'node:fs';
@@ -68,7 +68,17 @@ async function opensFrom(page, loc, where) {
   ok(true, `${where}: the habit's name opens the habit dialog`);
   await closeDialog(page);
 }
-const todayRow = (page, name) => page.locator(`.today-list .tl-row:has(.tl-title:text-is("${name}"))`).first();
+const chip = (page, name) => page.locator(`.today-list .hs-chip[title="${name}"]`).first();
+const bar = (page) => page.locator('.today-list .hs-bar');
+// A long press (a right click here) picks a habit in Today's strip without logging; its bar has Open.
+async function pick(page, name) {
+  await chip(page, name).click({ button: 'right' });
+  await page.locator(`.today-list .hs-bar[aria-label="${name}"]`).waitFor();
+}
+async function openFromToday(page, name) {
+  await pick(page, name);
+  await bar(page).locator('.hs-open').click();
+}
 async function today(page) {
   await page.goto(`${B}/#/today`);
   await page.waitForSelector('.today-list');
@@ -80,8 +90,8 @@ async function desk() {
   const { page, ctx } = await open(browser, DESK, errors, { name });
   await today(page);
 
-  // The Today list: the name opens the dialog, notes first, settings below.
-  await todayRow(page, 'Run').locator('.tl-name').click();
+  // The Today list: Open in the strip's bar opens the dialog, notes first, settings below.
+  await openFromToday(page, 'Run');
   await dialog(page).waitFor();
   await settle(page);
   const d = dialog(page);
@@ -106,13 +116,15 @@ async function desk() {
   await shot(page, `${name}-dialog-editing`);
   await closeDialog(page);
 
-  // 📝 on the row, its tooltip the first line.
-  await todayRow(page, 'Run').locator('.habit-notes-mark').waitFor();
-  ok((await todayRow(page, 'Run').locator('.habit-notes-mark').getAttribute('title')) === 'Kit: goggles and a towel', `${name}: 📝 on the Today row, tooltip the first line`);
-  ok((await todayRow(page, 'Stretch').locator('.habit-notes-mark').count()) === 0, `${name}: no 📝 on a habit without notes`);
+  // 📝 in the picked habit's bar, its tooltip the first line.
+  await pick(page, 'Run');
+  await bar(page).locator('.habit-notes-mark').waitFor();
+  ok((await bar(page).locator('.habit-notes-mark').getAttribute('title')) === 'Kit: goggles and a towel', `${name}: 📝 in Run's bar on Today, tooltip the first line`);
+  await pick(page, 'Stretch');
+  ok((await bar(page).locator('.habit-notes-mark').count()) === 0, `${name}: no 📝 on a habit without notes`);
 
   // Reopen: the notes are shown, formatted.
-  await todayRow(page, 'Run').locator('.tl-name').click();
+  await openFromToday(page, 'Run');
   await dialog(page).waitFor();
   ok((await dialog(page).locator('.habit-notes .ed-view').textContent()).includes('Pool opens at 7'), `${name}: the notes show when the dialog opens again`);
 
@@ -135,30 +147,32 @@ async function desk() {
   await closeDialog(page);
   await api.call('PATCH', `/habits/${run.id}`, { notes: 'Kit: goggles and a towel\nPool opens at 7' });
 
-  // The tick still ticks (no dialog); Not today still works.
+  // A tap on the icon still logs (no dialog); Not today still works.
   await today(page);
-  await todayRow(page, 'Run').locator('.tl-tick').click();
+  await chip(page, 'Run').click();
   await settle(page, 700);
-  ok((await progressOf(run.id)).done_today === 1 && !(await page.$('dialog[open]')), `${name}: the circle still checks in, no dialog`);
+  ok((await progressOf(run.id)).done_today === 1 && !(await page.$('dialog[open]')), `${name}: a tap on the icon checks in, no dialog`);
   await api.post(`/habits/${run.id}/check`, { count: 0 });
   await today(page);
-  await todayRow(page, 'Stretch').locator('.tl-act:has-text("Not today")').click();
+  await pick(page, 'Stretch');
+  await bar(page).locator('.ht-skip').click();
   await settle(page, 700);
   ok((await progressOf(stretch.id)).skipped_today && !(await page.$('dialog[open]')), `${name}: Not today still works`);
   await api.post(`/habits/${stretch.id}/not-today`, { on: false });
 
-  // Keyboard: Tab to the name, Enter opens, Escape closes.
+  // Keyboard: Enter on Open opens, Escape closes.
   await today(page);
-  await todayRow(page, 'Run').locator('.tl-name').focus();
+  await pick(page, 'Run');
+  await bar(page).locator('.hs-open').focus();
   await page.keyboard.press('Enter');
   await dialog(page).waitFor();
-  ok(true, `${name}: Enter on the name opens the dialog`);
+  ok(true, `${name}: Enter on Open opens the dialog`);
   await page.keyboard.press('Escape');
   await dialog(page).waitFor({ state: 'detached' });
   ok(true, `${name}: Escape closes it`);
 
   // Settings save from the dialog.
-  await todayRow(page, 'Run').locator('.tl-name').click();
+  await openFromToday(page, 'Run');
   await dialog(page).waitFor();
   const small = dialog(page).locator('label:has-text("Small version") input');
   await small.fill('Walk to the pool');
@@ -215,7 +229,7 @@ async function desk() {
   await today(page);
   await page.reload();
   await page.waitForSelector('.today-list');
-  await todayRow(page, 'Stretch').locator('.tl-name').click();
+  await openFromToday(page, 'Stretch');
   await dialog(page).waitFor();
   await dialog(page).locator('.habit-notes .md-view').click();
   await dialog(page).locator('.habit-notes textarea').fill('Hamstrings first');
@@ -239,10 +253,11 @@ async function look(theme, vname, vp, scheme) {
   const phone = vp === PHONE;
   const { page, ctx } = await open(browser, vp, errors, { name, touch: phone, colorScheme: scheme, init: `try{localStorage.setItem('ft.theme','${theme}')}catch(e){}` });
   await today(page);
-  ok((await todayRow(page, 'Run').locator('.habit-notes-mark').count()) === 1, `${name}: 📝 on the row`);
+  await pick(page, 'Run');
+  ok((await bar(page).locator('.habit-notes-mark').count()) === 1, `${name}: 📝 in the bar`);
   await sideways(page, vp.width, `${name} today`);
   await shot(page, `${name}-today`);
-  await todayRow(page, 'Run').locator('.tl-name').click();
+  await bar(page).locator('.hs-open').click();
   await dialog(page).waitFor();
   await settle(page, 600);
   await sideways(page, vp.width, `${name} dialog`);
@@ -254,10 +269,10 @@ async function look(theme, vname, vp, scheme) {
     await dialog(page).waitFor({ state: 'detached' });
     await settle(page, 400);
     ok((await page.evaluate(() => location.hash)) === '#/today', `${name}: Back closes the sheet and stays on Today`);
-    // The tick still ticks on a phone.
-    await todayRow(page, 'Stretch').locator('.tl-tick').tap();
+    // A tap on the icon still logs on a phone.
+    await chip(page, 'Stretch').tap();
     await settle(page, 700);
-    ok((await progressOf(stretch.id)).done_today === 1 && !(await page.$('dialog[open]')), `${name}: tapping the circle checks in, no sheet`);
+    ok((await progressOf(stretch.id)).done_today === 1 && !(await page.$('dialog[open]')), `${name}: tapping the icon checks in, no sheet`);
     await api.post(`/habits/${stretch.id}/check`, { count: 0 });
   } else await closeDialog(page);
   await ctx.close();

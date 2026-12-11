@@ -58,7 +58,7 @@ async function reset() {
 const dialog = (page) => page.locator('dialog[open]:has(.habit-dialog), aside.habit-panel:has(.habit-dialog)');
 const chip = (page, label) => dialog(page).locator(`.day-chips button[aria-label="${label}"]`);
 const every = (page) => dialog(page).locator('.day-chips .day-every');
-const todayRow = (page) => page.locator('.today-list .tl-row:has(.tl-title:text-is("Run"))');
+const todayRow = (page) => page.locator('.today-list .hs-chip[title="Run"]');
 async function today(page) {
   await page.goto(`${B}/#/today`);
   await page.waitForSelector('.today-list');
