@@ -11,10 +11,11 @@
             android:divider="@null" android:dividerHeight="0dp" />
         <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center"
             android:text="Nothing left today" android:textColor="@color/muted" android:textSize="12sp" />
+        <ImageView android:id="@+id/open" android:layout_width="@dimen/today_icon_narrow" android:layout_height="@dimen/today_icon_narrow"
+            android:layout_gravity="top|start" android:padding="5dp" android:src="@drawable/widget_logo" android:background="@color/surface"
+            android:contentDescription="Open the app" />
         <LinearLayout android:id="@+id/icons" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="top|end" android:orientation="horizontal" android:background="@color/surface">
-            <TextView android:id="@+id/open" android:layout_width="@dimen/today_icon_narrow" android:layout_height="@dimen/today_icon_narrow" android:gravity="center"
-                android:text="↗" android:textSize="13sp" android:textColor="@color/muted" android:contentDescription="Open the app" />
             <TextView android:id="@+id/settings" android:layout_width="@dimen/today_icon_narrow" android:layout_height="@dimen/today_icon_narrow" android:gravity="center"
                 android:text="⚙" android:textSize="13sp" android:textColor="@color/muted" android:contentDescription="Widget settings" />
             <TextView android:id="@+id/add" android:layout_width="@dimen/today_icon_narrow" android:layout_height="@dimen/today_icon_narrow" android:gravity="center"

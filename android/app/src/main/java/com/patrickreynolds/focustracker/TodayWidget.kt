@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
 /**
  * The Today widget: the Today list (the to-dos, cards and habits left today), in the widget's own profile, chosen in
  * its settings (WidgetSetupActivity; 0.5.0, D51). No top bar (D71): the list starts at the very top, and three small
- * icons float in its top-right corner: ↗ opens the focus project in the app, ⚙ changes the settings, + adds a to-do.
+ * the logo in the top-left opens the focus project in the app; ⚙ and + float in the top-right: settings, add a to-do.
  * Habits are tiles, two to a row at every width, under category headings that fold (remembered per widget); to-dos and
  * cards are one line each, below the habits or above them (a setting), with a divider between. Tap a to-do or card to
  * tick it, a habit tile to count a session, ✕ to put it off for today (Not today).
@@ -116,8 +116,8 @@ class TodayWidget : AppWidgetProvider() {
         const val EXTRA_KIND = "ft.kind"
         const val EXTRA_MODE = "ft.mode"
         const val STATUS_PATH = "/api/status?client=android"
-        /** ↗ ⚙ + in the list's top-right corner (widget_today.xml), each R.dimen.today_icon wide. */
-        private const val CORNER_ICONS = 3
+        /** ⚙ + in the list's top-right corner; the logo (open the app) sits top-left, one icon wide (widget_today.xml), each R.dimen.today_icon wide. */
+        private const val CORNER_ICONS = 2
 
         /** The broadcast MainActivity.pinWidget asks Android to send once the widget is placed. */
         fun pinnedCallback(context: Context, mode: String): PendingIntent =
@@ -262,7 +262,8 @@ class TodayWidget : AppWidgetProvider() {
                 if (!item.done) row.setOnClickFillInIntent(body, Intent(base).putExtra(EXTRA_ACTION, TodayText.tickAction(item.kind)))
                 row.setOnClickFillInIntent(skip, Intent(base).putExtra(EXTRA_ACTION, "nottoday"))
             }
-            val iconsWidth = context.resources.getDimensionPixelSize(if (narrow) R.dimen.today_icon_narrow else R.dimen.today_icon) * CORNER_ICONS
+            val iconSize = context.resources.getDimensionPixelSize(if (narrow) R.dimen.today_icon_narrow else R.dimen.today_icon)
+            val iconsWidth = iconSize * CORNER_ICONS
             /**
              * A row of the list. The first shares its line with the corner icons, so its end padding is widened by their
              * width (its other padding as its layout has it, read by inflating the layout here).
@@ -271,7 +272,7 @@ class TodayWidget : AppWidgetProvider() {
                 val row = RemoteViews(context.packageName, layout)
                 if (first) {
                     val own = android.view.LayoutInflater.from(context).inflate(layout, null)
-                    row.setViewPadding(R.id.row, own.paddingStart, own.paddingTop, own.paddingEnd + iconsWidth, own.paddingBottom)
+                    row.setViewPadding(R.id.row, own.paddingStart + iconSize, own.paddingTop, own.paddingEnd + iconsWidth, own.paddingBottom)
                 }
                 return row
             }
@@ -286,10 +287,9 @@ class TodayWidget : AppWidgetProvider() {
                 val row = rowViews(if (narrow) R.layout.widget_tiles_narrow else R.layout.widget_tiles, first)
                 TILE_IDS.forEachIndexed { n, ids ->
                     val habit = t.habits.getOrNull(n)
-                    if (habit == null) {
-                        row.setViewVisibility(ids.tile, View.INVISIBLE) // the last of an odd group keeps its half
-                        return@forEachIndexed
-                    }
+                    // Always set: the list reuses row views, so a half hidden for an earlier row would stay hidden.
+                    row.setViewVisibility(ids.tile, if (habit == null) View.INVISIBLE else View.VISIBLE) // the last of an odd group keeps its half
+                    if (habit == null) return@forEachIndexed
                     row.setTextViewText(ids.name, TodayRows.tileName(habit))
                     row.setTextColor(ids.name, context.getColor(if (habit.done) R.color.muted else R.color.fg))
                     val detail = TodayRows.detail(habit)
