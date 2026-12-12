@@ -13,6 +13,7 @@ import { insightsModule } from './insights';
 import { layoutModule } from './layout';
 import { listsModule } from './lists';
 import { navigationModule } from './navigation';
+import { notebooksModule } from './notebooks';
 import { notesModule } from './notes';
 import { offlineModule } from './offline';
 import { planModule } from './plan';
@@ -79,6 +80,7 @@ export const MODULES: Module[] = [
   stickiesModule,
   insightsModule,
   tagsModule,
+  notebooksModule,
   // After every module with files: deleting a project deletes or clears its files before its folder.
   filesModule,
   widgetsModule,

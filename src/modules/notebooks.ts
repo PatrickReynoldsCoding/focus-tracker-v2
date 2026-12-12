@@ -1,0 +1,362 @@
+// Notebooks (DECISIONS D75, flag `notebooks`). A notebook is a folder of kind 'notebook'
+// (src/modules/files.ts): its pages are the files in it, so a file is in one notebook at most, and
+// a notebook in a project's folder belongs to that project, as any folder does. folders.meta keeps
+// the cover (colour, material), the stack and the page order. A notebook holds files, never folders.
+// Stacks (notebook_stacks) are named groups of notebooks. A project's shelf shows its own notebooks
+// and the others put on it (notebook_shelves). Every change goes through the store: one undo step.
+
+import { z } from 'zod';
+import type { Ctx } from '../core/ctx';
+import type { Entity, Row } from '../core/entity';
+import { bad, notFound } from '../core/errors';
+import { requireFeature } from '../core/features';
+import { entity, type Module } from '../core/registry';
+import { create, get, getRaw, list, remove, update } from '../core/store';
+import { fileCounts, foldersEntity, listFiles, projectFolder } from './files';
+import { readTree, type TreeFolder } from './files-tree';
+
+export const NOTEBOOKS_FLAG = 'notebooks';
+export const NOTEBOOK = 'notebook';
+export const COVER_COLORS = ['green', 'red', 'blue', 'teal', 'mustard', 'plum', 'orange', 'brown', 'charcoal'] as const;
+export const MATERIALS = ['cloth', 'leather', 'kraft'] as const;
+const MAX_ORDER = 2000;
+
+export type NotebookMeta = { color: string; material: string; stack_id?: string | null; order?: string[] };
+
+export function parseMeta(m: unknown): Partial<NotebookMeta> {
+  if (!m) return {};
+  if (typeof m === 'object') return m as Partial<NotebookMeta>;
+  try {
+    const v = JSON.parse(String(m));
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+function cleanMeta(m: Partial<NotebookMeta>): NotebookMeta {
+  const out: NotebookMeta = {
+    color: (COVER_COLORS as readonly string[]).includes(String(m.color)) ? String(m.color) : 'green',
+    material: (MATERIALS as readonly string[]).includes(String(m.material)) ? String(m.material) : 'cloth',
+  };
+  if (m.stack_id) out.stack_id = String(m.stack_id);
+  if (Array.isArray(m.order)) out.order = [...new Set(m.order.map(String))].slice(0, MAX_ORDER);
+  return out;
+}
+
+// ---------- entities ----------
+
+export const stacksEntity: Entity = {
+  name: 'notebook_stacks',
+  table: 'notebook_stacks',
+  singular: 'notebook stack',
+  desc: 'A stack: a named group of notebooks (a notebook names its stack in its stack_id).',
+  modeScoped: true,
+  orderGroup: [],
+  feature: NOTEBOOKS_FLAG,
+  fields: { name: { type: 'text', required: true } },
+  beforeCreate(_ctx, row) {
+    row.name = cleanName(row.name, 'A stack');
+  },
+  beforeUpdate(_ctx, _before, patch) {
+    if ('name' in patch) patch.name = cleanName(patch.name, 'A stack');
+  },
+  async onDelete(ctx, row) {
+    // Its notebooks stay, out of any stack.
+    for (const n of await notebookRows(ctx)) {
+      const meta = parseMeta(n.meta);
+      if (meta.stack_id === row.id) await update(ctx, foldersEntity, n.id, { meta: cleanMeta({ ...meta, stack_id: null }) });
+    }
+  },
+};
+
+export const shelvesEntity: Entity = {
+  name: 'notebook_shelves',
+  table: 'notebook_shelves',
+  singular: 'shelf notebook',
+  desc: 'Another notebook put on a project’s shelf (the shelf shows the project’s own notebooks anyway).',
+  modeScoped: true,
+  internal: true,
+  orderGroup: ['project_id'],
+  filters: ['project_id', 'notebook_id'],
+  feature: NOTEBOOKS_FLAG,
+  fields: {
+    project_id: { type: 'text', ref: 'projects', cascade: true, required: true },
+    notebook_id: { type: 'text', ref: 'folders', cascade: true, required: true },
+  },
+};
+
+function cleanName(v: unknown, what: string): string {
+  const n = String(v ?? '').trim().replace(/\s+/g, ' ');
+  if (!n) throw bad(`${what} needs a name`);
+  if (n.length > 120) throw bad(`${what}’s name can be at most 120 characters`);
+  return n;
+}
+
+async function notebookRows(ctx: Ctx): Promise<Row[]> {
+  return list(ctx, foldersEntity, { sql: 'kind = ?', params: [NOTEBOOK], limit: 2000 });
+}
+
+// ---------- reading ----------
+
+export interface Notebook {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  project_id: string | null;
+  color: string;
+  material: string;
+  stack_id: string | null;
+  order: string[];
+  pages: number;
+  created: string;
+  updated_at: string;
+}
+
+/** The project a folder of the tree is in: its own, or the nearest project folder above it. */
+function projectOf(tree: Map<string, TreeFolder>, id: string | null): string | null {
+  for (let at = id, guard = 0; at && guard < 500; guard++) {
+    const f = tree.get(at);
+    if (!f) return null;
+    if (f.project_id) return f.project_id;
+    at = f.parent_id;
+  }
+  return null;
+}
+
+/** Every notebook of the profile, with its project and page count, and the stacks. */
+export async function readNotebooks(ctx: Ctx) {
+  const { tree, real } = await readTree(ctx);
+  const rows = [...real.values()].filter((f) => f.kind === NOTEBOOK);
+  const counts = await fileCounts(ctx, rows.map((r) => r.id));
+  const notebooks: Notebook[] = rows.map((r) => {
+    const meta = cleanMeta(parseMeta(r.meta));
+    return {
+      id: r.id,
+      name: r.name,
+      parent_id: r.parent_id,
+      project_id: projectOf(tree, r.id),
+      color: meta.color,
+      material: meta.material,
+      stack_id: meta.stack_id ?? null,
+      order: meta.order ?? [],
+      pages: counts.get(r.id) ?? 0,
+      created: r.created,
+      updated_at: r.updated_at,
+    };
+  });
+  notebooks.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+  const stacks = (await list(ctx, stacksEntity, { limit: 500 })).map((s) => ({ id: s.id, name: String(s.name), ord: s.ord }));
+  const known = new Set(stacks.map((s) => s.id));
+  for (const n of notebooks) if (n.stack_id && !known.has(n.stack_id)) n.stack_id = null;
+  return { notebooks, stacks };
+}
+
+/** A notebook and its pages (its files) in the notebook's order; files not in the order come last, oldest first. */
+export async function readNotebook(ctx: Ctx, id: string) {
+  const { notebooks, stacks } = await readNotebooks(ctx);
+  const notebook = notebooks.find((n) => n.id === id);
+  if (!notebook) throw notFound('notebook', id);
+  const { files } = await listFiles(ctx, { folder: id, limit: 2000 });
+  const at = new Map(notebook.order.map((k, i) => [k, i]));
+  const pos = (f: { type: string; id: string }) => at.get(`${f.type}:${f.id}`) ?? Infinity;
+  const pages = [...files].sort((a, b) => pos(a) - pos(b) || a.created.localeCompare(b.created));
+  return { notebook, stack: stacks.find((s) => s.id === notebook.stack_id) ?? null, pages };
+}
+
+/** A project's shelf: its own notebooks, then the others put on it (extra: true), and the stacks. */
+export async function readShelf(ctx: Ctx, projectId: string) {
+  await get(ctx, entity('projects'), projectId);
+  const { notebooks, stacks } = await readNotebooks(ctx);
+  const own = notebooks.filter((n) => n.project_id === projectId);
+  const shelf = await list(ctx, shelvesEntity, { where: { project_id: projectId }, limit: 500 });
+  const byId = new Map(notebooks.map((n) => [n.id, n]));
+  const extra = shelf.flatMap((s) => {
+    const n = byId.get(String(s.notebook_id));
+    return n && n.project_id !== projectId ? [{ ...n, extra: true as const }] : [];
+  });
+  return { notebooks: [...own, ...extra], stacks };
+}
+
+// ---------- changing ----------
+
+const coverInput = {
+  color: z.enum(COVER_COLORS).optional().describe('Cover colour'),
+  material: z.enum(MATERIALS).optional().describe('Cover material'),
+  stack_id: z.string().nullable().optional().describe('The stack it is in (a notebook_stacks id); empty or null = none'),
+};
+const createInput = z.object({
+  name: z.string().min(1),
+  folder_id: z.string().nullable().optional().describe('The folder to make it in (none = top level)'),
+  project_id: z.string().nullable().optional().describe('Make it in this project’s folder (it then belongs to the project)'),
+  ...coverInput,
+});
+const patchInput = z.object({
+  name: z.string().min(1).optional(),
+  folder_id: z.string().nullable().optional().describe('Move it to this folder (null = top level)'),
+  order: z.array(z.string()).max(MAX_ORDER).optional().describe('The page order: "<type>:<id>" of its files, first page first'),
+  ...coverInput,
+});
+
+async function checkStack(ctx: Ctx, id: string | null | undefined) {
+  if (id) await get(ctx, stacksEntity, id);
+}
+
+export async function createNotebook(ctx: Ctx, input: z.infer<typeof createInput> & { id?: string }) {
+  await checkStack(ctx, input.stack_id);
+  const parent = input.project_id ? (await projectFolder(ctx, input.project_id)).id : (input.folder_id ?? null);
+  const row: Record<string, unknown> = { name: input.name, parent_id: parent, kind: NOTEBOOK, meta: cleanMeta(input) };
+  if (input.id) row.id = input.id;
+  const made = await create(ctx, foldersEntity, row);
+  return (await readNotebooks(ctx)).notebooks.find((n) => n.id === made.id) ?? null;
+}
+
+export async function patchNotebook(ctx: Ctx, id: string, input: z.infer<typeof patchInput>) {
+  const row = await get(ctx, foldersEntity, id);
+  if (row.kind !== NOTEBOOK) throw bad(`“${row.name}” is a folder, not a notebook`);
+  const meta = parseMeta(row.meta);
+  const next = { ...meta };
+  if (input.color !== undefined) next.color = input.color;
+  if (input.material !== undefined) next.material = input.material;
+  if (input.stack_id !== undefined) {
+    await checkStack(ctx, input.stack_id);
+    next.stack_id = input.stack_id || null;
+  }
+  if (input.order !== undefined) next.order = input.order;
+  const patch: Record<string, unknown> = { meta: cleanMeta(next) };
+  if (input.name !== undefined) patch.name = input.name;
+  if (input.folder_id !== undefined) patch.parent_id = input.folder_id;
+  await update(ctx, foldersEntity, id, patch);
+  return (await readNotebooks(ctx)).notebooks.find((n) => n.id === id);
+}
+
+async function putOnShelf(ctx: Ctx, projectId: string, notebookId: string, on: boolean) {
+  await get(ctx, entity('projects'), projectId);
+  const nb = await get(ctx, foldersEntity, notebookId);
+  if (nb.kind !== NOTEBOOK) throw bad(`“${nb.name}” is not a notebook`);
+  const there = await list(ctx, shelvesEntity, { where: { project_id: projectId, notebook_id: notebookId }, limit: 5 });
+  if (on && !there.length) await create(ctx, shelvesEntity, { project_id: projectId, notebook_id: notebookId });
+  if (!on) for (const r of there) await remove(ctx, shelvesEntity, r.id);
+  return readShelf(ctx, projectId);
+}
+
+// ---------- rules every write follows ----------
+
+async function beforeWrite(ctx: Ctx, e: Entity, data: Record<string, unknown>, before: Row | null) {
+  if (e.name !== 'folders') return;
+  const kind = 'kind' in data ? data.kind || null : (before?.kind ?? null);
+  if ('kind' in data && data.kind !== null && data.kind !== undefined && data.kind !== '' && data.kind !== NOTEBOOK) throw bad(`Unknown kind of folder “${data.kind}”: the only kind is notebook`);
+  // Values here are as stored: meta is JSON text.
+  if (kind === NOTEBOOK && ('meta' in data || !before)) data.meta = JSON.stringify(cleanMeta(parseMeta(data.meta)));
+  // A notebook holds pages (files), never folders.
+  const parent = 'parent_id' in data ? (data.parent_id as string | null) : null;
+  if (parent && (!before || parent !== before.parent_id)) {
+    const p = await getRaw(ctx, foldersEntity, parent);
+    if (p?.kind === NOTEBOOK) throw bad(`“${p.name}” is a notebook: it holds notes, lists and whiteboards, not folders`);
+  }
+  if (before && 'kind' in data && kind === NOTEBOOK && before.kind !== NOTEBOOK) {
+    const inside = await list(ctx, foldersEntity, { where: { parent_id: before.id }, limit: 1 });
+    if (inside.length) throw bad(`“${before.name}” has folders in it: a notebook holds only files`);
+  }
+}
+
+// ---------- the module ----------
+
+export const notebooksModule: Module = {
+  id: 'notebooks',
+  description: 'Notebooks: folders of notes, lists and whiteboards shown as skeuomorphic notebooks, in stacks and on project shelves.',
+  entities: [stacksEntity, shelvesEntity],
+  features: [
+    {
+      id: NOTEBOOKS_FLAG,
+      label: 'Notebooks',
+      description: 'Notebooks hold notes, lists and whiteboards as pages you turn. A Notebooks view on Files, a shelf on project pages, and stacks. Off: a notebook is shown as a plain folder.',
+      default: true,
+    },
+  ],
+  beforeWrite,
+  routes(api) {
+    api.get('/notebooks', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      return c.json(await readNotebooks(ctx));
+    });
+    api.get('/notebooks/:id', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      return c.json(await readNotebook(ctx, c.req.param('id')));
+    });
+    api.post('/notebooks', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      ctx.label = 'new notebook';
+      const body = await c.req.json<Record<string, unknown>>();
+      const input = createInput.parse(body);
+      return c.json(await createNotebook(ctx, { ...input, id: typeof body.id === 'string' ? body.id : undefined }), 201);
+    });
+    api.patch('/notebooks/:id', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      const input = patchInput.parse(await c.req.json());
+      ctx.label = input.order ? 'reorder pages' : 'change notebook';
+      return c.json(await patchNotebook(ctx, c.req.param('id'), input));
+    });
+    api.get('/projects/:id/shelf', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      return c.json(await readShelf(ctx, c.req.param('id')));
+    });
+    api.put('/projects/:id/shelf/:notebook', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      ctx.label = 'put on shelf';
+      return c.json(await putOnShelf(ctx, c.req.param('id'), c.req.param('notebook'), true));
+    });
+    api.delete('/projects/:id/shelf/:notebook', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      ctx.label = 'take off shelf';
+      return c.json(await putOnShelf(ctx, c.req.param('id'), c.req.param('notebook'), false));
+    });
+  },
+  tools: [
+    {
+      name: 'list_notebooks',
+      description: 'List the notebooks (id, name, project_id, cover, stack_id, page count) and the stacks. A notebook is a folder: list_files with its id as folder_id lists its pages; move_files with its id as folder_id puts notes, lists and whiteboards in it.',
+      readOnly: true,
+      feature: NOTEBOOKS_FLAG,
+      input: z.object({}),
+      run: (ctx) => readNotebooks(ctx),
+    },
+    {
+      name: 'create_notebook',
+      description: 'Make a notebook in a folder or a project’s folder, with a cover colour and material and optionally a stack (make a stack with create_item kind notebook_stacks).',
+      feature: NOTEBOOKS_FLAG,
+      input: createInput,
+      run(ctx, a) {
+        ctx.label = 'new notebook';
+        return createNotebook(ctx, a);
+      },
+    },
+    {
+      name: 'update_notebook',
+      description: 'Change a notebook: rename, move to another folder, cover colour or material, stack (null = none), or page order (every "<type>:<id>" of its files, first page first).',
+      feature: NOTEBOOKS_FLAG,
+      input: patchInput.extend({ id: z.string().min(1) }),
+      run(ctx, { id, ...a }) {
+        ctx.label = 'change notebook';
+        return patchNotebook(ctx, id, a);
+      },
+    },
+    {
+      name: 'set_shelf_notebook',
+      description: 'Put another notebook on a project’s shelf, or take it off (on: false). A project’s own notebooks are always on its shelf.',
+      feature: NOTEBOOKS_FLAG,
+      input: z.object({ project_id: z.string().min(1), notebook_id: z.string().min(1), on: z.boolean().default(true) }),
+      run(ctx, a) {
+        ctx.label = a.on ? 'put on shelf' : 'take off shelf';
+        return putOnShelf(ctx, a.project_id, a.notebook_id, a.on);
+      },
+    },
+  ],
+};

@@ -29,7 +29,8 @@ export function categoryOfFolder(id: unknown): string | null | undefined {
   return undefined;
 }
 
-export type FolderRow = { id: string; name: string; parent_id: string | null; project_id: string | null; created: string; updated_at: string };
+/** `kind`: what a feature makes of the folder (a notebook, D75), with its `meta` (JSON); null for a plain folder. */
+export type FolderRow = { id: string; name: string; parent_id: string | null; project_id: string | null; created: string; updated_at: string; kind?: string | null; meta?: string | null };
 /** A folder as the Files tab shows it: a real one (with its parent as shown) or a virtual one. */
 export type TreeFolder = FolderRow & {
   virtual?: 'projects' | 'category';
@@ -88,7 +89,7 @@ export function buildTree(real: Map<string, FolderRow>, projects: TreeProject[],
 /** Read the tree of the profile (three small queries in one batch). */
 export async function readTree(ctx: Ctx): Promise<{ tree: Map<string, TreeFolder>; real: Map<string, FolderRow>; projects: (TreeProject & { name: string; status: string })[] }> {
   const [f, p, c] = await ctx.db.batch<any>([
-    ctx.db.prepare('SELECT id, name, parent_id, project_id, created, updated_at FROM folders WHERE mode = ?').bind(ctx.mode),
+    ctx.db.prepare('SELECT id, name, parent_id, project_id, kind, meta, created, updated_at FROM folders WHERE mode = ?').bind(ctx.mode),
     ctx.db.prepare('SELECT id, name, status, category_id FROM projects WHERE mode = ?').bind(ctx.mode),
     ctx.db.prepare('SELECT id, label, color, ord FROM categories WHERE mode = ?').bind(ctx.mode),
   ]);

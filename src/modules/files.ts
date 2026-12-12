@@ -64,6 +64,8 @@ export const foldersEntity: Entity = {
     name: { type: 'text', required: true },
     parent_id: { type: 'text', ref: 'folders', desc: 'The folder it is in; empty = top level' },
     project_id: { type: 'text', ref: 'projects', cascade: true, desc: 'Set on a project’s own folder (by the app only)' },
+    kind: { type: 'text', desc: 'What a feature makes of the folder: notebook (D75); empty for a plain folder' },
+    meta: { type: 'json', desc: 'What the kind needs (a notebook: cover colour and material, stack, page order)' },
   },
   beforeCreate(ctx, row) {
     row.name = cleanName(row.name);
@@ -119,7 +121,7 @@ async function refuseVirtual(ctx: Ctx, id: string, what: 'file' | 'folder' | 'pr
 
 /** Every folder of the mode, by id (one small query). */
 async function allFolders(ctx: Ctx): Promise<Map<string, FolderRow>> {
-  const r = await ctx.db.prepare('SELECT id, name, parent_id, project_id, created, updated_at FROM folders WHERE mode = ?').bind(ctx.mode).all<FolderRow>();
+  const r = await ctx.db.prepare('SELECT id, name, parent_id, project_id, kind, meta, created, updated_at FROM folders WHERE mode = ?').bind(ctx.mode).all<FolderRow>();
   return new Map(r.results.map((f) => [f.id, f]));
 }
 
@@ -369,6 +371,18 @@ export async function folderCount(ctx: Ctx, id: string) {
     files += r?.n ?? 0;
   }
   return { folders, files, projects: ids.filter((x) => all.get(x)?.project_id && x !== id).length };
+}
+
+/** How many files each of these folders holds (not counting folders inside): one query per kind of file. */
+export async function fileCounts(ctx: Ctx, ids: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!ids.length) return out;
+  const marks = ids.map(() => '?').join(',');
+  for (const e of movableEntities()) {
+    const r = await ctx.db.prepare(`SELECT folder_id AS f, COUNT(*) AS n FROM ${e.table} WHERE mode = ? AND folder_id IN (${marks}) GROUP BY folder_id`).bind(ctx.mode, ...ids).all<{ f: string; n: number }>();
+    for (const x of r.results) out.set(x.f, (out.get(x.f) ?? 0) + x.n);
+  }
+  return out;
 }
 
 /** Change a folder (name, parent_id). A category's folder (D52) renames its category; Projects
