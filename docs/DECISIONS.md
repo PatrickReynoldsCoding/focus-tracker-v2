@@ -917,6 +917,7 @@ Code: `src/modules/notebooks.ts`, migration 0034; web `features/notebooks/`. Fla
 - **Pages** are the notebook's files in the order kept in `meta.order` (`<type>:<id>`); files not in it come last, oldest first.
 - **Stacks** (`notebook_stacks`) are named groups of notebooks; a notebook is in one stack at most. Deleting a stack keeps its notebooks.
 - **Shelves**: a project's shelf shows its own notebooks, then the others put on it (`notebook_shelves`, removed with the project or the notebook).
+- **The shelf** is a project panel (`notebooks`, `features/notebooks/Shelf.tsx`): covers face out on a plank, sliding sideways when they do not fit; Shelf… makes a notebook for the project or ticks other notebooks onto it (they carry a small ↗).
 - **Files** gained two plug-in points (`registerFolderKind`, `registerFilesView`): a notebook is drawn as a small cover and New → Notebook makes one; the Notebooks chip shows them on a desk, stacks fanning out when tapped.
 - **Colours** are `--nb-*` tokens in `styles.css` (covers keep their colour in light and dark; E-ink draws white covers with black edges). The handwriting is Caveat (OFL), bundled.
 - **Claude**: `list_notebooks`, `create_notebook`, `update_notebook`, `set_shelf_notebook`; stacks with `create_item` kind `notebook_stacks`.

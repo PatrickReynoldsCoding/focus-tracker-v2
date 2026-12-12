@@ -51,6 +51,7 @@ Updated 2026-11-22. Phases from the spec (`SPEC.md` §7).
 | Owner's item, 8 Dec (comments) | v0.67.0: to-dos have comments: a dated thread in the to-do's dialog (add, delete, Markdown), beside the note; Claude's `add_comment` (flag `comments`, migration 0032, D73). |
 | Owner's item, 8 Dec (comments on cards) | v0.68.0: project cards have comments too; a flag for each kind, `todo-comments` and `card-comments` (D74). |
 | Notebooks, step 1 | v0.75.0: notebooks (D79): a notebook is a folder with a cover (colour, material) whose files are its pages; New → Notebook on Files, a Notebooks chip showing every notebook on a desk, stacks that fan out, Claude's notebook tools (flag `notebooks`, migration 0034). Next: the shelf on project pages, the open notebook (pages that turn), whiteboard pages and drawing on a page. |
+| Notebooks, step 2 | v0.76.0: a Notebooks shelf panel on project pages (D79): the project's notebooks face out on a wooden shelf, stacks fan out, Shelf… makes one or puts other notebooks on it (↗ marks those). |
 | 9 Stretch | Parked: **export all data** button (wanted later), Work-mode PRs tab, fitness view. |
 
 ## To do next

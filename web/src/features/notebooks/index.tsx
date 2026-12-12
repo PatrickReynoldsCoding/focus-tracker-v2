@@ -1,11 +1,12 @@
 // Notebooks (DECISIONS D79, flag `notebooks`): a notebook is a folder of kind notebook whose files
 // are its pages. On Files it is drawn as a small cover and New makes one; the Notebooks chip shows
-// every notebook on a desk, stacks fanning out.
-import { registerFilesView, registerFolderKind } from '../../core/registry';
+// every notebook on a desk, stacks fanning out. A project's page has a shelf of its notebooks.
+import { registerFilesView, registerFolderKind, registerPanel } from '../../core/registry';
 import { MiniCover } from './Cover';
 import { NotebookDesk } from './Desk';
 import { coverOf, FLAG, KIND, openNotebook } from './model';
 import { NotebookDialog } from './NotebookDialog';
+import { ShelfPanel } from './Shelf';
 
 registerFolderKind({
   id: KIND,
@@ -23,3 +24,15 @@ registerFolderKind({
 });
 
 registerFilesView({ id: 'notebooks', label: 'Notebooks', order: 90, feature: FLAG, component: NotebookDesk });
+
+registerPanel('project', {
+  id: 'notebooks',
+  feature: FLAG,
+  icon: '▥',
+  title: 'Notebooks',
+  description: 'A shelf of the project’s notebooks, and any others you put on it.',
+  drawnBy: 'notebooks/Shelf.tsx#ShelfPanel',
+  order: 38,
+  render: ({ project }) => <ShelfPanel projectId={project.id} />,
+  small: ({ project }) => <ShelfPanel projectId={project.id} small />,
+});
