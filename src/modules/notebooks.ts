@@ -1,4 +1,4 @@
-// Notebooks (DECISIONS D75, flag `notebooks`). A notebook is a folder of kind 'notebook'
+// Notebooks (DECISIONS D79, flag `notebooks`). A notebook is a folder of kind 'notebook'
 // (src/modules/files.ts): its pages are the files in it, so a file is in one notebook at most, and
 // a notebook in a project's folder belongs to that project, as any folder does. folders.meta keeps
 // the cover (colour, material), the stack and the page order. A notebook holds files, never folders.

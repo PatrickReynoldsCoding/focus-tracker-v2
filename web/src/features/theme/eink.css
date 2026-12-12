@@ -12,6 +12,12 @@ html[data-theme='eink'] {
   --shadow: none; --shadow-pop: none; --backdrop: rgb(255 255 255 / 0.9); --radius: 8px;
   --c-red: #fff; --c-orange: #fff; --c-yellow: #fff; --c-green: #fff; --c-teal: #fff; --c-blue: #fff; --c-purple: #fff; --c-pink: #fff; --c-grey: #fff;
   --bw: 2px;
+  /* Notebooks: white covers with a black edge, white paper, black ink. */
+  --nb-green: #fff; --nb-red: #fff; --nb-blue: #fff; --nb-teal: #fff; --nb-mustard: #fff; --nb-plum: #fff; --nb-orange: #fff; --nb-brown: #fff; --nb-charcoal: #fff;
+  --nb-label: #fff; --nb-label-ink: #000; --nb-band: #000; --nb-edge: #fff; --nb-edge-line: #000; --nb-paper: #fff; --nb-rule: #000; --nb-margin: #000;
+  --nb-ink: #000; --nb-head: #000; --nb-pen: #000; --nb-faint: #000; --nb-tick: #000; --nb-ribbon: #000;
+  --nb-wood-hi: #000; --nb-wood: #000; --nb-wood-lo: #000; --nb-tag: #fff; --nb-tag-ink: #000;
+  --nb-shade: transparent; --nb-shade-deep: transparent; --nb-shine: transparent; --nb-dim: rgb(255 255 255 / 0.9);
   color-scheme: light;
 
   /* the patterns: one per colour, 8 x 8 black marks on white */

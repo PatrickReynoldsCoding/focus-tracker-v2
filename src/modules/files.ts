@@ -64,7 +64,7 @@ export const foldersEntity: Entity = {
     name: { type: 'text', required: true },
     parent_id: { type: 'text', ref: 'folders', desc: 'The folder it is in; empty = top level' },
     project_id: { type: 'text', ref: 'projects', cascade: true, desc: 'Set on a project’s own folder (by the app only)' },
-    kind: { type: 'text', desc: 'What a feature makes of the folder: notebook (D75); empty for a plain folder' },
+    kind: { type: 'text', desc: 'What a feature makes of the folder: notebook (D79); empty for a plain folder' },
     meta: { type: 'json', desc: 'What the kind needs (a notebook: cover colour and material, stack, page order)' },
   },
   beforeCreate(ctx, row) {

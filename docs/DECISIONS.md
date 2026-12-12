@@ -906,3 +906,17 @@ Code: web `features/today-list/HabitStrip.tsx`, `TodayList.tsx`, `today-list.css
 - **The order holds while the panel is open**: still to do, then done, then put off, as they were when it opened; a habit never moves from under a second tap. The pick survives Today being drawn afresh (a resize).
 - **Done line**: only to-dos and cards fold into "✓ n done"; the habits stay in the strip. To-dos and cards are unchanged.
 - **Category groups**: with categories, each group has its own strip under its folding heading, as before; one bar serves them all.
+
+## D79. Notebooks: a notebook is a folder with a cover; its files are its pages (owner, 2026-12-12)
+
+The owner asked for notebooks (collections of notes, lists and to-dos), notebook stacks, a shelf on project pages and a Notebooks-only option on Files, with a skeuomorphic, satisfying look: a notebook unfolds into two pages, pages turn, and tapping a page opens the file. Mock-ups: `docs/mockups/notebooks.html`; the owner chose shelf style A (covers face out). Answers: a file is in **one notebook at most**, like a folder, but stays a file that can still be put on other pages and panels; a project's shelf shows **the project's own notebooks**, and other notebooks can be added to it. It must work by touch on every device, computers too.
+
+Code: `src/modules/notebooks.ts`, migration 0034; web `features/notebooks/`. Flag `notebooks` (on). Test `notebooks.test.ts`.
+
+- **A notebook is a folder** of kind `notebook` (new `folders.kind`, with `folders.meta` holding the cover colour and material, the stack and the page order). So one-notebook-only, moving files in and out (Move…, drag, `move_files`), Undo, and "belongs to a project" (a notebook in a project's folder) all come from Files as they are. A notebook holds files only, never folders.
+- **Pages** are the notebook's files in the order kept in `meta.order` (`<type>:<id>`); files not in it come last, oldest first.
+- **Stacks** (`notebook_stacks`) are named groups of notebooks; a notebook is in one stack at most. Deleting a stack keeps its notebooks.
+- **Shelves**: a project's shelf shows its own notebooks, then the others put on it (`notebook_shelves`, removed with the project or the notebook).
+- **Files** gained two plug-in points (`registerFolderKind`, `registerFilesView`): a notebook is drawn as a small cover and New → Notebook makes one; the Notebooks chip shows them on a desk, stacks fanning out when tapped.
+- **Colours** are `--nb-*` tokens in `styles.css` (covers keep their colour in light and dark; E-ink draws white covers with black edges). The handwriting is Caveat (OFL), bundled.
+- **Claude**: `list_notebooks`, `create_notebook`, `update_notebook`, `set_shelf_notebook`; stacks with `create_item` kind `notebook_stacks`.

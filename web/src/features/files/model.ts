@@ -22,7 +22,7 @@ export type Folder = {
   color?: string | null;
   /** Folders inside a virtual folder. */
   count?: number;
-  /** What a feature makes of it (a notebook, D75) and what that kind keeps (registerFolderKind). */
+  /** What a feature makes of it (a notebook, D79) and what that kind keeps (registerFolderKind). */
   kind?: string | null;
   meta?: unknown;
 };

@@ -426,7 +426,7 @@ export function useFileTypes(): FileTypeDef[] {
 
 // ---------- kinds of folder and views of the Files tab ----------
 
-/** A folder as the Files tab lists it; `kind` names what a feature makes of it (a notebook, D75). */
+/** A folder as the Files tab lists it; `kind` names what a feature makes of it (a notebook, D79). */
 export interface FilesFolder {
   id: string;
   name: string;
@@ -459,7 +459,7 @@ export function useFolderKinds(): FolderKindDef[] {
 }
 
 /** A chip after the Files tab's type chips that shows a feature's own view in place of the
- *  listing (Notebooks, D75). Given the folder on screen. */
+ *  listing (Notebooks, D79). Given the folder on screen. */
 export interface FilesViewDef {
   id: string;
   label: string;

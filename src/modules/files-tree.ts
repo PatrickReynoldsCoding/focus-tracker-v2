@@ -29,7 +29,7 @@ export function categoryOfFolder(id: unknown): string | null | undefined {
   return undefined;
 }
 
-/** `kind`: what a feature makes of the folder (a notebook, D75), with its `meta` (JSON); null for a plain folder. */
+/** `kind`: what a feature makes of the folder (a notebook, D79), with its `meta` (JSON); null for a plain folder. */
 export type FolderRow = { id: string; name: string; parent_id: string | null; project_id: string | null; created: string; updated_at: string; kind?: string | null; meta?: string | null };
 /** A folder as the Files tab shows it: a real one (with its parent as shown) or a virtual one. */
 export type TreeFolder = FolderRow & {

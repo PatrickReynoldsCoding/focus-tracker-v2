@@ -1,4 +1,4 @@
-// Notebooks (D75): a notebook is a folder of kind 'notebook'; its files are its pages.
+// Notebooks (D79): a notebook is a folder of kind 'notebook'; its files are its pages.
 import { describe, expect, it } from 'vitest';
 import { call, tool } from './helpers';
 

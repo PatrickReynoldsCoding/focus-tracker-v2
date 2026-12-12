@@ -1,4 +1,4 @@
--- Notebooks (DECISIONS D75): a notebook is a folder of kind 'notebook'; its pages are the files in
+-- Notebooks (DECISIONS D79): a notebook is a folder of kind 'notebook'; its pages are the files in
 -- it, so a file is in one notebook at most and a notebook in a project's folder belongs to that
 -- project. folders.meta holds what a kind needs (a notebook's cover, stack and page order).
 -- Stacks group notebooks; shelf rows put other notebooks on a project's shelf. Additive.

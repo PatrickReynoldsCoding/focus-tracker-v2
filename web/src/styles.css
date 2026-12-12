@@ -20,6 +20,14 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 2px 8px rgb(0 0 0 / 0.04);
   --c-red: #f6d5d1; --c-orange: #f8dfc4; --c-yellow: #f7edb8; --c-green: #d5ecd2; --c-teal: #cdeae6;
   --c-blue: #d4e2f7; --c-purple: #e3d8f3; --c-pink: #f5d6e6; --c-grey: #e4e4e0;
+  /* Notebooks (D79): covers are things, so they keep their colours in light and dark; paper dims at night. */
+  --nb-green: #4f7a52; --nb-red: #a8453a; --nb-blue: #2f5d8a; --nb-teal: #2f7a72; --nb-mustard: #cf9a2c;
+  --nb-plum: #6d4a7e; --nb-orange: #c0632d; --nb-brown: #9a7148; --nb-charcoal: #3d3d3a;
+  --nb-label: #fbf6e8; --nb-label-ink: #33302a; --nb-band: #1c1c1c; --nb-edge: #efe7d2; --nb-edge-line: #cfc4ab;
+  --nb-paper: #fbf8ef; --nb-rule: #cfdce8; --nb-margin: rgb(214 90 90 / 0.4); --nb-ink: #2b2a30; --nb-head: #24305e;
+  --nb-pen: #2c4a9a; --nb-faint: #8a8170; --nb-tick: #2e7d4f; --nb-ribbon: #b23a34;
+  --nb-wood-hi: #c79459; --nb-wood: #93623a; --nb-wood-lo: #6e4523; --nb-tag: #d9bf8f; --nb-tag-ink: #3a2a12;
+  --nb-shade: rgb(0 0 0 / 0.3); --nb-shade-deep: rgb(0 0 0 / 0.55); --nb-shine: rgb(255 255 255 / 0.22); --nb-dim: rgb(22 19 14 / 0.66);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -29,6 +37,7 @@
     --shadow: none; --backdrop: rgb(0 0 0 / 0.6); --shadow-pop: 0 4px 18px rgb(0 0 0 / 0.5);
     --c-red: #4a2522; --c-orange: #4a3220; --c-yellow: #463f1d; --c-green: #24402a; --c-teal: #1f3f3b;
     --c-blue: #22324a; --c-purple: #352a47; --c-pink: #462638; --c-grey: #353532;
+    --nb-paper: #e6dfcd;
     color-scheme: dark;
   }
 }
