@@ -1,0 +1,126 @@
+/* Writing, sticking and pasting on notebook pages (D79 step 4; mock-up docs/mockups/notebooks-scrapbook.html).
+   Colours are the --nb-* tokens in styles.css (E-ink: theme/eink.css). Page units: 1 unit is
+   0.1cqw of the page (the layer is a size container), so a layer draws the same on any screen. */
+
+/* ---------- a page's layer ---------- */
+.nb-layer { position: absolute; inset: 0; overflow: hidden; container-type: inline-size; pointer-events: none; }
+.nb-layer-in { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform: translateY(calc(var(--sy, 0) * -0.1cqw)); }
+.nb-ink { position: absolute; left: 0; top: 0; width: 100%; height: 100cqw; overflow: visible; pointer-events: none; }
+.nb-ink path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.nb-ink path.hl { stroke-linecap: butt; stroke-opacity: 0.45; mix-blend-mode: multiply; }
+.nb-ink path[data-c='ink'] { stroke: var(--nb-c-ink); }
+.nb-ink path[data-c='black'] { stroke: var(--nb-c-black); }
+.nb-ink path[data-c='red'] { stroke: var(--nb-c-red); }
+.nb-ink path[data-c='green'] { stroke: var(--nb-c-green); }
+.nb-ink path[data-c='yellow'] { stroke: var(--nb-c-yellow); }
+.nb-ink path[data-c='pink'] { stroke: var(--nb-c-pink); }
+.nb-ink path[data-c='mint'] { stroke: var(--nb-c-mint); }
+
+.nb-item, .nb-chrome { position: absolute; left: calc(var(--x) * 0.1cqw); top: calc(var(--y) * 0.1cqw); width: calc(var(--w) * 0.1cqw); transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); }
+.nb-item.drop { animation: nb-drop 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+@keyframes nb-drop { from { transform: translate(-50%, -50%) rotate(calc(var(--rot, 0deg) - 6deg)) scale(1.14); filter: drop-shadow(0 26px 24px var(--nb-shade)); } }
+.nb-photo-in { background: var(--nb-photo); padding: 5% 5% 7%; box-shadow: 0 2px 4px var(--nb-shade), 0 8px 14px -6px var(--nb-shade); }
+.nb-photo-in img { display: block; width: 100%; pointer-events: none; -webkit-user-drag: none; }
+.nb-tape { position: absolute; left: 50%; top: -6%; width: 44%; height: 14%; min-height: 10px; transform: translateX(-50%) rotate(-3deg); background: repeating-linear-gradient(90deg, var(--nb-tape-hi) 0 6px, transparent 6px 12px), var(--nb-tape); clip-path: polygon(0 8%, 4% 0, 9% 10%, 14% 0, 19% 8%, 100% 0, 100% 92%, 96% 100%, 91% 90%, 86% 100%, 80% 92%, 0 100%); }
+.nb-tape.t2 { left: 88%; top: 82%; width: 30%; transform: translateX(-50%) rotate(-38deg); }
+.nb-sticky { aspect-ratio: 1; padding: calc(var(--w) * 0.009cqw) calc(var(--w) * 0.009cqw) calc(var(--w) * 0.007cqw); color: var(--nb-sticky-ink); font: 700 calc(var(--w) * 0.0145cqw) / 1.15 'Caveat', 'Segoe Print', 'Bradley Hand', cursive; background: linear-gradient(180deg, var(--nb-shine), transparent 22%), var(--sticky); box-shadow: 0 1px 1px var(--nb-shade), 0 10px 12px -8px var(--nb-shade-deep); }
+.nb-sticky[data-color='yellow'], .nb-ghost-sticky[data-color='yellow'], .nb-pad[data-color='yellow'], .nb-sw[data-color='yellow'] { --sticky: var(--nb-sticky-yellow); }
+.nb-sticky[data-color='pink'], .nb-ghost-sticky[data-color='pink'], .nb-pad[data-color='pink'], .nb-sw[data-color='pink'] { --sticky: var(--nb-sticky-pink); }
+.nb-sticky[data-color='mint'], .nb-ghost-sticky[data-color='mint'], .nb-pad[data-color='mint'], .nb-sw[data-color='mint'] { --sticky: var(--nb-sticky-mint); }
+.nb-sticky[data-color='blue'], .nb-ghost-sticky[data-color='blue'], .nb-pad[data-color='blue'], .nb-sw[data-color='blue'] { --sticky: var(--nb-sticky-blue); }
+/* the curled corner */
+.nb-sticky::after { content: ''; position: absolute; right: 0; bottom: 0; width: 18%; height: 18%; background: linear-gradient(135deg, transparent 48%, var(--nb-sticky-curl) 50%, var(--nb-shine)); pointer-events: none; }
+.nb-sticky-txt { display: block; width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; border: 0; background: none; color: inherit; font: inherit; resize: none; outline: none; }
+textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto; user-select: text; -webkit-user-select: text; }
+
+/* ---------- the overlay: the open pages' layers above the ribbon (z 9800), while the book is at rest ---------- */
+.nb-over { position: absolute; inset: 0; z-index: 9850; pointer-events: none; }
+.nb-scene.nb-moving .nb-over, .nb-book.closed ~ .nb-over { visibility: hidden; }
+/* the copy inside the leaf hides while the overlay draws that page, and shows while it turns */
+.nb-scene:not(.nb-moving) .nb-face.nb-on > .nb-layer { visibility: hidden; }
+.nb-pane { position: absolute; top: 0; height: 100%; left: 0; width: 100%; container-type: inline-size; }
+.nb-over.two .nb-pane.l { width: 50%; }
+.nb-over.two .nb-pane.r { left: 50%; width: 50%; }
+.nb-over:not(.drawing) .nb-item { pointer-events: auto; cursor: grab; touch-action: none; }
+.nb-over.nb-holding .nb-item { cursor: grabbing; }
+.nb-over.nb-holding .nb-item[data-id] { transition: none; }
+/* with a drawing tool the page is covered but for its outer edge, where it still turns */
+.nb-draw { position: absolute; top: 0; bottom: 0; left: 0; right: var(--turn-edge, 40px); pointer-events: auto; touch-action: none; cursor: crosshair; }
+.nb-pane.l .nb-draw { left: var(--turn-edge, 40px); right: 0; }
+.nb-draw.eraser { cursor: cell; }
+
+/* a selected thing: dashed ring, round turn-and-resize handle, ×, and a sticky note's colours */
+.nb-chrome { top: calc((var(--y) - var(--sy, 0)) * 0.1cqw); pointer-events: none; }
+.nb-ring { position: absolute; inset: -8px; border: 1.5px dashed var(--nb-sel); border-radius: 4px; }
+.nb-h { position: absolute; display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--nb-handle); color: var(--nb-handle-ink); font: 600 15px/1 system-ui, sans-serif; box-shadow: 0 2px 6px var(--nb-shade); pointer-events: auto; touch-action: none; cursor: pointer; }
+.nb-h::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; } /* a 46 px target */
+.nb-h.rot { right: -22px; bottom: -22px; cursor: nwse-resize; }
+.nb-h.del { right: -22px; top: -22px; background: var(--nb-handle-del); }
+.nb-h.write { left: -22px; top: -22px; }
+.nb-swatches { position: absolute; left: 50%; bottom: -50px; display: flex; flex-wrap: nowrap; width: max-content; gap: 0; transform: translateX(-50%); pointer-events: auto; }
+.nb-sw { flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; touch-action: none; cursor: pointer; }
+.nb-sw::before { content: ''; display: block; width: 24px; height: 24px; margin: auto; border-radius: 50%; border: 2px solid var(--nb-photo); background: var(--sticky); box-shadow: 0 1px 4px var(--nb-shade-deep); }
+.nb-sw.on::before { outline: 2px solid var(--nb-handle); outline-offset: 1px; }
+
+/* ---------- the tool tray: slim, at the bottom ---------- */
+.nb-tray-wrap { position: absolute; z-index: 9900; left: 50%; bottom: calc(4px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 6px; transform: translateX(-50%); }
+.nb-tray, .nb-inks { display: flex; align-items: center; gap: 2px; padding: 6px; border-radius: 18px; background: var(--nb-tray); color: var(--nb-tray-ink); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 10px 30px var(--nb-shade); }
+.nb-inks { position: absolute; bottom: calc(100% + 6px); padding: 4px; border-radius: 14px; }
+.nb-tray button, .nb-inks button { display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; cursor: pointer; }
+.nb-tray button.on { background: var(--nb-tray-on); color: var(--nb-tray-on-ink); }
+.nb-tray svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nb-tray button:focus-visible, .nb-inks button:focus-visible { outline: 2px solid var(--nb-tray-ink); outline-offset: -2px; }
+.nb-sep { flex: none; width: 1px; height: 28px; margin: 0 4px; background: var(--nb-tray-line); }
+.nb-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; }
+.nb-dot[data-c='ink'] { --c: var(--nb-c-ink); }
+.nb-dot[data-c='black'] { --c: var(--nb-c-black); }
+.nb-dot[data-c='red'] { --c: var(--nb-c-red); }
+.nb-dot[data-c='green'] { --c: var(--nb-c-green); }
+.nb-dot[data-c='yellow'] { --c: var(--nb-c-yellow); }
+.nb-dot[data-c='pink'] { --c: var(--nb-c-pink); }
+.nb-dot[data-c='mint'] { --c: var(--nb-c-mint); }
+.nb-dot { background: var(--c); }
+.nb-inks button.on .nb-dot { border-color: var(--nb-tray-on-ink); box-shadow: 0 0 0 2px var(--c); }
+@media (max-width: 400px) {
+  .nb-tray { gap: 0; padding: 5px; }
+  .nb-tray button { width: 42px; }
+  .nb-sep { margin: 0 2px; }
+}
+
+/* ---------- the pocket: pictures and sticky-note pads, sliding out from the left ---------- */
+.nb-pocket { position: absolute; z-index: 9880; left: 0; top: 0; bottom: 0; width: min(240px, 70vw); padding: calc(12px + env(safe-area-inset-top)) 14px 96px calc(14px + env(safe-area-inset-left)); overflow-y: auto; overscroll-behavior: contain; color: var(--nb-pocket-ink); background: linear-gradient(90deg, var(--nb-pocket), var(--nb-pocket-hi)); box-shadow: 8px 0 24px var(--nb-shade); transform: translateX(-105%); transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.nb-pocket.open { transform: none; }
+.nb-pocket-head { display: flex; align-items: center; justify-content: space-between; }
+.nb-pocket h4 { margin: 4px 0 8px; font: 700 13px system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.8; }
+.nb-pocket-x { min-width: 44px; min-height: 44px; margin-right: -8px; padding: 0; border: 0; background: none; color: inherit; font-size: 1.5rem; }
+.nb-clips { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; margin-bottom: 18px; }
+.nb-clip { min-height: 44px; padding: 4px 4px 7px; border: 0; border-radius: 0; background: var(--nb-photo); box-shadow: 0 3px 8px var(--nb-shade-deep); cursor: grab; touch-action: none; transform: rotate(-3deg); }
+.nb-clip:nth-child(even) { transform: rotate(2.5deg); }
+.nb-clip img { display: block; width: 100%; pointer-events: none; }
+.nb-pads { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.nb-pad { position: relative; aspect-ratio: 1; min-height: 44px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
+.nb-pad span { position: absolute; inset: 0; background: var(--sticky); box-shadow: 0 1px 1px var(--nb-shade); }
+.nb-pad span:nth-child(1) { transform: translate(3px, 3px); filter: brightness(0.9); }
+.nb-pad span:nth-child(2) { transform: translate(1.5px, 1.5px); filter: brightness(0.95); }
+.nb-pad span:nth-child(3) { background: linear-gradient(180deg, var(--nb-shine), transparent 30%), var(--sticky); }
+.nb-pocket-hint { margin: 14px 0 0; font-size: 12px; opacity: 0.75; }
+
+/* something carried out of the pocket */
+.nb-ghost { position: fixed; z-index: 1000; pointer-events: none; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); filter: drop-shadow(0 22px 20px var(--nb-shade-deep)); }
+.nb-ghost.back { opacity: 0; transition: left 0.3s, top 0.3s, opacity 0.3s; }
+.nb-ghost.peel { animation: nb-peel 0.25s ease-out; transform-origin: 50% 0; }
+@keyframes nb-peel { from { transform: translate(-50%, -50%) perspective(400px) rotateX(-35deg); } }
+.nb-ghost-sticky { aspect-ratio: 1; background: linear-gradient(180deg, var(--nb-shine), transparent 22%), var(--sticky); }
+
+/* the layout: the tray sits under the book */
+.nb-scene:not(.float) .nb-ctl { padding-bottom: calc(14px + 62px); }
+.nb-scene.float .nb-ctl input { width: max(0px, min(320px, 38vw, calc(50vw - 305px))); }
+.nb-scene.short .nb-ctl input { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-item.drop, .nb-ghost.peel { animation: none; }
+  .nb-pocket, .nb-ghost.back { transition: none; }
+}
+textarea.nb-sticky-txt:focus-visible { outline: none; }
+/* one page (a phone): the ink colours sit over the slider while drawing */
+.nb-scene.drawing:not(.float) .nb-ctl input { visibility: hidden; }

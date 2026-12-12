@@ -1,0 +1,144 @@
+// The open notebook's layer helpers (web/src/features/notebooks/layer-model.ts, D79 step 4): page
+// units, ink smoothing, the eraser, two-finger moves, the server's limits and picture sizes.
+import { describe, expect, it } from 'vitest';
+import {
+  addPoint,
+  clampPose,
+  clippings,
+  fitSide,
+  handleTurn,
+  itemId,
+  normalize,
+  onItem,
+  pathD,
+  roomFor,
+  shrinkTries,
+  snapAngle,
+  steadyHighlight,
+  toScreen,
+  toUnits,
+  touchesStroke,
+  twoFinger,
+  type Layer,
+  type Pt,
+} from '../web/src/features/notebooks/layer-model';
+
+const close = (a: number, b: number) => expect(a).toBeCloseTo(b, 6);
+
+describe('page units', () => {
+  const box = { left: 100, top: 50, width: 400 };
+  it('maps the page width to 0..1000 and y in the same units', () => {
+    expect(toUnits(100, 50, box)).toEqual([0, 0]);
+    expect(toUnits(500, 50, box)).toEqual([1000, 0]);
+    expect(toUnits(300, 450, box)).toEqual([500, 1000]);
+  });
+  it('moves with the page content when it has scrolled', () => {
+    expect(toUnits(300, 50, box, 250)).toEqual([500, 250]);
+    const p: Pt = [420, 1777];
+    const [x, y] = toScreen(p, box, 300);
+    const back = toUnits(x, y, box, 300);
+    close(back[0], p[0]);
+    close(back[1], p[1]);
+  });
+});
+
+describe('ink', () => {
+  it('skips points too close to the last and keeps them on the page', () => {
+    const pts: Pt[] = [];
+    expect(addPoint(pts, [10, 10])).toBe(true);
+    expect(addPoint(pts, [11, 11])).toBe(false);
+    expect(addPoint(pts, [20, 10])).toBe(true);
+    addPoint(pts, [-50, 30000]);
+    expect(pts[2]).toEqual([0, 20000]);
+  });
+  it('smooths through midpoints', () => {
+    expect(pathD([[0, 0]])).toBe('M0 0l0.1 0');
+    expect(pathD([[0, 0], [10, 0]])).toBe('M0 0L10 0');
+    expect(pathD([[0, 0], [10, 10], [20, 0]])).toBe('M0 0Q10 10 15 5L20 0');
+  });
+  it('keeps a highlighter near the line it started on', () => {
+    expect(steadyHighlight([0, 100], [300, 200])).toEqual([300, 125]);
+  });
+  it('rubs out a stroke the eraser touches, and not one it misses', () => {
+    const s = { id: 'a', kind: 'pen' as const, c: 'ink' as const, w: 4, pts: [[0, 0], [100, 0]] as Pt[] };
+    expect(touchesStroke(s, [50, 10])).toBe(true);
+    expect(touchesStroke(s, [50, 40])).toBe(false);
+    expect(touchesStroke({ ...s, pts: [[0, 0]] }, [5, 5])).toBe(true);
+  });
+});
+
+describe('moving things', () => {
+  const start = { x: 500, y: 500, w: 300, rot: 0 };
+  it('two fingers moving together move the thing', () => {
+    const p = twoFinger(start, [400, 500], [600, 500], [450, 600], [650, 600]);
+    close(p.x, 550);
+    close(p.y, 600);
+    close(p.w, 300);
+    close(p.rot, 0);
+  });
+  it('spreading grows it and twisting turns it about the fingers', () => {
+    const p = twoFinger(start, [400, 500], [600, 500], [500, 300], [500, 700]);
+    close(p.w, 600);
+    close(p.rot, 90);
+    close(p.x, 500);
+    close(p.y, 500);
+  });
+  it('the handle grows and turns about the centre', () => {
+    const p = handleTurn(start, [600, 500], [500, 700]);
+    close(p.w, 600);
+    close(p.rot, 90);
+  });
+  it('snaps near straight and keeps sizes and places sensible', () => {
+    expect(snapAngle(2)).toBe(0);
+    expect(snapAngle(91.5)).toBe(90);
+    expect(snapAngle(190)).toBe(-170);
+    expect(clampPose('sticky', { x: -20, y: -5, w: 5, rot: 0 })).toEqual({ x: 0, y: 0, w: 120, rot: 0 });
+    expect(clampPose('img', { x: 2000, y: 50, w: 5000, rot: 45 }).w).toBe(1100);
+  });
+  it('finds a point on a turned thing', () => {
+    const it = { x: 500, y: 500, w: 400, rot: 90 };
+    expect(onItem(it, 100, [500, 680])).toBe(true); // along its (now upright) length
+    expect(onItem(it, 100, [680, 500])).toBe(false);
+  });
+});
+
+describe('layers', () => {
+  it('drops what cannot be drawn and fills in defaults', () => {
+    const l = normalize({ v: 1, strokes: [{ id: 's', kind: 'pen', c: 'purple', w: 4, pts: [[1, 2], ['x', 3]] }, { id: 't', pts: [] }], items: [{ id: 'i', kind: 'img' }, { id: 'n', kind: 'sticky', x: 10, y: 20, w: 300, rot: 3, color: 'nope' }, { kind: 'banana' }] });
+    expect(l.strokes).toEqual([{ id: 's', kind: 'pen', c: 'ink', w: 4, pts: [[1, 2]] }]);
+    expect(l.items).toEqual([{ id: 'n', kind: 'sticky', x: 10, y: 20, w: 300, rot: 3, text: '', color: 'yellow' }]);
+  });
+  it('makes short ids that sort by time', () => {
+    const a = itemId(1_000);
+    const b = itemId(1_000);
+    const c = itemId(2_000_000_000_000);
+    expect(a < b && b < c).toBe(true);
+    expect(c.length).toBeLessThanOrEqual(16);
+  });
+  it('lists the pictures once each, newest first', () => {
+    const l = (items: { id: string; src: string }[]): Layer => ({ v: 1, strokes: [], items: items.map((i) => ({ ...i, kind: 'img' as const, x: 0, y: 0, w: 500, rot: 0 })) });
+    expect(clippings([l([{ id: 'a1', src: 'A' }, { id: 'a3', src: 'B' }]), l([{ id: 'a2', src: 'C' }, { id: 'a4', src: 'A' }])])).toEqual(['A', 'B', 'C']);
+  });
+  it('keeps to the server’s limits', () => {
+    const l: Layer = { v: 1, strokes: [], items: [] };
+    for (let i = 0; i < 12; i++) l.items.push({ id: `p${i}`, kind: 'img', x: 0, y: 0, w: 500, rot: 0, src: 'data:image/webp;base64,AA' });
+    expect(roomFor(l, { kind: 'sticky' })).toBeNull();
+    expect(roomFor(l, { kind: 'img', src: 'x' })).toMatch(/12 pictures/);
+    expect(roomFor({ v: 1, strokes: [], items: [] }, { kind: 'img', src: 'x'.repeat(1_900_000) })).toMatch(/full/);
+  });
+});
+
+describe('picture sizes', () => {
+  it('fits the long side to 1600 and leaves small pictures alone', () => {
+    expect(fitSide(4000, 3000)).toEqual({ w: 1600, h: 1200 });
+    expect(fitSide(900, 3600)).toEqual({ w: 400, h: 1600 });
+    expect(fitSide(800, 600)).toEqual({ w: 800, h: 600 });
+  });
+  it('tries lower quality first, then smaller and smaller', () => {
+    const t = shrinkTries(4000, 3000);
+    expect(t[0]).toEqual({ w: 1600, h: 1200, q: 0.8 });
+    expect(t[1]).toEqual({ w: 1600, h: 1200, q: 0.65 });
+    for (let i = 2; i < t.length; i++) expect(t[i].w).toBeLessThan(t[i - 1].w);
+    expect(t[t.length - 1].w).toBeLessThanOrEqual(240);
+  });
+});

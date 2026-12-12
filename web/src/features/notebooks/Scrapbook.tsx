@@ -1,0 +1,760 @@
+// Writing, sticking and pasting on notebook pages (D79, step 4; mock-up docs/mockups/notebooks-scrapbook.html,
+// after the 2009 Courier concept): a slim tool tray (hand, pen, highlighter, eraser | sticky note,
+// picture, pocket | undo), a pocket of the notebook's pictures and sticky-note pads, and the open
+// pages' layers drawn in an overlay above the ribbon while the book is at rest.
+//
+// Gestures (no stylus logic):
+// - Hand: one finger or the mouse turns pages on paper (as before) and moves the thing it lands
+//   on; a tap selects a thing (its round handle turns and resizes it, × removes it), a double tap
+//   writes on a sticky note.
+// - Pen, highlighter, eraser: one finger or the mouse draws; a page then turns only from its outer
+//   edge (a 40 px strip) or the ‹ › buttons.
+// - Two fingers on a photo or a sticky note move, pinch and twist it, whatever the tool.
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { say } from '../../core/api';
+import {
+  addPoint,
+  clampPose,
+  clippings,
+  handleTurn,
+  HIGHLIGHTS,
+  HL_W,
+  itemId,
+  LIMITS,
+  onItem,
+  roomFor,
+  PEN_W,
+  PENS,
+  startWidth,
+  steadyHighlight,
+  STICKIES,
+  tilt,
+  toUnits,
+  topZ,
+  touchesStroke,
+  twoFinger,
+  pathD,
+  type Ink,
+  type Item,
+  type Layer,
+  type Pose,
+  type Pt,
+  type StickyColor,
+  type Stroke,
+} from './layer-model';
+import { useLayers, type LayerStore } from './layer-store';
+import { LayerView, poseStyle } from './Layer';
+import { shrinkImage } from './shrink';
+import './scrapbook.css';
+
+export type Tool = 'hand' | 'pen' | 'hl' | 'eraser';
+type Sel = { key: string; id: string } | null;
+/** An open page the overlay draws: its layer key (null: Contents, New page or blank) and side. */
+export type Pane = { key: string | null; side: 'l' | 'r' };
+
+/** The state the overlay, the tray and the pocket share (one per open book). */
+export function useScrap(store: LayerStore) {
+  const [tool, setTool] = useState<Tool>('hand');
+  const [pen, setPen] = useState<Ink>('ink');
+  const [hl, setHl] = useState<Ink>('yellow');
+  const [sel, setSel] = useState<Sel>(null);
+  const [editing, setEditing] = useState<Sel>(null);
+  const [pocket, setPocket] = useState(false);
+  const [dropId, setDropId] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const dropTimer = useRef(0);
+  const panes = useRef<Pane[]>([]);
+  const putDownAt = useRef(0);
+  return {
+    store,
+    tool,
+    setTool: (t: Tool) => (setTool(t), setSel(null), setEditing(null)),
+    pen,
+    setPen,
+    hl,
+    setHl,
+    sel,
+    setSel,
+    editing,
+    setEditing,
+    pocket,
+    setPocket,
+    dropId,
+    root,
+    panes,
+    putDownAt,
+    /** The page element of a layer key in the overlay. */
+    paneEl: (key: string) => root.current?.querySelector<HTMLElement>(`.nb-pane[data-key="${CSS.escape(key)}"]`) ?? null,
+    /** Show a new thing landing. */
+    dropped(id: string) {
+      setDropId(id);
+      clearTimeout(dropTimer.current);
+      dropTimer.current = window.setTimeout(() => setDropId(null), 600);
+    },
+  };
+}
+export type Scrap = ReturnType<typeof useScrap>;
+
+const boxOf = (el: HTMLElement) => el.getBoundingClientRect();
+const unitsAt = (s: Scrap, key: string, x: number, y: number): Pt | null => {
+  const el = s.paneEl(key);
+  return el ? toUnits(x, y, boxOf(el), s.store.scrollOf(key)) : null;
+};
+/** The open page (with a layer) under a point on screen. */
+function paneAt(s: Scrap, x: number, y: number): string | null {
+  for (const el of s.root.current?.querySelectorAll<HTMLElement>('.nb-pane[data-key]') ?? []) {
+    const r = boxOf(el);
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return el.dataset.key!;
+  }
+  return null;
+}
+/** The page new things go on: the selected thing's, else the right page, else the left. */
+function targetPane(s: Scrap): string | null {
+  if (s.sel && s.panes.current.some((p) => p.key === s.sel!.key)) return s.sel.key;
+  const withKey = s.panes.current.filter((p) => p.key);
+  return (withKey.find((p) => p.side === 'r') ?? withKey[0])?.key ?? null;
+}
+/** The middle of what shows of a page, in page units. */
+function middleOf(s: Scrap, key: string): Pt {
+  const el = s.paneEl(key);
+  const sy = s.store.scrollOf(key);
+  if (!el) return [500, 600 + sy];
+  const r = boxOf(el);
+  return [500, sy + (r.height / r.width) * 500];
+}
+
+/** Put a new thing on a page, show it landing and select it (a new sticky note opens for writing). */
+export function putItem(s: Scrap, key: string, it: Omit<Item, 'id' | 'z'>) {
+  const layer = s.store.layer(key);
+  const full = roomFor(layer, it);
+  if (full) return say(full);
+  const item: Item = { ...it, ...clampPose(it.kind, it), id: itemId(), z: topZ(layer.items) + 1 };
+  s.store.edit([key], () => layer.items.push(item));
+  s.setSel({ key, id: item.id });
+  s.dropped(item.id);
+  if (item.kind === 'sticky' && !item.text) window.setTimeout(() => s.setEditing({ key, id: item.id }), 450);
+}
+const newSticky = (at: Pt, color: StickyColor): Omit<Item, 'id' | 'z'> => ({ kind: 'sticky', x: at[0], y: at[1], w: startWidth('sticky'), rot: tilt(4), color, text: '' });
+const newPhoto = (at: Pt, src: string): Omit<Item, 'id' | 'z'> => ({ kind: 'img', x: at[0], y: at[1], w: startWidth('img'), rot: tilt(5), src, tape: Math.random() < 0.5 ? 1 : 2 });
+
+/** Pictures from the device or the clipboard: shrunk, then put on the page. */
+export async function addPicture(s: Scrap, file: Blob, key = targetPane(s), at?: Pt) {
+  if (!key) return say('Turn to a page to put a picture on it.');
+  const src = await shrinkImage(file);
+  if (!src) return say('That picture could not be read.', 'error');
+  putItem(s, key, newPhoto(at ?? middleOf(s, key), src));
+}
+
+/** A page's layer drawn in its leaf, so it turns with the page (hidden by CSS while the overlay shows it). */
+export function LeafLayer({ store, k }: { store: LayerStore; k: string }) {
+  useLayers(store, k);
+  if (!store.has(k)) return null;
+  return <LayerView layer={store.layer(k)} scrollY={store.scrollOf(k)} />;
+}
+
+// ---------- the overlay: the open pages' layers above the ribbon ----------
+
+type Act =
+  | { kind: 'stroke'; pid: number; key: string; stroke: Stroke; path: SVGPathElement }
+  | { kind: 'erase'; pid: number; key: string; step: ReturnType<LayerStore['begin']> }
+  | { kind: 'move'; pid: number; key: string; item: Item; step: ReturnType<LayerStore['begin']>; grab: Pt; from: Pt; moved: boolean }
+  | { kind: 'turn'; pid: number; key: string; item: Item; step: ReturnType<LayerStore['begin']>; start: Pose; from: Pt }
+  | { kind: 'two'; pids: [number, number]; key: string; item: Item; step: ReturnType<LayerStore['begin']>; start: Pose; a: [Pt, Pt]; at: Map<number, [number, number]> }
+  | { kind: 'idle'; pids: Set<number> };
+
+export function LayerOverlay({ s, panes, double }: { s: Scrap; panes: Pane[]; double: boolean }) {
+  const { store, tool } = s;
+  useLayers(store);
+  const [, bump] = useState(0);
+  const act = useRef<Act | null>(null);
+  const lastTap = useRef<{ id: string; t: number }>({ id: '', t: 0 });
+  s.panes.current = panes;
+
+  /** Show a thing's new pose without re-rendering (it and its selection ring). */
+  const poseDom = (it: Item) => {
+    for (const el of s.root.current?.querySelectorAll<HTMLElement>(`[data-id="${it.id}"], [data-chrome="${it.id}"]`) ?? []) {
+      el.style.setProperty('--x', String(it.x));
+      el.style.setProperty('--y', String(it.y));
+      el.style.setProperty('--w', String(it.w));
+      el.style.setProperty('--rot', `${it.rot}deg`);
+    }
+  };
+  const setPose = (it: Item, p: Pose) => {
+    Object.assign(it, clampPose(it.kind, p));
+    poseDom(it);
+  };
+  const find = (key: string, id: string) => store.layer(key).items.find((i) => i.id === id);
+  /** The thing under a point (the top one), by its shape on the page. */
+  const itemAt = (key: string, p: Pt): Item | null => {
+    const items = [...store.layer(key).items].sort((a, b) => (b.z ?? 0) - (a.z ?? 0));
+    const pane = s.paneEl(key);
+    for (const it of items) {
+      const el = pane?.querySelector<HTMLElement>(`[data-id="${it.id}"]`);
+      const h = el ? (el.offsetHeight / el.offsetWidth) * it.w : it.w;
+      if (onItem(it, h, p, 12)) return it;
+    }
+    return null;
+  };
+  const toFront = (key: string, it: Item) => {
+    const top = topZ(store.layer(key).items);
+    if ((it.z ?? 0) < top || store.layer(key).items.filter((x) => (x.z ?? 0) === top).length > 1) it.z = top + 1;
+  };
+
+  // Pointer moves and ends are followed on the window, so they are not lost when a thing moves
+  // to the other page (and its element with it) or the finger leaves the overlay.
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const a = act.current;
+      if (!a) return;
+      if (a.kind === 'two') {
+        if (!a.at.has(e.pointerId)) return;
+        a.at.set(e.pointerId, [e.clientX, e.clientY]);
+        const b1 = a.at.get(a.pids[0])!;
+        const b2 = a.at.get(a.pids[1])!;
+        const u1 = unitsAt(s, a.key, b1[0], b1[1]);
+        const u2 = unitsAt(s, a.key, b2[0], b2[1]);
+        if (u1 && u2) setPose(a.item, twoFinger(a.start, a.a[0], a.a[1], u1, u2));
+        return;
+      }
+      if (a.kind === 'idle' || e.pointerId !== a.pid) return;
+      e.preventDefault();
+      if (a.kind === 'stroke') {
+        const evs = e.getCoalescedEvents?.() ?? [];
+        let grew = false;
+        for (const ce of evs.length ? evs : [e]) {
+          const p = unitsAt(s, a.key, ce.clientX, ce.clientY);
+          if (p) grew = addPoint(a.stroke.pts, a.stroke.kind === 'hl' ? steadyHighlight(a.stroke.pts[0], p) : p) || grew;
+        }
+        if (grew) a.path.setAttribute('d', pathD(a.stroke.pts));
+        // A very long stroke is kept as several (the server takes up to 2000 points in one).
+        if (a.stroke.pts.length >= LIMITS.points - 50) {
+          const done = a.stroke;
+          store.edit([a.key], () => store.layer(a.key).strokes.push(done));
+          const old = a.path;
+          requestAnimationFrame(() => requestAnimationFrame(() => old.remove()));
+          a.stroke = { ...done, id: itemId(), pts: [done.pts[done.pts.length - 1]] };
+          a.path = old.cloneNode() as SVGPathElement;
+          old.parentNode?.append(a.path);
+        }
+      } else if (a.kind === 'erase') {
+        const p = unitsAt(s, a.key, e.clientX, e.clientY);
+        if (p) erase(a.key, p);
+      } else if (a.kind === 'move') {
+        if (!a.moved && Math.hypot(e.clientX - a.from[0], e.clientY - a.from[1]) < 5) return;
+        if (!a.moved) toFront(a.key, a.item);
+        a.moved = true;
+        s.root.current?.classList.add('nb-holding');
+        // Across the gutter: the thing goes over to the other page.
+        const over = paneAt(s, e.clientX, e.clientY);
+        if (over && over !== a.key) {
+          store.join(a.step, over);
+          const from = store.layer(a.key);
+          from.items = from.items.filter((i) => i !== a.item);
+          const to = store.layer(over);
+          a.item.z = topZ(to.items) + 1;
+          to.items.push(a.item);
+          a.key = over;
+          s.setSel({ key: over, id: a.item.id });
+          bump((n) => n + 1);
+        }
+        const p = unitsAt(s, a.key, e.clientX, e.clientY);
+        if (p) setPose(a.item, { ...a.item, x: p[0] - a.grab[0], y: p[1] - a.grab[1] });
+      } else if (a.kind === 'turn') {
+        const p = unitsAt(s, a.key, e.clientX, e.clientY);
+        if (p) setPose(a.item, handleTurn(a.start, a.from, p));
+      }
+    };
+    const up = (e: PointerEvent) => {
+      const a = act.current;
+      if (!a) return;
+      if (a.kind === 'idle') {
+        a.pids.delete(e.pointerId);
+        if (!a.pids.size) act.current = null;
+        return;
+      }
+      if (a.kind === 'two') {
+        if (!a.at.has(e.pointerId)) return;
+        store.end(a.step);
+        // The finger still down does nothing until it lifts too.
+        act.current = { kind: 'idle', pids: new Set(a.pids.filter((p) => p !== e.pointerId)) };
+        return;
+      }
+      if (e.pointerId !== a.pid) return;
+      act.current = null;
+      s.root.current?.classList.remove('nb-holding');
+      if (a.kind === 'stroke') {
+        const path = a.path;
+        if (e.type === 'pointerup') store.edit([a.key], () => store.layer(a.key).strokes.push(a.stroke));
+        requestAnimationFrame(() => requestAnimationFrame(() => path.remove()));
+      } else if (a.kind === 'erase' || a.kind === 'turn') store.end(a.step);
+      else if (a.kind === 'move') {
+        if (a.moved) return void store.end(a.step);
+        // A tap: selected already; a second tap soon after writes on a sticky note.
+        const now = performance.now();
+        if (a.item.kind === 'sticky' && lastTap.current.id === a.item.id && now - lastTap.current.t < 350) {
+          lastTap.current = { id: '', t: 0 };
+          s.setEditing({ key: a.key, id: a.item.id });
+        } else lastTap.current = { id: a.item.id, t: now };
+      }
+    };
+    // A second finger while one is down on a thing (or drawing): two fingers move, pinch and twist
+    // the thing, whatever the tool. Taken before the book sees it.
+    const second = (e: PointerEvent) => {
+      const a = act.current;
+      if (e.pointerType !== 'touch' || !a || a.kind === 'two') return;
+      if (a.kind === 'idle') {
+        a.pids.add(e.pointerId);
+        return void e.stopPropagation();
+      }
+      if (e.pointerId === a.pid) return;
+      e.stopPropagation();
+      e.preventDefault();
+      let key = a.key;
+      let item: Item | null = null;
+      let first: [number, number] | null = null;
+      if (a.kind === 'move' || a.kind === 'turn') {
+        if (a.kind === 'move' && a.moved) store.end(a.step);
+        if (a.kind === 'turn') store.end(a.step);
+        item = a.item;
+        first = lastAt.current.get(a.pid) ?? null;
+      } else {
+        // Drawing: the stroke so far is dropped, two fingers never draw.
+        if (a.kind === 'stroke') a.path.remove();
+        else store.end(a.step);
+        first = lastAt.current.get(a.pid) ?? null;
+        const p1 = first && unitsAt(s, key, first[0], first[1]);
+        const p2 = unitsAt(s, key, e.clientX, e.clientY);
+        item = (p1 && itemAt(key, p1)) || (p2 && itemAt(key, p2)) || (p1 && p2 && itemAt(key, [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2])) || null;
+        if (!item) {
+          const other = paneAt(s, e.clientX, e.clientY);
+          const p = other && unitsAt(s, other, e.clientX, e.clientY);
+          if (other && p && (item = itemAt(other, p))) key = other;
+        }
+      }
+      s.root.current?.classList.remove('nb-holding');
+      if (!item || !first) return void (act.current = { kind: 'idle', pids: new Set([a.pid, e.pointerId]) });
+      const a1 = unitsAt(s, key, first[0], first[1]);
+      const a2 = unitsAt(s, key, e.clientX, e.clientY);
+      if (!a1 || !a2) return void (act.current = { kind: 'idle', pids: new Set([a.pid, e.pointerId]) });
+      const step = store.begin(key);
+      toFront(key, item);
+      s.setSel({ key, id: item.id });
+      act.current = { kind: 'two', pids: [a.pid, e.pointerId], key, item, step, start: { x: item.x, y: item.y, w: item.w, rot: item.rot }, a: [a1, a2], at: new Map([[a.pid, first], [e.pointerId, [e.clientX, e.clientY]]]) };
+    };
+    // With something selected (or being written on), a press on the page puts it down: a tap
+    // then does not open the page (Book.tsx reads `putDownAt`), a swipe still turns it.
+    const putDown = (e: PointerEvent) => {
+      if ((!s.sel && !s.editing) || act.current) return;
+      const t = e.target as HTMLElement;
+      if (!t.closest?.('.nb-book') || t.closest('.nb-over')) return;
+      s.putDownAt.current = performance.now();
+      s.setSel(null);
+      if (s.editing) (document.activeElement as HTMLElement | null)?.blur();
+    };
+    // Where each pointer is now (the first finger of a two-finger gesture).
+    const track = (e: PointerEvent) => lastAt.current.set(e.pointerId, [e.clientX, e.clientY]);
+    const forget = (e: PointerEvent) => lastAt.current.delete(e.pointerId);
+    addEventListener('pointerdown', second, true);
+    addEventListener('pointerdown', putDown, true);
+    addEventListener('pointerdown', track, true);
+    addEventListener('pointermove', track, true);
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+    addEventListener('pointerup', forget);
+    addEventListener('pointercancel', forget);
+    return () => {
+      removeEventListener('pointerdown', second, true);
+      removeEventListener('pointerdown', putDown, true);
+      removeEventListener('pointerdown', track, true);
+      removeEventListener('pointermove', track, true);
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      removeEventListener('pointerup', forget);
+      removeEventListener('pointercancel', forget);
+    };
+  }, [s]);
+  const lastAt = useRef(new Map<number, [number, number]>());
+
+  const erase = (key: string, p: Pt) => {
+    const layer = store.layer(key);
+    const keep = layer.strokes.filter((st) => !touchesStroke(st, p));
+    if (keep.length === layer.strokes.length) return;
+    layer.strokes = keep;
+    bump((n) => n + 1);
+  };
+
+  const onDown = (e: PointerEvent) => {
+    if (e.button > 0 || act.current) return;
+    const t = e.target as HTMLElement;
+    if (t.closest('textarea')) return;
+    const paneEl = t.closest<HTMLElement>('.nb-pane[data-key]');
+    const key = paneEl?.dataset.key;
+    if (!key) return;
+    const swatch = t.closest<HTMLElement>('[data-color-pick]');
+    const handle = t.closest<HTMLElement>('[data-h]');
+    const sel = s.sel;
+    if (swatch && sel) {
+      e.stopPropagation();
+      const it = find(sel.key, sel.id);
+      if (it) store.edit([sel.key], () => (it.color = swatch.dataset.colorPick as StickyColor));
+      return;
+    }
+    if (handle?.dataset.h === 'del' && sel) {
+      e.stopPropagation();
+      const layer = store.layer(sel.key);
+      store.edit([sel.key], () => (layer.items = layer.items.filter((i) => i.id !== sel.id)));
+      s.setSel(null);
+      return;
+    }
+    const p = unitsAt(s, key, e.clientX, e.clientY);
+    if (!p) return;
+    if (handle?.dataset.h === 'rot' && sel) {
+      const it = find(sel.key, sel.id);
+      if (!it) return;
+      e.preventDefault();
+      act.current = { kind: 'turn', pid: e.pointerId, key: sel.key, item: it, step: store.begin(sel.key), start: { x: it.x, y: it.y, w: it.w, rot: it.rot }, from: unitsAt(s, sel.key, e.clientX, e.clientY)! };
+      return;
+    }
+    if (t.closest('.nb-draw')) {
+      e.preventDefault();
+      if (s.sel) s.setSel(null);
+      if (s.editing) s.setEditing(null);
+      if (tool === 'eraser') {
+        act.current = { kind: 'erase', pid: e.pointerId, key, step: store.begin(key) };
+        erase(key, p);
+        return;
+      }
+      if (store.layer(key).strokes.length >= LIMITS.strokes) return say('This page cannot take more ink: rub some out, or write on another page.');
+      const hlOn = tool === 'hl';
+      const stroke: Stroke = { id: itemId(), kind: hlOn ? 'hl' : 'pen', c: hlOn ? s.hl : s.pen, w: hlOn ? HL_W : PEN_W, pts: [] };
+      addPoint(stroke.pts, p);
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('class', stroke.kind);
+      path.setAttribute('data-c', stroke.c);
+      path.setAttribute('stroke-width', String(stroke.w));
+      path.setAttribute('d', pathD(stroke.pts));
+      paneEl!.querySelector('.nb-live')?.append(path);
+      act.current = { kind: 'stroke', pid: e.pointerId, key, stroke, path };
+      return;
+    }
+    const itemEl = t.closest<HTMLElement>('.nb-item[data-id]');
+    const it = itemEl && find(key, itemEl.dataset.id!);
+    if (it) {
+      e.preventDefault();
+      if (s.editing?.id !== it.id) s.setEditing(null);
+      s.setSel({ key, id: it.id });
+      act.current = { kind: 'move', pid: e.pointerId, key, item: it, step: store.begin(key), grab: [p[0] - it.x, p[1] - it.y], from: [e.clientX, e.clientY], moved: false };
+    }
+  };
+
+  const onText = (id: string, text: string) => {
+    const ed = s.editing;
+    s.setEditing(null);
+    if (!ed) return;
+    const it = find(ed.key, id);
+    if (it && (it.text ?? '') !== text) store.edit([ed.key], () => (it.text = text));
+  };
+
+  return (
+    <div
+      class={`nb-over ${double ? 'two' : 'one'} ${tool !== 'hand' ? 'drawing' : ''}`}
+      ref={s.root}
+      onPointerDown={onDown}
+      onDblClick={(e) => {
+        const el = (e.target as HTMLElement).closest<HTMLElement>('.nb-sticky[data-id]');
+        const key = el?.closest<HTMLElement>('.nb-pane')?.dataset.key;
+        if (el && key) s.setEditing({ key, id: el.dataset.id! });
+      }}
+    >
+      {panes.map((p) =>
+        p.key ? (
+          <div key={p.key} class={`nb-pane ${p.side}`} data-key={p.key}>
+            <LayerView layer={store.layer(p.key)} scrollY={store.scrollOf(p.key)} overlay dropId={s.dropId} editing={s.editing?.key === p.key ? s.editing.id : null} onText={onText} live />
+            {tool !== 'hand' && <div class={`nb-draw ${tool}`} />}
+            {s.sel?.key === p.key && <Chrome s={s} layer={store.layer(p.key)} id={s.sel.id} scrollY={store.scrollOf(p.key)} />}
+          </div>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+/** A selected thing's dashed ring, round turn-and-resize handle, × and (a sticky note) colours.
+ *  Drawn outside the page's clip, so the handles show at the page's edge too. */
+function Chrome({ s, layer, id, scrollY }: { s: Scrap; layer: Layer; id: string; scrollY: number }) {
+  const it = layer.items.find((i) => i.id === id);
+  const el = useRef<HTMLDivElement>(null);
+  const [h, setH] = useState(0);
+  // Its height follows the thing's own (a photo keeps its picture's shape).
+  useEffect(() => {
+    const pane = el.current?.closest('.nb-pane');
+    const item = pane?.querySelector<HTMLElement>(`.nb-item[data-id="${id}"]`);
+    if (!item) return;
+    const fit = () => setH(item.offsetHeight);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(item);
+    return () => ro.disconnect();
+  }, [id, it?.src]);
+  if (!it) return null;
+  return (
+    <div class="nb-chrome" data-chrome={id} ref={el} style={`${poseStyle(it)}; --sy: ${scrollY}; height: ${h}px`}>
+      <span class="nb-ring" />
+      <button type="button" class="nb-h rot" data-h="rot" aria-label="Turn and resize" title="Turn and resize">
+        ⟲
+      </button>
+      <button type="button" class="nb-h del" data-h="del" aria-label="Remove" title="Remove">
+        ×
+      </button>
+      {it.kind === 'sticky' && (
+        <span class="nb-swatches">
+          {STICKIES.map((c) => (
+            <button key={c} type="button" data-color-pick={c} class={`nb-sw ${it.color === c ? 'on' : ''}`} data-color={c} aria-label={`${c} note`} />
+          ))}
+        </span>
+      )}
+      {it.kind === 'sticky' && s.editing?.id !== id && (
+        <button type="button" class="nb-h write" aria-label="Write on it" title="Write on it" onClick={() => s.setEditing({ key: s.sel!.key, id })}>
+          ✎
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------- the tool tray ----------
+
+const ICON: Record<string, string> = {
+  hand: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6.5 7S5 18.5 4.5 16L3.6 13a1.5 1.5 0 0 1 2.8-1L8 14.5',
+  pen: 'M4 20l1-5L16 4l4 4L9 19l-5 1zM14 6l4 4',
+  hl: 'M9 15l-3 3H3l1.5-1.5L6 14l7-9 6 6-9 7zM3 21h18',
+  eraser: 'M7 20h12M4.5 15.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 19H8zM9 11l5 5',
+  sticky: 'M4 4h16v11l-5 5H4zM15 20v-5h5',
+  image: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 18l5-5 4 4 3-3 5 5M9 8.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z',
+  pocket: 'M3 8h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 8V5h10v3M3 12h18',
+  undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+};
+const Icon = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+const INK_NAME: Record<string, string> = { ink: 'Blue ink', black: 'Black ink', red: 'Red ink', green: 'Green ink', yellow: 'Yellow', pink: 'Pink', mint: 'Green' };
+
+export function ToolTray({ s }: { s: Scrap }) {
+  const file = useRef<HTMLInputElement>(null);
+  const tools: [Tool, string][] = [
+    ['hand', 'Hand: turn pages, move things'],
+    ['pen', 'Pen'],
+    ['hl', 'Highlighter'],
+    ['eraser', 'Eraser'],
+  ];
+  const colours = s.tool === 'pen' ? PENS : s.tool === 'hl' ? HIGHLIGHTS : null;
+  const on = s.tool === 'pen' ? s.pen : s.hl;
+  const addSticky = () => {
+    const key = targetPane(s);
+    if (!key) return say('Turn to a page to put a sticky note on it.');
+    putItem(s, key, newSticky(middleOf(s, key), 'yellow'));
+  };
+  const undo = () => {
+    s.setSel(null);
+    s.setEditing(null);
+    if (!s.store.undo()) say('Nothing to undo');
+  };
+  return (
+    <div class="nb-tray-wrap">
+      {colours && (
+        <div class="nb-inks" role="radiogroup" aria-label={s.tool === 'pen' ? 'Ink' : 'Highlighter colour'}>
+          {colours.map((c) => (
+            <button key={c} type="button" role="radio" aria-checked={on === c} class={on === c ? 'on' : ''} aria-label={INK_NAME[c]} title={INK_NAME[c]} onClick={() => (s.tool === 'pen' ? s.setPen(c) : s.setHl(c))}>
+              <span class={`nb-dot ${s.tool}`} data-c={c} />
+            </button>
+          ))}
+        </div>
+      )}
+      <div class="nb-tray" role="toolbar" aria-label="Write and stick">
+        {tools.map(([t, label]) => (
+          <button key={t} type="button" class={s.tool === t ? 'on' : ''} aria-pressed={s.tool === t} aria-label={label} title={label} onClick={() => s.setTool(t)}>
+            <Icon d={ICON[t]} />
+          </button>
+        ))}
+        <span class="nb-sep" />
+        <button type="button" aria-label="Sticky note" title="Sticky note" onClick={addSticky}>
+          <Icon d={ICON.sticky} />
+        </button>
+        <button type="button" aria-label="Picture from your device" title="Picture from your device (or paste one)" onClick={() => file.current?.click()}>
+          <Icon d={ICON.image} />
+        </button>
+        <button type="button" class={s.pocket ? 'on' : ''} aria-pressed={s.pocket} aria-label="Pocket: pictures and sticky notes" title="Pocket: pictures and sticky notes" onClick={() => s.setPocket(!s.pocket)}>
+          <Icon d={ICON.pocket} />
+        </button>
+        <span class="nb-sep" />
+        <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" onClick={undo}>
+          <Icon d={ICON.undo} />
+        </button>
+      </div>
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          (e.target as HTMLInputElement).value = '';
+          if (f) void addPicture(s, f);
+        }}
+      />
+    </div>
+  );
+}
+
+// ---------- the pocket: the notebook's pictures and sticky-note pads ----------
+
+export function Pocket({ s }: { s: Scrap }) {
+  const n = useLayers(s.store);
+  const clips = useMemo(() => clippings(s.store.all()), [s.store, n]);
+  const start = (e: PointerEvent, what: { src: string } | { color: StickyColor }) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    const from = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const pane = s.root.current?.querySelector<HTMLElement>('.nb-pane[data-key]');
+    const pw = pane ? boxOf(pane).width : 300;
+    const sticky = 'color' in what;
+    const g = document.createElement('div');
+    g.className = `nb-ghost ${sticky ? 'peel' : ''}`;
+    g.style.width = `${(pw * startWidth(sticky ? 'sticky' : 'img')) / 1000}px`;
+    g.style.setProperty('--rot', `${sticky ? -2 : tilt(5)}deg`);
+    if (sticky) {
+      const n = document.createElement('div');
+      n.className = 'nb-ghost-sticky';
+      n.dataset.color = what.color;
+      g.append(n);
+    } else {
+      const ph = document.createElement('div');
+      ph.className = 'nb-photo-in';
+      const img = document.createElement('img');
+      img.src = what.src;
+      img.alt = '';
+      ph.append(img);
+      g.append(ph);
+    }
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let far = false;
+    const at = (x: number, y: number) => ((g.style.left = `${x}px`), (g.style.top = `${y}px`));
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (!far && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) {
+        far = true;
+        document.body.append(g);
+      }
+      at(ev.clientX, ev.clientY);
+      // The pocket slides away once the drag is under way, so both pages show.
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 24) s.setPocket(false);
+    };
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      const place = (key: string, p: Pt) => putItem(s, key, sticky ? newSticky(p, what.color) : newPhoto(p, what.src));
+      if (!far) {
+        // A tap: onto the page in view.
+        if (ev.type !== 'pointerup') return;
+        const key = targetPane(s);
+        if (!key) return say('Turn to a page to put it on.');
+        s.setPocket(false);
+        return place(key, middleOf(s, key));
+      }
+      const key = ev.type === 'pointerup' ? paneAt(s, ev.clientX, ev.clientY) : null;
+      const p = key && unitsAt(s, key, ev.clientX, ev.clientY);
+      if (key && p) {
+        g.remove();
+        return place(key, p);
+      }
+      g.classList.add('back');
+      at(from.left + from.width / 2, from.top + from.height / 2);
+      window.setTimeout(() => g.remove(), 320);
+    };
+    at(sx, sy);
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+  };
+  return (
+    <aside class={`nb-pocket ${s.pocket ? 'open' : ''}`} aria-label="Pocket" aria-hidden={!s.pocket} inert={!s.pocket}>
+      <div class="nb-pocket-head">
+        <h4>Pictures</h4>
+        <button type="button" class="nb-pocket-x" aria-label="Close the pocket" onClick={() => s.setPocket(false)}>
+          ×
+        </button>
+      </div>
+      {clips.length ? (
+        <div class="nb-clips">
+          {clips.map((src, i) => (
+            <button key={i} type="button" class="nb-clip" aria-label="Put this picture on the page" onPointerDown={(e) => start(e, { src })}>
+              <img src={src} alt="" draggable={false} />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p class="nb-pocket-hint">No pictures in this notebook yet. Add one with the picture button, or paste one.</p>
+      )}
+      <h4>Sticky notes</h4>
+      <div class="nb-pads">
+        {STICKIES.map((c) => (
+          <button key={c} type="button" class="nb-pad" data-color={c} aria-label={`Peel off a ${c} sticky note`} onPointerDown={(e) => start(e, { color: c })}>
+            <span />
+            <span />
+            <span />
+          </button>
+        ))}
+      </div>
+      <p class="nb-pocket-hint">Drag a picture onto a page, or peel a sticky note off a pad. Tap one to put it on the page in view.</p>
+    </aside>
+  );
+}
+
+/** Keys and pasting while the book is open: Ctrl/⌘+Z undoes here (not the app's undo), Delete
+ *  removes the selected thing, Esc puts it down or closes the pocket; a pasted picture lands on
+ *  the page in view. */
+export function useScrapKeys(s: Scrap) {
+  const ref = useRef(s);
+  ref.current = s;
+  useEffect(() => {
+    const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], dialog');
+    const key = (e: KeyboardEvent) => {
+      const s = ref.current;
+      if (typing(e.target)) return;
+      const k = e.key.toLowerCase();
+      let done = true;
+      if ((e.ctrlKey || e.metaKey) && k === 'z' && !e.shiftKey) {
+        s.setSel(null);
+        if (!s.store.undo()) say('Nothing to undo');
+      } else if (k === 'escape' && s.pocket) s.setPocket(false);
+      else if (k === 'escape' && s.sel) s.setSel(null);
+      else if ((k === 'delete' || k === 'backspace') && s.sel) {
+        const { key: pk, id } = s.sel;
+        const layer = s.store.layer(pk);
+        s.store.edit([pk], () => (layer.items = layer.items.filter((i) => i.id !== id)));
+        s.setSel(null);
+      } else done = false;
+      if (done) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    };
+    const paste = (e: ClipboardEvent) => {
+      if (typing(e.target)) return;
+      const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/'));
+      if (!f) return;
+      e.preventDefault();
+      void addPicture(ref.current, f);
+    };
+    addEventListener('keydown', key, true);
+    addEventListener('paste', paste);
+    return () => (removeEventListener('keydown', key, true), removeEventListener('paste', paste));
+  }, []);
+}

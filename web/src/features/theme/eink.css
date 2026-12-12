@@ -19,6 +19,12 @@ html[data-theme='eink'] {
   --nb-wood-hi: #000; --nb-wood: #000; --nb-wood-lo: #000; --nb-tag: #fff; --nb-tag-ink: #000;
   --nb-shade: transparent; --nb-shade-deep: transparent; --nb-shine: transparent; --nb-dim: rgb(255 255 255 / 0.9);
   --nb-desk: #fff; --nb-desk-hi: #fff; --nb-on-desk: #000; --nb-glass: #fff; --nb-glass-line: #000;
+  --nb-c-ink: #000; --nb-c-black: #000; --nb-c-red: #000; --nb-c-green: #000; --nb-c-yellow: #000; --nb-c-pink: #000; --nb-c-mint: #000;
+  --nb-sticky-yellow: #fff; --nb-sticky-pink: #fff; --nb-sticky-mint: #fff; --nb-sticky-blue: #fff; --nb-sticky-ink: #000; --nb-sticky-curl: transparent;
+  --nb-photo: #fff; --nb-tape: #fff; --nb-tape-hi: transparent;
+  --nb-tray: #fff; --nb-tray-ink: #000; --nb-tray-on: #000; --nb-tray-line: #000; --nb-tray-on-ink: #fff;
+  --nb-pocket: #fff; --nb-pocket-hi: #fff; --nb-pocket-ink: #000;
+  --nb-sel: #000; --nb-handle: #000; --nb-handle-del: #000; --nb-handle-ink: #fff;
   color-scheme: light;
 
   /* the patterns: one per colour, 8 x 8 black marks on white */
@@ -248,3 +254,11 @@ html[data-theme='eink'] .scope-seg button.on::before { content: '✓ '; }
 html[data-theme='eink'] .scope-own { border: 2px dashed #000; color: #000; font-weight: 700; }
 html[data-theme='eink'] .scope-use-global { color: #000; min-height: 44px; font-weight: 700; }
 html[data-theme='eink'] .scope-others { background: #fff; border: 2px solid #000; color: #000; font-weight: 700; }
+
+/* Notebook pages' layers (D79 step 4): sticky notes and photos are white with a black edge, ink is black, a highlighter a grey band. */
+html[data-theme='eink'] :is(.nb-sticky, .nb-ghost-sticky, .nb-pad span, .nb-photo-in, .nb-clip) { border: 2px solid #000; }
+html[data-theme='eink'] .nb-tape { border: 1px solid #000; clip-path: none; }
+html[data-theme='eink'] .nb-ink path.hl { stroke-opacity: 0.25; mix-blend-mode: normal; }
+html[data-theme='eink'] :is(.nb-tray, .nb-inks, .nb-pocket) { border: 2px solid #000; backdrop-filter: none; }
+html[data-theme='eink'] .nb-sw::before { border-color: #000; }
+html[data-theme='eink'] .nb-inks button.on { outline: 3px solid #000; outline-offset: -3px; }

@@ -29,6 +29,13 @@
   --nb-wood-hi: #c79459; --nb-wood: #93623a; --nb-wood-lo: #6e4523; --nb-tag: #d9bf8f; --nb-tag-ink: #3a2a12;
   --nb-shade: rgb(0 0 0 / 0.3); --nb-shade-deep: rgb(0 0 0 / 0.55); --nb-shine: rgb(255 255 255 / 0.22); --nb-dim: rgb(22 19 14 / 0.66);
   --nb-desk: #2b2721; --nb-desk-hi: #3f382d; --nb-on-desk: #efe9dc; --nb-glass: rgb(255 255 255 / 0.12); --nb-glass-line: rgb(255 255 255 / 0.24);
+  /* Notebook pages' layers (D79 step 4): inks by name (a stroke's `c`), sticky notes, photos, tape, the tool tray and the pocket. */
+  --nb-c-ink: #1f3a7a; --nb-c-black: #222; --nb-c-red: #b3261e; --nb-c-green: #2e6b3a; --nb-c-yellow: #f5d33f; --nb-c-pink: #f59ab5; --nb-c-mint: #9fe07f;
+  --nb-sticky-yellow: #f9e27d; --nb-sticky-pink: #f6b8c8; --nb-sticky-mint: #bfe8c9; --nb-sticky-blue: #b9d9f2; --nb-sticky-ink: #2b2a33; --nb-sticky-curl: rgb(0 0 0 / 0.12);
+  --nb-photo: #fff; --nb-tape: rgb(214 200 150 / 0.65); --nb-tape-hi: rgb(255 255 255 / 0.2);
+  --nb-tray: rgb(28 25 21 / 0.86); --nb-tray-ink: #e9e2d2; --nb-tray-on: rgb(255 255 255 / 0.16); --nb-tray-line: rgb(255 255 255 / 0.18); --nb-tray-on-ink: #fff;
+  --nb-pocket: #5a4a35; --nb-pocket-hi: #6d5a40; --nb-pocket-ink: #f1e7d2;
+  --nb-sel: rgb(35 52 102 / 0.55); --nb-handle: #233466; --nb-handle-del: #7a2a2a; --nb-handle-ink: #fff;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {

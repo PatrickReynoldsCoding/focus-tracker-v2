@@ -4,6 +4,7 @@
 import { useState } from 'preact/hooks';
 import { useFileTypes, type FileItem, type FileTypeDef } from '../../core/registry';
 import { Markdown, useData } from '../../core/ui';
+import { PAGE_KINDS } from './layer-model';
 
 export type Face = { kind: 'contents' } | { kind: 'page'; file: FileItem; num: number } | { kind: 'new' } | { kind: 'blank' };
 
@@ -46,7 +47,7 @@ export function FaceContent({ face, near, side, notebookName, pages, onJump, onN
   notebookName: string;
   pages: FileItem[];
   onJump: (index: number) => void;
-  onNew: (create: string) => void;
+  onNew: (type: string) => Promise<void>;
 }) {
   const types = useFileTypes();
   if (face.kind === 'blank') return null;
@@ -82,26 +83,30 @@ export function FaceContent({ face, near, side, notebookName, pages, onJump, onN
   );
 }
 
-function NewPage({ onNew, side }: { onNew: (create: string) => void; side: 'l' | 'r' }) {
-  const creates = useFileTypes()
-    .flatMap((t) => t.create ?? [])
-    .sort((a, b) => a.order - b.order);
-  const [open, setOpen] = useState(false);
+/** The last page: one tap makes a page of that kind and turns to it (no name, no dialog). */
+function NewPage({ onNew, side }: { onNew: (type: string) => Promise<void>; side: 'l' | 'r' }) {
+  const types = useFileTypes();
+  const kinds = PAGE_KINDS.map((k) => types.find((t) => t.type === k)).filter((t): t is FileTypeDef => !!t);
+  const [busy, setBusy] = useState<string | null>(null);
+  const make = async (type: string) => {
+    if (busy) return;
+    setBusy(type);
+    try {
+      await onNew(type);
+    } finally {
+      setBusy(null);
+    }
+  };
   return (
     <div class="nb-newpage">
-      {!open ? (
-        <button type="button" class="nb-newpage-go" data-nb-ui onClick={() => setOpen(true)}>
-          ＋ New page
-        </button>
-      ) : (
-        <div class="nb-newpage-kinds" data-nb-ui>
-          {creates.map((c) => (
-            <button key={c.id} type="button" onClick={() => onNew(c.id)}>
-              {c.icon} {c.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <div class="nb-newpage-kinds" data-nb-ui>
+        <p class="nb-hand nb-faint">New page</p>
+        {kinds.map((t) => (
+          <button key={t.type} type="button" disabled={!!busy} aria-busy={busy === t.type} onClick={() => make(t.type)}>
+            {t.create?.[0]?.icon} {t.label}
+          </button>
+        ))}
+      </div>
       {side === 'r' && <span class="nb-curl" aria-hidden="true" />}
     </div>
   );
