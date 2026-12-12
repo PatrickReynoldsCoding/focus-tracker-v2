@@ -424,6 +424,55 @@ export function useFileTypes(): FileTypeDef[] {
   return visible(fileTypes, useFlags()).sort((a, b) => a.order - b.order);
 }
 
+// ---------- kinds of folder and views of the Files tab ----------
+
+/** A folder as the Files tab lists it; `kind` names what a feature makes of it (a notebook, D75). */
+export interface FilesFolder {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  project_id: string | null;
+  kind?: string | null;
+  /** What the kind keeps (JSON text or an object). */
+  meta?: unknown;
+  updated_at?: string;
+}
+/** A kind of folder a feature draws and opens its own way on the Files tab (folders.kind). */
+export interface FolderKindDef {
+  /** The folder's kind. */
+  id: string;
+  order?: number;
+  feature?: string;
+  /** Its icon, `size` px square (24 in lists, bigger in the grid). */
+  icon: (f: FilesFolder, size?: number) => VNode;
+  /** Where tapping it goes; none: into the folder. */
+  href?: (f: FilesFolder) => string;
+  /** One short line about it, in place of the plain folder's. */
+  sub?: (f: FilesFolder) => string | null;
+  /** An entry of the New menu that makes one in the folder on screen. */
+  create?: FileCreateDef;
+}
+const folderKinds: (FolderKindDef & { order: number })[] = [];
+export const registerFolderKind = (k: FolderKindDef) => add(folderKinds, { order: 50, ...k });
+export function useFolderKinds(): FolderKindDef[] {
+  return visible(folderKinds, useFlags()).sort((a, b) => a.order - b.order);
+}
+
+/** A chip after the Files tab's type chips that shows a feature's own view in place of the
+ *  listing (Notebooks, D75). Given the folder on screen. */
+export interface FilesViewDef {
+  id: string;
+  label: string;
+  order: number;
+  feature?: string;
+  component: ComponentType<{ folderId: string | null }>;
+}
+const filesViews: FilesViewDef[] = [];
+export const registerFilesView = (v: FilesViewDef) => add(filesViews, v);
+export function useFilesViews(): FilesViewDef[] {
+  return visible(filesViews, useFlags()).sort((a, b) => a.order - b.order);
+}
+
 // ---------- project labels ----------
 
 /** Where a project label is drawn. `link`: tapping it opens the project (off inside a button,

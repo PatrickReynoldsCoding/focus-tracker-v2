@@ -6,7 +6,7 @@
 import type { VNode } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { del, get, newId, optimistic, patch, post, say } from '../../core/api';
-import { FileChips, ProjectLabel, useFileAddons, useFileTypes, type FileAddonDef, type FileItem, type FileTypeDef } from '../../core/registry';
+import { FileChips, ProjectLabel, useFileAddons, useFilesViews, useFileTypes, useFolderKinds, type FileAddonDef, type FileItem, type FileTypeDef } from '../../core/registry';
 import { go, Loading, Markdown, useData } from '../../core/ui';
 import { DeleteFolderDialog, MoveDialog, NameDialog, type Count } from './dialogs';
 import { FolderIcon } from './icons';
@@ -42,15 +42,22 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
   const folderParam = params[0] && params[0] !== 'p' ? params[0] : null;
   const projectParam = params[0] === 'p' ? (params[1] ?? null) : null;
   const types = useFileTypes();
-  const [group, setGroup] = useState(typeInUrl);
+  const kinds = useFolderKinds();
+  // Views other features add as chips (Notebooks): one shown in place of the listing.
+  const views = useFilesViews();
+  const viewInUrl = query.get('view') ?? '';
+  const [shown, setShown] = useState(viewInUrl);
+  const [group, setGroupOnly] = useState(typeInUrl);
+  const setGroup = (g: string) => (setGroupOnly(g), setShown(''));
   const [q, setQ] = useState('');
   const [extra, setExtra] = useState<Record<string, string>>(extraInUrl);
   // A new folder (or an address with ?type= or ?tag=) starts with its own filters and no search.
   useEffect(() => {
-    setGroup(typeInUrl);
+    setGroupOnly(typeInUrl);
+    setShown(viewInUrl);
     setExtra(extraInUrl());
     setQ('');
-  }, [folderParam, projectParam, typeInUrl, extraKey]);
+  }, [folderParam, projectParam, typeInUrl, viewInUrl, extraKey]);
   const dq = useDebounced(q.trim(), 250);
   const [sort, setSort] = usePref<'name' | 'changed'>('ft.files.sort', 'name');
   const [view, setView] = usePref<'grid' | 'list'>('ft.files.view', isPhone() ? 'list' : 'grid');
@@ -258,15 +265,18 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     return parts.join(' · ');
   };
   const folderSub = (f: Folder) =>
+    kindOf(f)?.sub?.(f) ??
     [deep ? (f.location ?? 'Files') : null, f.virtual ? virtualSub(f) : null, f.project_id ? (f.status && f.status !== 'active' ? `Project · ${f.status}` : 'Project') : null].filter(Boolean).join(' · ');
-  const icon = (f: Folder, size?: number) => <FolderIcon project={!!f.project_id} virtual={f.virtual} color={f.color} size={size} />;
+  const kindOf = (f: Folder) => (f.kind ? kinds.find((k) => k.id === f.kind) : undefined);
+  const icon = (f: Folder, size?: number) => kindOf(f)?.icon(f, size) ?? <FolderIcon project={!!f.project_id} virtual={f.virtual} color={f.color} size={size} />;
+  const openHref = (f: Folder) => kindOf(f)?.href?.(f) ?? folderHref(f.id);
 
   const folderTile = (f: Folder) => {
     const e: Entry = { kind: 'folder', folder: f };
     const key = entryKey(e);
     return (
       <li key={f.id} class={`folder-tile ${dropOn === key ? 'drop-on' : ''} ${f.status && FINISHED.includes(f.status) ? 'is-finished' : ''}`} {...dragProps(e)} {...dropProps(f, key)}>
-        <a class="files-open" href={folderHref(f.id)} draggable={false}>
+        <a class="files-open" href={openHref(f)} draggable={false}>
           {icon(f)}
           <span class="files-text">
             <span class="files-name">{f.name}</span>
@@ -328,7 +338,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     const key = entryKey(e);
     return (
       <li key={key} class={`file-row ${dropOn === key ? 'drop-on' : ''}`} {...dragProps(e)} {...dropProps(f, key)}>
-        <a class="files-open" href={folderHref(f.id)} draggable={false}>
+        <a class="files-open" href={openHref(f)} draggable={false}>
           {icon(f)}
           <span class="files-text">
             <span class="files-name">{f.name}</span>
@@ -340,7 +350,8 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     );
   };
 
-  const creates = types.flatMap((t) => t.create ?? []).sort((a, b) => a.order - b.order);
+  const creates = [...types.flatMap((t) => t.create ?? []), ...kinds.flatMap((k) => (k.create ? [k.create] : []))].sort((a, b) => a.order - b.order);
+  const View = views.find((v) => v.id === shown)?.component;
   const making = dlg?.kind === 'create' ? creates.find((c) => c.id === dlg.id) : null;
   const where = here ? here.name : 'Files';
   const empty = !folders.length && !known.length;
@@ -396,8 +407,13 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
       <div class="files-tools">
         <div class="chips files-chips" role="group" aria-label="Type">
           {[{ id: '', label: 'All' }, ...groups].map((g) => (
-            <button key={g.id} class={`chip ${group === g.id ? 'on' : ''}`} aria-pressed={group === g.id} onClick={() => setGroup(g.id)}>
+            <button key={g.id} class={`chip ${!View && group === g.id ? 'on' : ''}`} aria-pressed={!View && group === g.id} onClick={() => setGroup(g.id)}>
               {g.label}
+            </button>
+          ))}
+          {views.map((v) => (
+            <button key={v.id} class={`chip ${shown === v.id ? 'on' : ''}`} aria-pressed={shown === v.id} onClick={() => (setShown(shown === v.id ? '' : v.id), setGroupOnly(''))}>
+              {v.label}
             </button>
           ))}
         </div>
@@ -417,7 +433,9 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
         return <F key={a.id} value={extra[param] ?? ''} onChange={(v) => setExtra((x) => ({ ...x, [param]: v }))} />;
       })}
 
-      {view === 'grid' ? (
+      {View ? (
+        <View folderId={hereId} />
+      ) : view === 'grid' ? (
         <>
           {folders.length > 0 && (
             <section class="files-section">
@@ -440,17 +458,17 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
           </ul>
         )
       )}
-      {hiddenFinished.length > 0 && (
+      {!View && hiddenFinished.length > 0 && (
         <button class="ghost small files-finished" onClick={() => setFinished('1')}>
           Show {hiddenFinished.length} finished project{hiddenFinished.length === 1 ? '' : 's'}
         </button>
       )}
-      {!deep && finished === '1' && data.folders.some((f) => f.project_id && f.status && FINISHED.includes(f.status)) && (
+      {!View && !deep && finished === '1' && data.folders.some((f) => f.project_id && f.status && FINISHED.includes(f.status)) && (
         <button class="ghost small files-finished" onClick={() => setFinished('0')}>
           Hide finished projects
         </button>
       )}
-      {empty && <p class="empty">{dq ? `Nothing matches “${dq}”.` : extraOn.length ? 'No files with these tags here.' : group ? 'Nothing of this type here.' : virtualHere ? (hiddenFinished.length ? 'Only finished projects here.' : 'No projects in this category yet.') : hereId ? 'This folder is empty. Use New to add something.' : 'Nothing here yet. Use New to make a folder, note, list or whiteboard.'}</p>}
+      {!View && empty && <p class="empty">{dq ? `Nothing matches “${dq}”.` : extraOn.length ? 'No files with these tags here.' : group ? 'Nothing of this type here.' : virtualHere ? (hiddenFinished.length ? 'Only finished projects here.' : 'No projects in this category yet.') : hereId ? 'This folder is empty. Use New to add something.' : 'Nothing here yet. Use New to make a folder, note, list or whiteboard.'}</p>}
 
       {menu && !menu.entry && (
         <Menu anchor={menu.anchor} label="New" onClose={() => setMenu(null)}>

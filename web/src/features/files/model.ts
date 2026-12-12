@@ -22,6 +22,9 @@ export type Folder = {
   color?: string | null;
   /** Folders inside a virtual folder. */
   count?: number;
+  /** What a feature makes of it (a notebook, D75) and what that kind keeps (registerFolderKind). */
+  kind?: string | null;
+  meta?: unknown;
 };
 export type Crumb = { id: string; name: string; project_id: string | null; virtual?: 'projects' | 'category' };
 export type Listing = { folder: Folder | null; path: Crumb[]; folders: Folder[]; files: FileItem[]; more: boolean };
