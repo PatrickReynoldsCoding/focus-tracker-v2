@@ -4,6 +4,9 @@
 // the cover (colour, material), the stack and the page order. A notebook holds files, never folders.
 // Stacks (notebook_stacks) are named groups of notebooks. A project's shelf shows its own notebooks
 // and the others put on it (notebook_shelves). Every change goes through the store: one undo step.
+// A notebook's pages are notes, lists, to-dos and whiteboards; links cannot go in one, and a link
+// put in before that rule is left alone but is not a page. What is drawn on a page is in
+// page-layers.ts.
 
 import { z } from 'zod';
 import type { Ctx } from '../core/ctx';
@@ -20,6 +23,10 @@ export const NOTEBOOK = 'notebook';
 export const COVER_COLORS = ['green', 'red', 'blue', 'teal', 'mustard', 'plum', 'orange', 'brown', 'charcoal'] as const;
 export const MATERIALS = ['cloth', 'leather', 'kraft'] as const;
 const MAX_ORDER = 2000;
+/** The types of file a notebook's pages are (src/core/files.ts). */
+export const PAGE_TYPES = ['note', 'list', 'todo', 'whiteboard'] as const;
+export type PageType = (typeof PAGE_TYPES)[number];
+const NO_LINKS = 'A notebook holds notes, lists, to-dos and whiteboards, not links';
 
 export type NotebookMeta = { color: string; material: string; stack_id?: string | null; order?: string[] };
 
@@ -128,7 +135,7 @@ function projectOf(tree: Map<string, TreeFolder>, id: string | null): string | n
 export async function readNotebooks(ctx: Ctx) {
   const { tree, real } = await readTree(ctx);
   const rows = [...real.values()].filter((f) => f.kind === NOTEBOOK);
-  const counts = await fileCounts(ctx, rows.map((r) => r.id));
+  const counts = await fileCounts(ctx, rows.map((r) => r.id), PAGE_TYPES);
   const notebooks: Notebook[] = rows.map((r) => {
     const meta = cleanMeta(parseMeta(r.meta));
     return {
@@ -160,9 +167,11 @@ export async function readNotebook(ctx: Ctx, id: string) {
   const { files } = await listFiles(ctx, { folder: id, limit: 2000 });
   const at = new Map(notebook.order.map((k, i) => [k, i]));
   const pos = (f: { type: string; id: string }) => at.get(`${f.type}:${f.id}`) ?? Infinity;
-  const pages = [...files].sort((a, b) => pos(a) - pos(b) || a.created.localeCompare(b.created));
+  const pages = files.filter((f) => isPageType(f.type)).sort((a, b) => pos(a) - pos(b) || a.created.localeCompare(b.created));
   return { notebook, stack: stacks.find((s) => s.id === notebook.stack_id) ?? null, pages };
 }
+
+const isPageType = (t: string): t is PageType => (PAGE_TYPES as readonly string[]).includes(t);
 
 /** A project's shelf: its own notebooks, then the others put on it (extra: true), and the stacks. */
 export async function readShelf(ctx: Ctx, projectId: string) {
@@ -230,6 +239,56 @@ export async function patchNotebook(ctx: Ctx, id: string, input: z.infer<typeof 
   return (await readNotebooks(ctx)).notebooks.find((n) => n.id === id);
 }
 
+/** The name a new page gets: "Page <n>", n one more than the pages there are (or the first free number after). */
+function pageName(names: Set<string>, count: number): string {
+  let n = count + 1;
+  while (names.has(`Page ${n}`)) n++;
+  return `Page ${n}`;
+}
+
+const newPageInput = z.object({
+  type: z.enum(PAGE_TYPES).describe('note, list, todo or whiteboard'),
+  after: z.string().nullable().optional().describe('Put it after this page ("<type>:<id>"); none = last'),
+  id: z.string().optional().describe('An id for the new file (made by the client, for offline)'),
+});
+
+/**
+ * A new page in a notebook: a note, list, to-do or whiteboard named "Page <n>" (a file needs a name;
+ * the owner can rename it), put after `after` or last in the page order. One undo step.
+ */
+export async function addPage(ctx: Ctx, notebookId: string, input: z.infer<typeof newPageInput>) {
+  const nb = await get(ctx, foldersEntity, notebookId);
+  if (nb.kind !== NOTEBOOK) throw bad(`“${nb.name}” is a folder, not a notebook`);
+  const { pages } = await readNotebook(ctx, notebookId);
+  const order = pages.map((p) => `${p.type}:${p.id}`);
+  let at = order.length;
+  if (input.after) {
+    const i = order.indexOf(input.after);
+    if (i < 0) throw bad(`after: “${input.after}” is not a page of this notebook`);
+    at = i + 1;
+  }
+  const name = pageName(new Set(pages.map((p) => p.name)), pages.length);
+  const row: Record<string, unknown> = { name, folder_id: notebookId };
+  if (input.id) row.id = input.id;
+  const made =
+    input.type === 'whiteboard' ? await create(ctx, entity('whiteboards'), row) : await create(ctx, entity('lists'), { ...row, kind: input.type });
+  const key = `${input.type}:${made.id}`;
+  order.splice(at, 0, key);
+  await update(ctx, foldersEntity, notebookId, { meta: cleanMeta({ ...parseMeta(nb.meta), order }) });
+  const file = {
+    type: input.type,
+    id: made.id,
+    name: String(made.name),
+    folder_id: notebookId,
+    project_id: (made.project_id as string | null) ?? null,
+    show_today: false,
+    created: String(made.created),
+    updated_at: String(made.updated_at),
+    ...(input.type === 'whiteboard' ? { thumbnail: false } : input.type === 'note' ? { preview: '' } : { count: 0 }),
+  };
+  return { file, order };
+}
+
 async function putOnShelf(ctx: Ctx, projectId: string, notebookId: string, on: boolean) {
   await get(ctx, entity('projects'), projectId);
   const nb = await get(ctx, foldersEntity, notebookId);
@@ -243,6 +302,7 @@ async function putOnShelf(ctx: Ctx, projectId: string, notebookId: string, on: b
 // ---------- rules every write follows ----------
 
 async function beforeWrite(ctx: Ctx, e: Entity, data: Record<string, unknown>, before: Row | null) {
+  if (e.name === 'resources') return refuseLinks(ctx, data, before);
   if (e.name !== 'folders') return;
   const kind = 'kind' in data ? data.kind || null : (before?.kind ?? null);
   if ('kind' in data && data.kind !== null && data.kind !== undefined && data.kind !== '' && data.kind !== NOTEBOOK) throw bad(`Unknown kind of folder “${data.kind}”: the only kind is notebook`);
@@ -258,6 +318,14 @@ async function beforeWrite(ctx: Ctx, e: Entity, data: Record<string, unknown>, b
     const inside = await list(ctx, foldersEntity, { where: { parent_id: before.id }, limit: 1 });
     if (inside.length) throw bad(`“${before.name}” has folders in it: a notebook holds only files`);
   }
+}
+
+/** A link (any resource: links are the only resources that are files) cannot be put in a notebook. */
+async function refuseLinks(ctx: Ctx, data: Record<string, unknown>, before: Row | null) {
+  const folder = 'folder_id' in data ? (data.folder_id as string | null) : null;
+  if (!folder || (before && folder === (before.folder_id ?? null))) return;
+  const f = await getRaw(ctx, foldersEntity, folder);
+  if (f?.kind === NOTEBOOK && f.mode === ctx.mode) throw bad(`“${f.name}” is a notebook. ${NO_LINKS}.`);
 }
 
 // ---------- the module ----------
@@ -301,6 +369,13 @@ export const notebooksModule: Module = {
       ctx.label = input.order ? 'reorder pages' : 'change notebook';
       return c.json(await patchNotebook(ctx, c.req.param('id'), input));
     });
+    api.post('/notebooks/:id/pages', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      ctx.label = 'new page';
+      const input = newPageInput.parse(await c.req.json());
+      return c.json(await addPage(ctx, c.req.param('id'), input), 201);
+    });
     api.get('/projects/:id/shelf', async (c) => {
       const ctx = c.get('ctx');
       await requireFeature(ctx, NOTEBOOKS_FLAG);
@@ -322,7 +397,8 @@ export const notebooksModule: Module = {
   tools: [
     {
       name: 'list_notebooks',
-      description: 'List the notebooks (id, name, project_id, cover, stack_id, page count) and the stacks. A notebook is a folder: list_files with its id as folder_id lists its pages; move_files with its id as folder_id puts notes, lists and whiteboards in it.',
+      description:
+        'List the notebooks (id, name, project_id, cover, stack_id, page count) and the stacks. A notebook is a folder: get_notebook gives its pages in order (and what is drawn on them); move_files with its id as folder_id puts notes, lists, to-dos and whiteboards in it (never links).',
       readOnly: true,
       feature: NOTEBOOKS_FLAG,
       input: z.object({}),

@@ -373,12 +373,14 @@ export async function folderCount(ctx: Ctx, id: string) {
   return { folders, files, projects: ids.filter((x) => all.get(x)?.project_id && x !== id).length };
 }
 
-/** How many files each of these folders holds (not counting folders inside): one query per kind of file. */
-export async function fileCounts(ctx: Ctx, ids: string[]): Promise<Map<string, number>> {
+/** How many files each of these folders holds (not counting folders inside): one query per kind of
+ *  file. `types`: only the kinds of row files of these types are (a notebook counts its pages, not links). */
+export async function fileCounts(ctx: Ctx, ids: string[], types?: readonly string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   if (!ids.length) return out;
   const marks = ids.map(() => '?').join(',');
-  for (const e of movableEntities()) {
+  const kinds = types ? [...new Set(fileSources().flatMap((s) => (s.entity && types.includes(s.type) ? [s.entity] : [])))].map((n) => entity(n)) : movableEntities();
+  for (const e of kinds) {
     const r = await ctx.db.prepare(`SELECT folder_id AS f, COUNT(*) AS n FROM ${e.table} WHERE mode = ? AND folder_id IN (${marks}) GROUP BY folder_id`).bind(ctx.mode, ...ids).all<{ f: string; n: number }>();
     for (const x of r.results) out.set(x.f, (out.get(x.f) ?? 0) + x.n);
   }

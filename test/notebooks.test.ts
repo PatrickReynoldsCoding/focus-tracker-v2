@@ -1,6 +1,7 @@
 // Notebooks (D79): a notebook is a folder of kind 'notebook'; its files are its pages.
+import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { call, tool } from './helpers';
+import { call, tool, toolError } from './helpers';
 
 let n = 0;
 async function fresh() {
@@ -87,5 +88,65 @@ describe('notebooks', () => {
     expect(shelf.notebooks.map((x: any) => x.name)).toEqual(['Seeds']);
     const changed = await tool('update_notebook', { id: made.id, material: 'kraft', mode });
     expect(changed.material).toBe('kraft');
+  });
+
+  it('never take links: moving, making or Claude putting one in is refused; one there already is not a page', async () => {
+    const { mode } = await fresh();
+    const nb = await call('POST', '/notebooks', { name: 'Reading' }, { mode });
+    const rule = /“Reading” is a notebook\. A notebook holds notes, lists, to-dos and whiteboards, not links/;
+    const link = await call('POST', '/resources', { title: 'Docs', value: 'https://example.com/docs', folder_id: null }, { mode });
+    const note = await call('POST', '/lists', { name: 'Notes', kind: 'note' }, { mode });
+    // Move… (and drag): one link in the batch refuses it.
+    expect((await call('POST', '/files/move', { items: [{ type: 'link', id: link.id }], folder_id: nb.id }, { mode, expect: 400 })).error).toMatch(rule);
+    expect((await call('PATCH', `/resources/${link.id}`, { folder_id: nb.id }, { mode, expect: 400 })).error).toMatch(rule);
+    // Made straight in it.
+    expect((await call('POST', '/resources', { title: 'Wiki', value: 'https://example.com/wiki', folder_id: nb.id }, { mode, expect: 400 })).error).toMatch(rule);
+    // Claude.
+    expect(await toolError('add_resource', { value: 'https://example.com/x', folder_id: nb.id, mode })).toMatch(rule);
+    expect(await toolError('move_files', { items: [{ type: 'link', id: link.id }], folder_id: nb.id, mode })).toMatch(rule);
+    // Notes still go in.
+    await call('POST', '/files/move', { items: [{ type: 'note', id: note.id }], folder_id: nb.id }, { mode });
+    // A link put in before the rule stays where it is but is not a page.
+    await env.DB.prepare('UPDATE resources SET folder_id = ? WHERE id = ?').bind(nb.id, link.id).run();
+    const book = await call('GET', `/notebooks/${nb.id}`, undefined, { mode });
+    expect(book.pages.map((p: any) => p.type)).toEqual(['note']);
+    expect(book.notebook.pages).toBe(1);
+    expect((await call('GET', '/notebooks', undefined, { mode })).notebooks[0].pages).toBe(1);
+    expect((await call('GET', `/files?folder=${nb.id}`, undefined, { mode })).files.map((f: any) => f.type).sort()).toEqual(['link', 'note']);
+    // It can still be edited where it is, and moved out.
+    await call('PATCH', `/resources/${link.id}`, { title: 'Old docs' }, { mode });
+    await call('POST', '/files/move', { items: [{ type: 'link', id: link.id }], folder_id: null }, { mode });
+  });
+
+  it('make a new page without a name, last or after a page, as one undo step', async () => {
+    const { mode } = await fresh();
+    const p = await call('POST', '/projects', { name: 'Allotment' }, { mode });
+    const nb = await call('POST', '/notebooks', { name: 'Diary', project_id: p.id }, { mode });
+    const first = await call('POST', `/notebooks/${nb.id}/pages`, { type: 'note' }, { mode, expect: 201 });
+    expect(first.file).toMatchObject({ type: 'note', name: 'Page 1', folder_id: nb.id, project_id: p.id });
+    expect(first.order).toEqual([`note:${first.file.id}`]);
+    const second = await call('POST', `/notebooks/${nb.id}/pages`, { type: 'whiteboard' }, { mode, expect: 201 });
+    expect(second.file).toMatchObject({ type: 'whiteboard', name: 'Page 2' });
+    const third = await call('POST', `/notebooks/${nb.id}/pages`, { type: 'todo', after: `note:${first.file.id}`, id: 'pg_client_1' }, { mode, expect: 201 });
+    expect(third.file).toMatchObject({ type: 'todo', id: 'pg_client_1', name: 'Page 3' });
+    expect(third.order).toEqual([`note:${first.file.id}`, 'todo:pg_client_1', `whiteboard:${second.file.id}`]);
+    let book = await call('GET', `/notebooks/${nb.id}`, undefined, { mode });
+    expect(book.pages.map((x: any) => x.name)).toEqual(['Page 1', 'Page 3', 'Page 2']);
+    expect(book.notebook.order).toEqual(third.order);
+    // The new to-do is a real to-do (it has its Done column).
+    expect((await call('GET', `/lists/pg_client_1/full`, undefined, { mode })).columns.some((c: any) => c.is_done)).toBe(true);
+    // Undo takes the page away and puts the order back.
+    await call('POST', '/undo', undefined, { mode });
+    book = await call('GET', `/notebooks/${nb.id}`, undefined, { mode });
+    expect(book.pages.map((x: any) => x.name)).toEqual(['Page 1', 'Page 2']);
+    expect(book.notebook.order).toEqual(second.order);
+    // A name that is taken is skipped.
+    await call('PATCH', `/lists/${first.file.id}`, { name: 'Page 3' }, { mode });
+    expect((await call('POST', `/notebooks/${nb.id}/pages`, { type: 'list' }, { mode, expect: 201 })).file.name).toBe('Page 4');
+    // Refused: a link, an unknown page to follow, a folder that is not a notebook.
+    await call('POST', `/notebooks/${nb.id}/pages`, { type: 'link' }, { mode, expect: 400 });
+    expect((await call('POST', `/notebooks/${nb.id}/pages`, { type: 'note', after: 'note:nope' }, { mode, expect: 400 })).error).toMatch(/not a page of this notebook/);
+    const plain = await call('POST', '/folders', { name: 'Plain' }, { mode });
+    await call('POST', `/notebooks/${plain.id}/pages`, { type: 'note' }, { mode, expect: 400 });
   });
 });
