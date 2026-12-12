@@ -11,7 +11,7 @@ type CoverLook = { name: string; color: string; material: string; pages?: number
 export const coverStyle = (c: { color: string }) => `--cover: var(--nb-${c.color}, var(--nb-green))`;
 
 /** A notebook's cover. `size`: s (a phone's shelf), m (shelves and the desk), l (the dialog's preview). */
-export function Cover({ nb, size = 'm', onOpen, label, hidden }: { nb: CoverLook; size?: 's' | 'm' | 'l'; onOpen?: () => void; label?: string; hidden?: boolean }) {
+export function Cover({ nb, size = 'm', onOpen, label, hidden }: { nb: CoverLook; size?: 's' | 'm' | 'l'; onOpen?: (cover: HTMLElement) => void; label?: string; hidden?: boolean }) {
   const inner = (
     <>
       <span class="nb-label">{nb.name}</span>
@@ -21,7 +21,7 @@ export function Cover({ nb, size = 'm', onOpen, label, hidden }: { nb: CoverLook
   );
   const cls = `nb-cover nb-${size} nb-m-${nb.material}${hidden ? ' nb-away' : ''}`;
   return onOpen ? (
-    <button type="button" class={cls} style={coverStyle(nb)} onClick={onOpen} aria-label={label ?? `Open ${nb.name}`} data-nb-cover>
+    <button type="button" class={cls} style={coverStyle(nb)} onClick={(e) => onOpen(e.currentTarget as HTMLElement)} aria-label={label ?? `Open ${nb.name}`} data-nb-cover>
       {inner}
     </button>
   ) : (

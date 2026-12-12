@@ -2,7 +2,7 @@
 // that fan out, and other notebooks put on it. "Shelf" makes a notebook or chooses others. All by touch.
 import { useState } from 'preact/hooks';
 import { change, del, put } from '../../core/api';
-import { Dialog, go, Loading, useData } from '../../core/ui';
+import { Dialog, Loading, useData } from '../../core/ui';
 import { Cover, MiniCover, StackPile } from './Cover';
 import { openNotebook, pagesLabel, shelfItems, type Notebook, type Notebooks } from './model';
 import { NotebookDialog } from './NotebookDialog';
@@ -14,7 +14,7 @@ export function ShelfPanel({ projectId, small }: { projectId: string; small?: bo
   const size = small ? 's' : 'm';
   const cover = (nb: Notebook, open = true) => (
     <div key={nb.id} class={`nb-on-shelf ${nb.extra ? 'nb-extra' : ''}`}>
-      <Cover nb={nb} size={size} onOpen={open ? () => go(openNotebook(nb.id)) : undefined} label={`Open ${nb.name}, ${pagesLabel(nb.pages)}`} />
+      <Cover nb={nb} size={size} onOpen={open ? (el) => openNotebook(nb.id, el) : undefined} label={`Open ${nb.name}, ${pagesLabel(nb.pages)}`} />
     </div>
   );
   return (

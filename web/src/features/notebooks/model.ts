@@ -44,8 +44,44 @@ export function coverOf(f: FilesFolder): { color: string; material: string } {
 }
 
 export const pagesLabel = (n: number) => `${n} page${n === 1 ? '' : 's'}`;
-/** Where a notebook opens (a path for go(); the open book comes in a later step: its folder until then). */
-export const openNotebook = (id: string) => `/files/${id}`;
+// ---------- opening and leaving the open notebook (#/nb/<id>/<face>) ----------
+
+let flight: { rect: DOMRect; at: number } | null = null;
+let cameFrom: string | null = null;
+const lastFace = new Map<string, number>();
+
+/** Open a notebook. `from`: the cover tapped, which the book flies up from. */
+export function openNotebook(id: string, from?: Element | null) {
+  flight = from ? { rect: from.getBoundingClientRect(), at: Date.now() } : null;
+  cameFrom = location.hash;
+  lastFace.delete(id);
+  location.hash = `/nb/${id}`;
+}
+/** The cover the book should fly up from, once, if it was tapped just now. */
+export function takeFlight(): DOMRect | null {
+  const f = flight;
+  flight = null;
+  return f && Date.now() - f.at < 2500 ? f.rect : null;
+}
+/** Keep the face on show in the address (no new history entry), so Back from a page returns to it. */
+export function rememberFace(id: string, face: number) {
+  lastFace.set(id, face);
+  history.replaceState(history.state, '', `#/nb/${id}/${face}`);
+}
+/** The face to open at: the one last shown here, else the address's; null: open from the cover. */
+export function resumeFace(id: string, param: string | undefined): number | null {
+  const kept = lastFace.get(id);
+  if (kept !== undefined) return kept;
+  const n = param === undefined ? NaN : Number(param);
+  return Number.isFinite(n) ? n : null;
+}
+/** Close the open notebook: back where it was opened from, else the Files tab's Notebooks. */
+export function leaveBook() {
+  if (cameFrom !== null) {
+    cameFrom = null;
+    history.back();
+  } else location.hash = '/files?view=notebooks';
+}
 
 /** Notebooks grouped for a shelf or desk: loose ones and stacks, in name order, a stack where its first notebook is. */
 export type ShelfItem = { kind: 'notebook'; nb: Notebook } | { kind: 'stack'; stack: Stack; items: Notebook[] };

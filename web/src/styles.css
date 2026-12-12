@@ -28,6 +28,7 @@
   --nb-pen: #2c4a9a; --nb-faint: #8a8170; --nb-tick: #2e7d4f; --nb-ribbon: #b23a34;
   --nb-wood-hi: #c79459; --nb-wood: #93623a; --nb-wood-lo: #6e4523; --nb-tag: #d9bf8f; --nb-tag-ink: #3a2a12;
   --nb-shade: rgb(0 0 0 / 0.3); --nb-shade-deep: rgb(0 0 0 / 0.55); --nb-shine: rgb(255 255 255 / 0.22); --nb-dim: rgb(22 19 14 / 0.66);
+  --nb-desk: #2b2721; --nb-desk-hi: #3f382d; --nb-on-desk: #efe9dc; --nb-glass: rgb(255 255 255 / 0.12); --nb-glass-line: rgb(255 255 255 / 0.24);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {

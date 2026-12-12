@@ -1,10 +1,12 @@
 // Notebooks (DECISIONS D79, flag `notebooks`): a notebook is a folder of kind notebook whose files
 // are its pages. On Files it is drawn as a small cover and New makes one; the Notebooks chip shows
 // every notebook on a desk, stacks fanning out. A project's page has a shelf of its notebooks.
-import { registerFilesView, registerFolderKind, registerPanel } from '../../core/registry';
+// #/nb/<id> is the open notebook, drawn alone (Book.tsx).
+import { registerFilesView, registerFolderKind, registerPanel, registerRoute } from '../../core/registry';
 import { MiniCover } from './Cover';
 import { NotebookDesk } from './Desk';
-import { coverOf, FLAG, KIND, openNotebook } from './model';
+import { BookPage } from './Book';
+import { coverOf, FLAG, KIND } from './model';
 import { NotebookDialog } from './NotebookDialog';
 import { ShelfPanel } from './Shelf';
 
@@ -12,7 +14,7 @@ registerFolderKind({
   id: KIND,
   feature: FLAG,
   icon: (f, size) => <MiniCover {...coverOf(f)} size={size ?? 24} />,
-  href: (f) => `#${openNotebook(f.id)}`,
+  href: (f) => `#/nb/${f.id}`,
   sub: () => 'Notebook',
   create: {
     id: 'notebook',
@@ -36,3 +38,5 @@ registerPanel('project', {
   render: ({ project }) => <ShelfPanel projectId={project.id} />,
   small: ({ project }) => <ShelfPanel projectId={project.id} small />,
 });
+
+registerRoute({ id: 'notebook', prefix: '/nb', tab: 'files', feature: FLAG, bare: true, render: ({ params }) => <BookPage params={params} /> });

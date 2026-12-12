@@ -1,7 +1,7 @@
 // The Files tab's Notebooks view (D79): every notebook lying on a desk with its name and page
 // count, stacks as piles that fan out. In a folder: the notebooks in that folder.
 import { useState } from 'preact/hooks';
-import { go, Loading, useData } from '../../core/ui';
+import { Loading, useData } from '../../core/ui';
 import { Cover, StackPile } from './Cover';
 import { openNotebook, pagesLabel, shelfItems, type Notebook, type Notebooks } from './model';
 import { NotebookDialog } from './NotebookDialog';
@@ -13,7 +13,7 @@ export function NotebookDesk({ folderId }: { folderId: string | null }) {
   const here = folderId ? data.notebooks.filter((n) => n.parent_id === folderId) : data.notebooks;
   const item = (nb: Notebook, open = true) => (
     <figure key={nb.id} class="nb-desk-item">
-      <Cover nb={nb} onOpen={open ? () => go(openNotebook(nb.id)) : undefined} />
+      <Cover nb={nb} onOpen={open ? (el) => openNotebook(nb.id, el) : undefined} />
       <figcaption>
         <span>
           <b>{nb.name}</b>

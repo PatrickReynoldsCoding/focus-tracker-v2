@@ -1,0 +1,401 @@
+// The open notebook (D79): #/nb/<id>[/<spread>], drawn alone over a dark desk. It flies up from
+// the cover that was tapped, the band slides off and the cover swings open. Two pages side by side
+// on a wide screen, one at a time on a phone. Pages turn by dragging or swiping (touch, pen or
+// mouse), tapping a corner, the arrows, the slider (a quick riffle), the scroll wheel or ← →.
+// Tapping a page lifts it into the file's own page; Back comes back to the same page.
+//
+// The leaves are moved by hand (classes and styles set on the elements), not by re-rendering, so
+// a riffle through many pages stays smooth; the render only draws what is on each face.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useFileTypes } from '../../core/registry';
+import { Loading, useData } from '../../core/ui';
+import { coverStyle } from './Cover';
+import { leaveBook, rememberFace, resumeFace, takeFlight, type Book } from './model';
+import { FaceContent, paperOf, type Face } from './Pages';
+
+const PERSPECTIVE = 2400;
+const SPIN_LIMIT = 12; // a riffle animates at most this many leaves; the rest turn at once
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.theme === 'eink';
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+
+type Mode = { double: boolean; pw: number; ph: number };
+function measure(): Mode {
+  const vw = innerWidth;
+  const vh = innerHeight;
+  const double = vw >= 720 && vw / vh > 0.95;
+  const room = (vh - 150) / 1.38;
+  const pw = Math.max(140, Math.floor(double ? Math.min(420, (vw - 72) / 2, room) : Math.min(480, vw - 36, room)));
+  return { double, pw, ph: Math.round(pw * 1.38) };
+}
+function useMode(): Mode {
+  const [m, setM] = useState(measure);
+  useEffect(() => {
+    const on = () => setM((old) => {
+      const n = measure();
+      return n.double === old.double && n.pw === old.pw ? old : n;
+    });
+    addEventListener('resize', on);
+    return () => removeEventListener('resize', on);
+  }, []);
+  return m;
+}
+
+export function BookPage({ params }: { params: string[] }) {
+  const id = params[0] ?? '';
+  const { data, error } = useData<Book>(`/notebooks/${id}`);
+  const mode = useMode();
+  if (!data)
+    return (
+      <div class="nb-scene">
+        <Loading error={error} />
+      </div>
+    );
+  return <OpenBook key={`${id}:${mode.double}`} book={data} mode={mode} face={resumeFace(id, params[1])} />;
+}
+
+type Slot = { face: Face | 'cover'; index: number };
+
+/** `face`: the face to open at (an index of faces: 0 is Contents); null opens from the closed cover. */
+function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: number | null }) {
+  const { notebook, pages } = book;
+  const types = useFileTypes();
+  const faces = useMemo<Face[]>(() => [{ kind: 'contents' }, ...pages.map((file, i): Face => ({ kind: 'page', file, num: i + 1 })), { kind: 'new' }], [pages]);
+  const blank: Slot = { face: { kind: 'blank' }, index: -1 };
+  const leaves = useMemo<[Slot, Slot][]>(() => {
+    const out: [Slot, Slot][] = [[{ face: 'cover', index: -1 }, mode.double ? { face: faces[0], index: 0 } : blank]];
+    if (mode.double) for (let i = 1; i < faces.length; i += 2) out.push([{ face: faces[i], index: i }, faces[i + 1] ? { face: faces[i + 1], index: i + 1 } : blank]);
+    else faces.forEach((f, i) => out.push([{ face: f, index: i }, blank]));
+    return out;
+  }, [faces, mode.double]);
+  const spreadOf = (i: number) => (mode.double ? (i % 2 === 0 ? i / 2 + 1 : (i + 1) / 2) : i + 1);
+  const max = spreadOf(faces.length - 1);
+  const first = at === null ? 0 : Math.max(1, Math.min(max, spreadOf(Math.max(0, Math.min(faces.length - 1, at)))));
+
+  const [spread, setSpread] = useState(first);
+  const [making, setMaking] = useState<string | null>(null);
+  const cur = useRef(first);
+  const leafEls = useRef<(HTMLDivElement | null)[]>([]);
+  const timers = useRef<number[]>([]);
+  const bookEl = useRef<HTMLDivElement>(null);
+  const wrapEl = useRef<HTMLDivElement>(null);
+  const sceneEl = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
+
+  const zOf = (i: number, turned: boolean) => String(turned ? i + 1 : 5000 - i);
+  const show = (s: number) => {
+    cur.current = s;
+    setSpread(s);
+    if (s > 0) rememberFace(notebook.id, mode.double ? 2 * s - 2 : s - 1);
+  };
+  /** Put leaves in place without animation. */
+  const place = (from: number, to: number, s: number) => {
+    for (let i = from; i < to; i++) {
+      const l = leafEls.current[i];
+      if (!l) continue;
+      l.classList.add('nb-still');
+      l.classList.remove('flipping');
+      l.classList.toggle('turned', i < s);
+      l.style.zIndex = zOf(i, i < s);
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => leafEls.current.forEach((l) => l?.classList.remove('nb-still'))));
+  };
+  const flip = (i: number, fwd: boolean, seconds: number) => {
+    const l = leafEls.current[i];
+    if (!l) return;
+    const t = reduced() ? 0.01 : seconds;
+    l.style.setProperty('--ft', `${t}s`);
+    l.style.zIndex = String(fwd ? 9000 + i : 9000 - i);
+    l.classList.remove('flipping', 'nb-still');
+    void l.offsetWidth;
+    l.classList.add('flipping');
+    l.classList.toggle('turned', fwd);
+    clearTimeout(timers.current[i]);
+    timers.current[i] = window.setTimeout(() => {
+      l.classList.remove('flipping');
+      l.style.zIndex = zOf(i, l.classList.contains('turned'));
+    }, t * 1000 + 40);
+  };
+  const turnTo = (target: number, fast = false) => {
+    const t = Math.max(1, Math.min(max, target));
+    const from = cur.current;
+    if (t === from || closing.current) return;
+    const dir = Math.sign(t - from);
+    const steps = Math.abs(t - from);
+    // A long riffle turns the far leaves at once and animates the last few.
+    const animated = Math.min(steps, SPIN_LIMIT);
+    if (steps > animated) {
+      const mid = from + dir * (steps - animated);
+      place(Math.min(from, mid), Math.max(from, mid), mid);
+    }
+    const startAt = from + dir * (steps - animated);
+    const seconds = steps > 1 || fast ? 0.55 : 0.8;
+    const gap = steps > 1 ? Math.max(30, Math.min(70, 600 / animated)) : 0;
+    for (let n = 0; n < animated; n++) {
+      const at = startAt + dir * n;
+      const i = dir > 0 ? at : at - 1;
+      if (n === 0 || !gap) flip(i, dir > 0, seconds);
+      else window.setTimeout(() => flip(i, dir > 0, seconds), n * gap);
+    }
+    show(t);
+  };
+
+  // Opening: from the tapped cover (or straight to the page asked for).
+  useLayoutEffect(() => {
+    const b = bookEl.current!;
+    if (first > 0) {
+      place(0, leaves.length, first);
+      b.classList.remove('closed');
+      return;
+    }
+    place(0, leaves.length, 0);
+    b.classList.add('closed');
+    if (reduced()) {
+      b.classList.remove('closed');
+      place(0, 1, 1);
+      show(1);
+      return;
+    }
+    const from = takeFlight();
+    const cover = leafEls.current[0]?.querySelector('.nb-front') as HTMLElement | null;
+    const wrap = wrapEl.current!;
+    if (from && cover) {
+      const to = cover.getBoundingClientRect();
+      const w = wrap.getBoundingClientRect();
+      wrap.style.transformOrigin = `${to.left - w.left}px ${to.top - w.top}px`;
+      const sx = from.width / to.width;
+      const sy = from.height / to.height;
+      wrap.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${sx}, ${sy})` }, { transform: 'none' }], { duration: 620, easing: 'cubic-bezier(.2,.85,.25,1)' });
+    } else {
+      wrap.animate([{ transform: 'translateY(40px) scale(.92)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2,.85,.25,1)' });
+    }
+    const t1 = window.setTimeout(() => cover?.classList.add('unband'), from ? 600 : 380);
+    const t2 = window.setTimeout(() => {
+      b.classList.remove('closed');
+      flip(0, true, 1);
+      show(1);
+    }, from ? 820 : 600);
+    return () => (clearTimeout(t1), clearTimeout(t2));
+  }, []);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  const close = () => {
+    if (closing.current) return;
+    const s = cur.current;
+    if (reduced() || s === 0) return leaveBook();
+    if (s > 1) turnTo(1, true);
+    closing.current = true;
+    const wait = s > 1 ? Math.min(s - 1, SPIN_LIMIT) * 50 + 560 : 0;
+    window.setTimeout(() => {
+      flip(0, false, 0.7);
+      cur.current = 0;
+      setSpread(0);
+      bookEl.current?.classList.add('closed');
+      window.setTimeout(() => {
+        sceneEl.current?.classList.add('leaving');
+        window.setTimeout(leaveBook, 260);
+      }, 720);
+    }, wait);
+  };
+
+  // Tapping a page lifts it into the file's own page.
+  const openFace = (el: HTMLElement, face: Face) => {
+    if (face.kind !== 'page') return;
+    const t = types.find((x) => x.type === face.file.type);
+    if (!t) return;
+    const follow = () => (t.open ? t.open(face.file) : (location.hash = t.href(face.file).replace(/^#/, '')));
+    if (t.external) return void window.open(t.href(face.file), '_blank', 'noopener');
+    if (reduced()) return follow();
+    const r = el.getBoundingClientRect();
+    const lift = document.createElement('div');
+    lift.className = `nb-lift ${el.className}`;
+    lift.innerHTML = el.innerHTML;
+    Object.assign(lift.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, fontSize: getComputedStyle(el).fontSize });
+    document.body.append(lift);
+    el.classList.add('nb-lifted');
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        lift.classList.add('up');
+        Object.assign(lift.style, { left: '0px', top: '0px', width: '100vw', height: '100vh' });
+      }),
+    );
+    window.setTimeout(() => {
+      follow();
+      lift.classList.add('gone');
+      window.setTimeout(() => lift.remove(), 300);
+    }, 420);
+  };
+
+  // Dragging and tapping pages (pointer events: touch, pen and mouse alike).
+  const drag = useRef<{ x: number; y: number; t: number; face: HTMLElement | null; slot: Face | null; leaf: number; fwd: boolean; moving: boolean; a: number; v: number; lx: number; lt: number; ui: boolean } | null>(null);
+  const dragEnded = useRef(0);
+  const faceAt = (el: HTMLElement | null) => el?.closest<HTMLElement>('.nb-face[data-face]') ?? null;
+  const onDown = (e: PointerEvent) => {
+    if (e.button > 0 || closing.current) return;
+    const face = faceAt(e.target as HTMLElement);
+    const idx = face ? Number(face.dataset.face) : -1;
+    drag.current = { x: e.clientX, y: e.clientY, t: performance.now(), face, slot: idx >= 0 ? faces[idx] : null, leaf: -1, fwd: true, moving: false, a: 0, v: 0, lx: e.clientX, lt: performance.now(), ui: !!(e.target as HTMLElement).closest('[data-nb-ui]') };
+  };
+  const onMove = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    if (!d.moving) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - d.y)) return;
+      const s = cur.current;
+      d.fwd = dx < 0;
+      d.leaf = d.fwd ? s : s - 1;
+      if ((d.fwd && s >= max) || (!d.fwd && d.leaf < 1)) return void (drag.current = null);
+      const l = leafEls.current[d.leaf];
+      if (!l) return void (drag.current = null);
+      d.moving = true;
+      bookEl.current?.setPointerCapture(e.pointerId);
+      clearTimeout(timers.current[d.leaf]);
+      l.classList.remove('flipping');
+      l.classList.add('nb-still');
+      l.style.zIndex = '9500';
+    }
+    const l = leafEls.current[d.leaf]!;
+    const travel = 1.3 * mode.pw;
+    d.a = d.fwd ? -180 * clamp01(-dx / travel) : -180 + 180 * clamp01(dx / travel);
+    const now = performance.now();
+    d.v = (e.clientX - d.lx) / Math.max(1, now - d.lt);
+    d.lx = e.clientX;
+    d.lt = now;
+    l.style.transform = `perspective(${PERSPECTIVE}px) rotateY(${d.a}deg)`;
+    l.style.setProperty('--sh', (Math.sin((-d.a * Math.PI) / 180) * 0.55).toFixed(3));
+  };
+  const onUp = (e: PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    if (!d.moving) {
+      // A tap on a button (Contents, New page) is the button's own.
+      if (d.ui || e.type !== 'pointerup' || performance.now() - d.t > 600) return;
+      // A tap on a page's outer corner turns it; elsewhere it opens the page.
+      if (d.face && d.slot?.kind === 'page') {
+        const r = d.face.getBoundingClientRect();
+        const right = d.face.dataset.side === 'r';
+        const corner = r.bottom - e.clientY < 56 && (right ? r.right - e.clientX < 56 : e.clientX - r.left < 56);
+        if (corner) return turnTo(cur.current + (right ? 1 : -1));
+        openFace(d.face, d.slot);
+      } else if (d.face && d.slot?.kind !== 'contents' && d.slot?.kind !== 'new') turnTo(cur.current + (d.face.dataset.side === 'r' ? 1 : -1));
+      return;
+    }
+    dragEnded.current = performance.now();
+    const l = leafEls.current[d.leaf]!;
+    const done = d.fwd ? d.a < -70 || d.v < -0.45 : d.a > -110 || d.v > 0.45;
+    const turned = d.fwd ? done : !done;
+    l.classList.remove('nb-still');
+    l.style.setProperty('--ft', '0.42s');
+    l.style.removeProperty('--sh');
+    l.style.removeProperty('transform');
+    l.classList.toggle('turned', turned);
+    timers.current[d.leaf] = window.setTimeout(() => (l.style.zIndex = zOf(d.leaf, turned)), 440);
+    if (done) show(cur.current + (d.fwd ? 1 : -1));
+  };
+
+  // A drag that began on a button is a page turn, not a press.
+  const swallowClick = (e: MouseEvent) => {
+    if (performance.now() - dragEnded.current < 400) (e.stopPropagation(), e.preventDefault());
+  };
+
+  // Scroll wheel and keys.
+  useEffect(() => {
+    const scene = sceneEl.current!;
+    let acc = 0;
+    let last = 0;
+    const wheel = (e: WheelEvent) => {
+      if (making) return;
+      e.preventDefault();
+      acc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const now = performance.now();
+      if (Math.abs(acc) > 60 && now - last > 110) {
+        turnTo(cur.current + Math.sign(acc), true);
+        acc = 0;
+        last = now;
+      }
+    };
+    const key = (e: KeyboardEvent) => {
+      if (making || (e.target as HTMLElement).closest('input, textarea, select, dialog')) return;
+      const go = ({ ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 } as Record<string, number>)[e.key];
+      if (go) turnTo(cur.current + go);
+      else if (e.key === 'Home') turnTo(1);
+      else if (e.key === 'End') turnTo(max);
+      else if (e.key === 'Escape') close();
+      else return;
+      e.preventDefault();
+    };
+    scene.addEventListener('wheel', wheel, { passive: false });
+    addEventListener('keydown', key);
+    return () => (scene.removeEventListener('wheel', wheel), removeEventListener('keydown', key));
+  });
+
+  const near = (i: number) => Math.abs(i - (mode.double ? 2 * spread - 1 : spread - 1)) <= (mode.double ? 4 : 2);
+  const edge = (n: number) => (n > 0 ? Math.max(2, Math.min(12, 2 + n / 3)) : 0);
+  const shownFaces = mode.double ? [2 * spread - 2, 2 * spread - 1] : [spread - 1];
+  const nums = shownFaces.filter((i) => faces[i]?.kind === 'page').map((i) => (faces[i] as { num: number }).num);
+  const where = spread === 0 ? notebook.name : nums.length ? `Page ${nums.join('–')} of ${pages.length}` : faces[shownFaces[0]]?.kind === 'contents' || faces[shownFaces[1]]?.kind === 'contents' ? 'Contents' : 'New page';
+  const Making = making ? types.flatMap((t) => t.create ?? []).find((c) => c.id === making) : null;
+  const face = (slot: Slot, i: number, side: 'l' | 'r') =>
+    slot.face === 'cover' ? (
+      <div class={`nb-face nb-front nb-cover-face nb-m-${notebook.material}`}>
+        <span class="nb-label">{notebook.name}</span>
+        <span class="nb-band" aria-hidden="true" />
+      </div>
+    ) : (
+      <div class={`nb-face ${side === 'r' ? 'nb-front' : 'nb-back'} nb-paper ${paperOf(slot.face)} ${side} ${i === 0 ? 'nb-inside' : ''}`} data-face={slot.index >= 0 ? slot.index : undefined} data-side={side}>
+        <FaceContent
+          face={slot.face}
+          near={slot.index >= 0 && near(slot.index)}
+          side={side}
+          notebookName={notebook.name}
+          pages={pages}
+          onJump={(p) => turnTo(spreadOf(p + 1))}
+          onNew={(c) => setMaking(c)}
+        />
+      </div>
+    );
+
+  return (
+    <div class="nb-scene" ref={sceneEl}>
+      <header class="nb-bar">
+        <button type="button" class="nb-close" onClick={close} aria-label={`Close ${notebook.name}`}>
+          ← {notebook.name}
+        </button>
+        <span class="nb-where" aria-live="polite">
+          {where}
+        </span>
+      </header>
+      <div class="nb-stage">
+        <div class={`nb-wrap ${mode.double ? 'two' : 'one'}`} ref={wrapEl} style={`--pw: ${mode.pw}px; --ph: ${mode.ph}px; ${coverStyle(notebook)}`}>
+          <div class="nb-book" ref={bookEl} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={swallowClick}>
+            <div class={`nb-board nb-m-${notebook.material}`} />
+            <div class="nb-spine" />
+            <div class="nb-edges l" style={`width: ${edge(spread - 1)}px`} />
+            <div class="nb-edges r" style={`width: ${edge(leaves.length - 1 - spread)}px`} />
+            {leaves.map(([front, back], i) => (
+              <div key={i} class={`nb-leaf ${i === 0 ? 'nb-cover-leaf' : ''}`} ref={(el) => {
+                  leafEls.current[i] = el;
+                }}>
+                {face(front, i, 'r')}
+                {face(back, i, 'l')}
+              </div>
+            ))}
+            {mode.double && <div class="nb-ribbon" aria-hidden="true" />}
+          </div>
+        </div>
+      </div>
+      <footer class="nb-ctl">
+        <button type="button" onClick={() => turnTo(cur.current - 1)} disabled={spread <= 1} aria-label="Previous page">
+          ‹
+        </button>
+        <input type="range" min={1} max={Math.max(1, max)} value={Math.max(1, spread)} aria-label="Riffle through the pages" onInput={(e) => turnTo(Number((e.target as HTMLInputElement).value), true)} />
+        <button type="button" onClick={() => turnTo(cur.current + 1)} disabled={spread >= max} aria-label="Next page">
+          ›
+        </button>
+      </footer>
+      {Making && <Making.dialog folderId={notebook.id} onClose={() => setMaking(null)} />}
+    </div>
+  );
+}
+
