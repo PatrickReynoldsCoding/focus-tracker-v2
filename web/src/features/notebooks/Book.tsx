@@ -18,21 +18,45 @@ const SPIN_LIMIT = 12; // a riffle animates at most this many leaves; the rest t
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.theme === 'eink';
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
-type Mode = { double: boolean; pw: number; ph: number };
+// Fitting the book to the screen (D79). Pages keep an A5 shape (1 : 1.41) when there is room; on
+// tall phones they grow taller (to 1 : 1.75), on short screens squarer (to 1 : 1.15). Two pages
+// show when the screen is wider than tall and each can be 280px wide; then the book fills the
+// height and the controls float at the sides (`float`), with a slim slider strip below (`strip`).
+const HOME = 1.41;
+const TALL = 1.75;
+const SQUARE = 1.15;
+const COMFY = 360;
+const MIN_TWO = 280;
+type Mode = { double: boolean; pw: number; ph: number; float: boolean; strip: number };
 function measure(): Mode {
-  const vw = innerWidth;
-  const vh = innerHeight;
-  const double = vw >= 720 && vw / vh > 0.95;
-  const room = (vh - 150) / 1.38;
-  const pw = Math.max(140, Math.floor(double ? Math.min(420, (vw - 72) / 2, room) : Math.min(480, vw - 36, room)));
-  return { double, pw, ph: Math.round(pw * 1.38) };
+  const W = innerWidth;
+  const H = innerHeight;
+  const short = H < 520;
+  const fit = (two: boolean): Mode => {
+    const c = two || short ? { top: 0, bottom: two && !short ? 40 : 0, side: 68, vgap: 30 } : { top: 64, bottom: 72, side: 14, vgap: 30 };
+    const n = two ? 2 : 1;
+    const wmax = (W - 2 * c.side - (two ? 20 : 12)) / n;
+    const ah = H - c.top - c.bottom - c.vgap;
+    const cap = two ? Infinity : 700;
+    let pw = Math.min(cap, wmax, ah / HOME);
+    let ph: number;
+    if (pw >= COMFY) ph = pw * HOME;
+    else {
+      pw = Math.min(cap, wmax, Math.max(pw, Math.min(COMFY, ah / SQUARE)));
+      ph = Math.min(ah, pw * HOME);
+    }
+    if (pw >= wmax - 1) ph = Math.min(ah, pw * TALL);
+    return { double: two, pw: Math.max(140, Math.floor(pw)), ph: Math.max(190, Math.floor(ph)), float: two || short, strip: c.bottom };
+  };
+  const two = W > H ? fit(true) : null;
+  return two && two.pw >= MIN_TWO ? two : fit(false);
 }
 function useMode(): Mode {
   const [m, setM] = useState(measure);
   useEffect(() => {
     const on = () => setM((old) => {
       const n = measure();
-      return n.double === old.double && n.pw === old.pw ? old : n;
+      return n.double === old.double && n.pw === old.pw && n.ph === old.ph && n.float === old.float ? old : n;
     });
     addEventListener('resize', on);
     return () => removeEventListener('resize', on);
@@ -81,6 +105,14 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   const sceneEl = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
 
+  const kick = useRef<(dir: number) => void>(() => {});
+  const busyTimer = useRef(0);
+  /** Floating controls fade while a page turns. */
+  const busy = (ms: number) => {
+    sceneEl.current?.classList.add('nb-turning');
+    clearTimeout(busyTimer.current);
+    busyTimer.current = window.setTimeout(() => sceneEl.current?.classList.remove('nb-turning'), ms);
+  };
   const zOf = (i: number, turned: boolean) => String(turned ? i + 1 : 5000 - i);
   const show = (s: number) => {
     cur.current = s;
@@ -109,6 +141,8 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     void l.offsetWidth;
     l.classList.add('flipping');
     l.classList.toggle('turned', fwd);
+    busy(t * 1000);
+    window.setTimeout(() => kick.current(fwd ? 1 : -1), t * 500);
     clearTimeout(timers.current[i]);
     timers.current[i] = window.setTimeout(() => {
       l.classList.remove('flipping');
@@ -254,13 +288,16 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
       l.classList.add('nb-still');
       l.style.zIndex = '9500';
     }
+    busy(400);
     const l = leafEls.current[d.leaf]!;
     const travel = 1.3 * mode.pw;
+    const prevA = d.a || (d.fwd ? 0 : -180);
     d.a = d.fwd ? -180 * clamp01(-dx / travel) : -180 + 180 * clamp01(dx / travel);
     const now = performance.now();
     d.v = (e.clientX - d.lx) / Math.max(1, now - d.lt);
     d.lx = e.clientX;
     d.lt = now;
+    if ((d.a + 90) * (prevA + 90) < 0) kick.current(d.a < prevA ? 1 : -1);
     l.style.transform = `perspective(${PERSPECTIVE}px) rotateY(${d.a}deg)`;
     l.style.setProperty('--sh', (Math.sin((-d.a * Math.PI) / 180) * 0.55).toFixed(3));
   };
@@ -357,10 +394,10 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     );
 
   return (
-    <div class="nb-scene" ref={sceneEl}>
+    <div class={`nb-scene ${mode.float ? 'float' : ''}`} ref={sceneEl} style={`--strip: ${mode.strip}px`}>
       <header class="nb-bar">
         <button type="button" class="nb-close" onClick={close} aria-label={`Close ${notebook.name}`}>
-          ← {notebook.name}
+          ← <span class="nb-close-name">{notebook.name}</span>
         </button>
         <span class="nb-where" aria-live="polite">
           {where}
@@ -381,16 +418,16 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
                 {face(back, i, 'l')}
               </div>
             ))}
-            {mode.double && <div class="nb-ribbon" aria-hidden="true" />}
+            <Ribbon length={mode.ph + 14} kick={kick} />
           </div>
         </div>
       </div>
       <footer class="nb-ctl">
-        <button type="button" onClick={() => turnTo(cur.current - 1)} disabled={spread <= 1} aria-label="Previous page">
+        <button type="button" class="nb-turn prev" onClick={() => turnTo(cur.current - 1)} disabled={spread <= 1} aria-label="Previous page">
           ‹
         </button>
         <input type="range" min={1} max={Math.max(1, max)} value={Math.max(1, spread)} aria-label="Riffle through the pages" onInput={(e) => turnTo(Number((e.target as HTMLInputElement).value), true)} />
-        <button type="button" onClick={() => turnTo(cur.current + 1)} disabled={spread >= max} aria-label="Next page">
+        <button type="button" class="nb-turn next" onClick={() => turnTo(cur.current + 1)} disabled={spread >= max} aria-label="Next page">
           ›
         </button>
       </footer>
@@ -399,3 +436,72 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   );
 }
 
+// ---------- the bookmark ribbon ----------
+// It always lies on top in the gutter; its tail hangs below the book and swings (a damped spring)
+// when a page turns past it.
+const RIB_W = 10;
+const TAIL = 44;
+function ribbonPath(pts: [number, number][]) {
+  const l: [number, number][] = [];
+  const r: [number, number][] = [];
+  pts.forEach((p, k) => {
+    const a = pts[Math.max(0, k - 1)];
+    const b = pts[Math.min(pts.length - 1, k + 1)];
+    const m = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = (-(b[1] - a[1]) / m) * (RIB_W / 2);
+    const ny = ((b[0] - a[0]) / m) * (RIB_W / 2);
+    l.push([p[0] + nx, p[1] + ny]);
+    r.push([p[0] - nx, p[1] - ny]);
+  });
+  const e = pts[pts.length - 1];
+  const q = pts[pts.length - 2];
+  const m = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1;
+  const notch: [number, number] = [e[0] - ((e[0] - q[0]) / m) * 8, e[1] - ((e[1] - q[1]) / m) * 8];
+  const f = (p: [number, number]) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+  return `M${l.map(f).join('L')}L${f(notch)}L${r.reverse().map(f).join('L')}Z`;
+}
+function Ribbon({ length, kick }: { length: number; kick: { current: (dir: number) => void } }) {
+  const fill = useRef<SVGPathElement>(null);
+  const hi = useRef<SVGPathElement>(null);
+  useEffect(() => {
+    let s = 0;
+    let v = 0;
+    let raf = 0;
+    let last = 0;
+    const draw = () => {
+      const pts: [number, number][] = [];
+      for (let k = 0; k <= 8; k++) pts.push([RIB_W / 2 + s * 0.12 * (k / 8) ** 2, (length * k) / 8]);
+      for (let k = 1; k <= 8; k++) pts.push([RIB_W / 2 + s * 0.12 + s * (k / 8) ** 2, length + (TAIL * k) / 8]);
+      fill.current?.setAttribute('d', ribbonPath(pts));
+      hi.current?.setAttribute('d', `M${pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}`);
+    };
+    const step = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      v += (-55 * s - 4.2 * v) * dt;
+      s = Math.max(-40, Math.min(40, s + v * dt));
+      draw();
+      if (Math.abs(s) < 0.05 && Math.abs(v) < 0.5) {
+        s = v = 0;
+        draw();
+        raf = 0;
+      } else raf = requestAnimationFrame(step);
+    };
+    kick.current = (dir) => {
+      if (reduced()) return;
+      v += -dir * 170;
+      if (!raf) {
+        last = performance.now();
+        raf = requestAnimationFrame(step);
+      }
+    };
+    draw();
+    return () => cancelAnimationFrame(raf);
+  }, [length]);
+  return (
+    <svg class="nb-ribbon" width={RIB_W} height={length + TAIL} aria-hidden="true">
+      <path ref={fill} class="fill" />
+      <path ref={hi} class="hi" />
+    </svg>
+  );
+}
