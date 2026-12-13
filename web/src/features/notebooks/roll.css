@@ -15,8 +15,11 @@
 .nb-rp.long .nb-sheet { top: 0; bottom: auto; height: auto; padding-bottom: 1.65em; background-color: var(--nb-paper); will-change: transform; }
 .nb-rp.long .nb-sheet-body { height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none; }
 .nb-rp.long .nb-kind { top: calc(var(--ph) * 0.025); }
-/* the page number stays in the page's bottom outer corner, just above the bottom roll */
-.nb-rp.long > .nb-pn { bottom: calc(var(--roll-r) * 2 + 6px); z-index: 3; }
+/* the page number stays in the page's bottom outer corner, just above the bottom roll, in the
+   outer margin beside the text (the text runs from 13% to 92% of the page; the margin line is at 9.5%) */
+.nb-rp.long > .nb-pn { bottom: calc(var(--roll-r) * 2 + 6px); z-index: 3; text-align: center; }
+.nb-paper.r .nb-rp.long > .nb-pn { right: 0; width: 8%; }
+.nb-paper.l .nb-rp.long > .nb-pn { left: 0; width: 9.5%; }
 .nb-strips { position: absolute; inset: 0; pointer-events: none; }
 .nb-strip { position: absolute; left: 0; top: 0; width: 100%; overflow: clip; transform-origin: 50% 0; background: var(--nb-paper); }
 .nb-strip > .nb-sheet { will-change: transform; }
