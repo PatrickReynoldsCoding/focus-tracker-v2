@@ -268,10 +268,16 @@ html[data-theme='eink'] .nb-cover, html[data-theme='eink'] .nb-mini { border: 2p
 .nb-pn { position: absolute; bottom: 2.5%; font: 700 15px 'Caveat', 'Segoe Print', cursive; color: var(--nb-faint); }
 .nb-paper.r .nb-pn { right: 52px; }
 .nb-paper.l .nb-pn { left: 52px; }
-.nb-curl { position: absolute; bottom: 0; width: 28px; height: 28px; pointer-events: none; transition: width 0.3s cubic-bezier(0.3, 1.6, 0.5, 1), height 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.nb-curl { position: absolute; bottom: var(--nb-foot, 0px); width: 28px; height: 28px; pointer-events: none; transition: width 0.3s cubic-bezier(0.3, 1.6, 0.5, 1), height 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .nb-paper.r .nb-curl { right: 0; border-top-left-radius: 6px; background: linear-gradient(135deg, transparent 50%, var(--nb-edge-line) 50%, var(--nb-paper) 75%, var(--nb-edge)); box-shadow: -2px -2px 5px var(--nb-shade); }
 .nb-paper.l .nb-curl { left: 0; border-top-right-radius: 6px; background: linear-gradient(225deg, transparent 50%, var(--nb-edge-line) 50%, var(--nb-paper) 75%, var(--nb-edge)); box-shadow: 2px -2px 5px var(--nb-shade); }
 @media (hover: hover) { .nb-paper:hover .nb-curl { width: 46px; height: 46px; } }
+/* The tool tray lies over the page's bottom outer corner (a phone, a short screen; Book.tsx sets
+   --nb-foot): the corner sits just above the tray, the page number above it in the outer margin,
+   clear of the text (which runs from 13% to 92% of the page; the margin line is at 9.5%). */
+.nb-wrap.nb-foot .nb-pn { bottom: calc(var(--nb-foot) + 30px); text-align: center; }
+.nb-wrap.nb-foot .nb-paper.r .nb-pn { right: 0; width: 8%; }
+.nb-wrap.nb-foot .nb-paper.l .nb-pn { left: 0; width: 9.5%; }
 .nb-contents h3 { white-space: normal; }
 .nb-contents ol { list-style: none; margin: 0; padding: 0; }
 .nb-toc { display: flex; align-items: baseline; gap: 6px; width: 100%; min-height: 1.65em; padding: 0; border: 0; border-radius: 0; background: none; color: var(--nb-ink); font: inherit; line-height: 1.65em; text-align: left; cursor: pointer; }

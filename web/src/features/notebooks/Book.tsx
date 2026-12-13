@@ -47,6 +47,8 @@ const MARGIN = 8;
 const SIDE = 24;
 /** With a drawing tool, a page turns only from this strip along its outer edge. */
 export const TURN_EDGE = 40;
+/** A page's bottom outer corner (the page number and the page-turn corner) is this wide. */
+const CORNER = 84;
 /** `top`: how far below the page's top its content starts (px), so the floating bar does not cover it. */
 type Mode = { double: boolean; pw: number; ph: number; top: number };
 export function fitBook(W: number, H: number): Mode {
@@ -598,6 +600,27 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
         })
       : [];
   const geo = rollGeometry(mode.pw, mode.ph, !reduced());
+  // The tool tray floats over the foot of the book. Where it lies over a page's bottom outer corner
+  // (a phone, a short screen), the page-turn corner and the page number sit just above it.
+  const [foot, setFoot] = useState(0);
+  const trayShown = spread > 0 && !bare;
+  useLayoutEffect(() => {
+    const fit = () => {
+      const scene = sceneEl.current;
+      const wrap = wrapEl.current;
+      const tray = scene?.querySelector<HTMLElement>('.nb-tray');
+      const holder = tray?.parentElement;
+      if (!scene || !wrap || !tray || !holder) return setFoot(0);
+      // offsets, not rects: they ignore the book's fly-in and the tray's centring transforms
+      const trayRight = scene.clientWidth / 2 + tray.offsetWidth / 2;
+      const outer = wrap.offsetLeft + wrap.offsetWidth;
+      const bottom = wrap.offsetTop + wrap.offsetHeight;
+      setFoot(trayRight > outer - CORNER ? Math.max(0, Math.ceil(bottom - (holder.offsetTop + tray.offsetTop) + 4)) : 0);
+    };
+    fit();
+    addEventListener('resize', fit);
+    return () => removeEventListener('resize', fit);
+  }, [mode, trayShown]);
   const face = (slot: Slot, i: number, side: 'l' | 'r') =>
     slot.face === 'cover' ? (
       <div class={`nb-face nb-front nb-cover-face nb-m-${notebook.material}`}>
@@ -631,7 +654,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   return (
     <div class={`nb-scene ${mode.double ? 'two' : 'one'} ${bare ? 'nb-bare' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--turn-edge: ${TURN_EDGE}px`}>
       <div class="nb-stage">
-        <div class={`nb-wrap ${mode.double ? 'two' : 'one'}`} ref={wrapEl} style={`--pw: ${mode.pw}px; --ph: ${mode.ph}px; --nb-top: ${mode.top}px; --roll-r: ${geo.R}px; --roll-zone: ${geo.zone}px; ${coverStyle(notebook)}`}>
+        <div class={`nb-wrap ${mode.double ? 'two' : 'one'} ${foot ? 'nb-foot' : ''}`} ref={wrapEl} style={`--pw: ${mode.pw}px; --ph: ${mode.ph}px; --nb-top: ${mode.top}px; --nb-foot: ${foot}px; --roll-r: ${geo.R}px; --roll-zone: ${geo.zone}px; ${coverStyle(notebook)}`}>
           <div class="nb-book" ref={bookEl} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={swallowClick}>
             <div class={`nb-board nb-m-${notebook.material}`} />
             <div class="nb-spine" />
