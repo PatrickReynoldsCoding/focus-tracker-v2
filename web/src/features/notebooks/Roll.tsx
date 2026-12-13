@@ -158,9 +158,11 @@ type Edit = { kind: 'note'; caret: number } | { kind: 'item'; id: string } | { k
 
 const PAD_LINE = 1.65; // em: a ruled line
 
-export function RollPage({ hub, store, file, near, label, num, side, onOpen }: {
+export function RollPage({ hub, store, top: sheetTop, file, near, label, num, side, onOpen }: {
   hub: RollHub;
   store: LayerStore;
+  /** While it fits, the sheet starts this far below the page's top (px), clear of the floating bar. */
+  top: number;
   file: FileItem;
   near: boolean;
   label: string;
@@ -290,12 +292,14 @@ export function RollPage({ hub, store, file, near, label, num, side, onOpen }: {
     const ph = w.clientHeight;
     if (!pw || !ph) return;
     if (!m.long) {
+      // The drawings start where the sheet does.
+      store.setScroll(key, -(sheetTop * 1000) / pw, null);
       if (near && data && bd.scrollHeight > bd.clientHeight + 2) setLong(true);
       return;
     }
     const fs = parseFloat(getComputedStyle(sh).fontSize) || 16;
     const h3 = sh.querySelector('h3')?.offsetHeight ?? 0;
-    const room = ph - PAD_LINE * fs - 0.09 * pw - h3;
+    const room = ph - sheetTop - PAD_LINE * fs - 0.09 * pw - h3;
     if (bd.offsetHeight < room - 4) return setLong(false);
     const g = rollGeometry(pw, ph, !reducedMotion());
     m.pw = pw;
@@ -323,7 +327,6 @@ export function RollPage({ hub, store, file, near, label, num, side, onOpen }: {
       m.g = null;
       m.stripsFor = '';
       m.clones = [];
-      store.setScroll(key, 0, null);
     }
     measure();
     const ro = new ResizeObserver(() => measure());
@@ -337,7 +340,7 @@ export function RollPage({ hub, store, file, near, label, num, side, onOpen }: {
       ro.disconnect();
       mo?.disconnect();
     };
-  }, [long, near, !!data]);
+  }, [long, near, !!data, sheetTop]);
   useEffect(
     () => () => {
       stop();

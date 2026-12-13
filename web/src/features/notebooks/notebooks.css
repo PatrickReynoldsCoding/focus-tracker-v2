@@ -234,14 +234,16 @@ html[data-theme='eink'] .nb-cover, html[data-theme='eink'] .nb-mini { border: 2p
 .nb-inside { border: 7px solid var(--cover); border-right: 0; border-left-width: 9px; }
 
 /* paper */
-.nb-paper { background-color: var(--nb-paper); color: var(--nb-ink); font: max(11px, calc(var(--pw) * 0.041)) / 1.65 Georgia, 'Times New Roman', serif; padding: 1.65em 8% 9% 13%; cursor: grab; }
+.nb-paper { background-color: var(--nb-paper); color: var(--nb-ink); font: max(11px, calc(var(--pw) * 0.041)) / 1.65 Georgia, 'Times New Roman', serif; padding: calc(1.65em + var(--nb-top, 0px)) 8% 9% 13%; cursor: grab; }
+/* --nb-top: the content starts below the floating bar (Book.tsx clearOfBar); the ruled lines follow it */
+.nb-paper.nb-lined { background-position: 0 var(--nb-top, 0px); }
 .nb-paper.nb-plain { cursor: default; }
 .nb-lined { background-image: linear-gradient(90deg, transparent 9.5%, var(--nb-margin) 9.5%, var(--nb-margin) calc(9.5% + 1px), transparent calc(9.5% + 1px)), linear-gradient(transparent calc(1.65em - 1px), var(--nb-rule) calc(1.65em - 1px)); background-size: 100% 100%, 100% 1.65em; }
 .nb-dots { background-image: radial-gradient(circle, var(--nb-edge-line) 0 1px, transparent 1.5px); background-size: 16px 16px; }
 .nb-paper.r { box-shadow: inset 18px 0 18px -14px var(--nb-shade); }
 .nb-paper.l { box-shadow: inset -18px 0 18px -14px var(--nb-shade); }
 .nb-paper h3 { margin: 0; font: 700 2.1em / 1.571 'Caveat', 'Segoe Print', 'Bradley Hand', cursive; color: var(--nb-head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nb-kind { position: absolute; right: 7%; top: 2.5%; font: 12px system-ui, sans-serif; color: var(--nb-faint); }
+.nb-kind { position: absolute; right: 7%; top: calc(var(--nb-top, 0px) + var(--ph) * 0.025); font: 12px system-ui, sans-serif; color: var(--nb-faint); }
 .nb-body { height: calc(100% - 3.3em); overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(black 82%, transparent); mask-image: linear-gradient(black 82%, transparent); }
 .nb-md * { margin: 0; font-size: 1em; line-height: 1.65em; }
 .nb-md h1, .nb-md h2, .nb-md h3 { font-weight: 700; color: var(--nb-head); }

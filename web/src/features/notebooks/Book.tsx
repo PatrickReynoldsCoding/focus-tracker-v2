@@ -47,14 +47,33 @@ const MARGIN = 8;
 const SIDE = 24;
 /** With a drawing tool, a page turns only from this strip along its outer edge. */
 export const TURN_EDGE = 40;
-type Mode = { double: boolean; pw: number; ph: number };
+/** `top`: how far below the page's top its content starts (px), so the floating bar does not cover it. */
+type Mode = { double: boolean; pw: number; ph: number; top: number };
 export function fitBook(W: number, H: number): Mode {
   if (W > H) {
-    const ph = H - 2 * MARGIN;
-    const pw = Math.min((W - 2 * SIDE - 20) / 2, Math.max(ph / HOME, Math.min(COMFY, ph / SQUARE)));
-    if (pw >= MIN_TWO) return { double: true, pw: Math.floor(pw), ph: Math.floor(ph) };
+    const ph = Math.floor(H - 2 * MARGIN);
+    const pw = Math.floor(Math.min((W - 2 * SIDE - 20) / 2, Math.max(ph / HOME, Math.min(COMFY, ph / SQUARE))));
+    if (pw >= MIN_TWO) return { double: true, pw, ph, top: clearOfBar(W, H, true, pw, ph) };
   }
-  return { double: false, pw: Math.floor(W), ph: Math.floor(H) };
+  return { double: false, pw: Math.floor(W), ph: Math.floor(H), top: clearOfBar(W, H, false, Math.floor(W), Math.floor(H)) };
+}
+
+// The bar of controls floats over the top of the book (8 px down, 44 px tall: ← and Contents at
+// the ends, the riffle slider beside Contents, at most 300 px). A page's content (its type label
+// and title, and its drawings with it) starts below the bar wherever the bar lies over the page;
+// both pages of a spread start at the same height. A long page needs none: its top roll is there.
+const BAR_BOTTOM = 52;
+const BAR_GAP = 6;
+const RIFFLE = 300;
+export function clearOfBar(W: number, H: number, double: boolean, pw: number, ph: number): number {
+  if (double) {
+    const riffleLeft = W - 60 - Math.min(RIFFLE, W - 120);
+    if (W / 2 + pw <= riffleLeft && W / 2 - pw >= BAR_BOTTOM) return 0;
+  }
+  const pageTop = double ? (H - ph) / 2 : 0;
+  // The type label lies 2.5% of the page down, the title a ruled line down (Pages.tsx, notebooks.css).
+  const first = Math.min(ph * 0.025, 1.65 * Math.max(11, pw * 0.041));
+  return Math.max(0, Math.ceil(BAR_BOTTOM + BAR_GAP - pageTop - first));
 }
 const measure = () => fitBook(innerWidth, innerHeight);
 function useMode(): Mode {
@@ -62,7 +81,7 @@ function useMode(): Mode {
   useEffect(() => {
     const on = () => setM((old) => {
       const n = measure();
-      return n.double === old.double && n.pw === old.pw && n.ph === old.ph ? old : n;
+      return n.double === old.double && n.pw === old.pw && n.ph === old.ph && n.top === old.top ? old : n;
     });
     addEventListener('resize', on);
     return () => removeEventListener('resize', on);
@@ -597,6 +616,8 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
           onNew={makePage}
           hub={hub}
           store={store}
+          top={mode.top}
+          pw={mode.pw}
           onOpen={(el) => openFace(el, slot.face as Face)}
         />
       </div>
@@ -610,7 +631,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   return (
     <div class={`nb-scene ${mode.double ? 'two' : 'one'} ${bare ? 'nb-bare' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--turn-edge: ${TURN_EDGE}px`}>
       <div class="nb-stage">
-        <div class={`nb-wrap ${mode.double ? 'two' : 'one'}`} ref={wrapEl} style={`--pw: ${mode.pw}px; --ph: ${mode.ph}px; --roll-r: ${geo.R}px; --roll-zone: ${geo.zone}px; ${coverStyle(notebook)}`}>
+        <div class={`nb-wrap ${mode.double ? 'two' : 'one'}`} ref={wrapEl} style={`--pw: ${mode.pw}px; --ph: ${mode.ph}px; --nb-top: ${mode.top}px; --roll-r: ${geo.R}px; --roll-zone: ${geo.zone}px; ${coverStyle(notebook)}`}>
           <div class="nb-book" ref={bookEl} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={swallowClick}>
             <div class={`nb-board nb-m-${notebook.material}`} />
             <div class="nb-spine" />

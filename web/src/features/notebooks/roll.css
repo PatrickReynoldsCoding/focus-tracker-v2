@@ -3,14 +3,16 @@
 
 .nb-rp { position: absolute; inset: 0; }
 .nb-win { position: absolute; inset: 0; }
-.nb-sheet { position: absolute; inset: 0; padding: 1.65em 8% 9% 13%; }
+/* while it fits, the sheet starts below the floating bar (--nb-top, Book.tsx), and its drawings with it */
+.nb-sheet { position: absolute; inset: 0; top: var(--nb-top, 0px); padding: 1.65em 8% 9% 13%; }
+.nb-sheet .nb-kind { top: calc(var(--ph) * 0.025); }
 .nb-sheet-body { height: calc(100% - 3.3em); overflow: hidden; -webkit-mask-image: linear-gradient(black 82%, transparent); mask-image: linear-gradient(black 82%, transparent); }
 .nb-rp.writing .nb-sheet-body { -webkit-mask-image: none; mask-image: none; }
 
 /* rolled: the sheet is as long as its content; the middle lies flat between the curls */
 .nb-rp.long { overflow: clip; background: var(--nb-paper); }
 .nb-rp.long .nb-win { clip-path: inset(calc(var(--roll-r) * 1.9) 0 calc(var(--roll-r) * 1.9) 0); }
-.nb-rp.long .nb-sheet { bottom: auto; height: auto; padding-bottom: 1.65em; background-color: var(--nb-paper); will-change: transform; }
+.nb-rp.long .nb-sheet { top: 0; bottom: auto; height: auto; padding-bottom: 1.65em; background-color: var(--nb-paper); will-change: transform; }
 .nb-rp.long .nb-sheet-body { height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none; }
 .nb-rp.long .nb-kind { top: calc(var(--ph) * 0.025); }
 /* the page number stays in the page's bottom outer corner, just above the bottom roll */

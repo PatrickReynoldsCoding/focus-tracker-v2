@@ -1,9 +1,9 @@
 // What a notebook's pages show (D79), drawn on paper: a note's text, a list's or to-do's items, a
 // whiteboard's picture, the Contents and a last page to add one. A page's file is loaded only while
 // the page is near the open spread; further away it is blank paper with its title.
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { useFileTypes, type FileItem, type FileTypeDef } from '../../core/registry';
-import { PAGE_KINDS } from './layer-model';
+import { layerKey, PAGE_KINDS } from './layer-model';
 import type { LayerStore } from './layer-store';
 import { OpenButton, RollPage, type RollHub } from './Roll';
 
@@ -20,10 +20,13 @@ function PageBody({ file, type }: { file: FileItem; type?: FileTypeDef }) {
 }
 
 /** One face's content. `near`: load and draw the file; otherwise only its title. */
-export function FaceContent({ face, near, side, notebookName, pages, onJump, onNew, hub, store, onOpen }: {
+export function FaceContent({ face, near, side, notebookName, pages, onJump, onNew, hub, store, top, pw, onOpen }: {
   face: Face;
   hub: RollHub;
   store: LayerStore;
+  /** The content starts this far below the page's top (px), clear of the floating bar; the page is `pw` px wide. */
+  top: number;
+  pw: number;
   /** ↗: lift the page into the file's own page. */
   onOpen: (face: HTMLElement) => void;
   near: boolean;
@@ -57,7 +60,7 @@ export function FaceContent({ face, near, side, notebookName, pages, onJump, onN
   if (face.kind === 'new') return <NewPage onNew={onNew} side={side} />;
   const type = types.find((t) => t.type === face.file.type);
   // Notes, lists and to-dos: written on in place, and rolled up when they are longer than the page (Roll.tsx).
-  if (LISTED.has(face.file.type)) return <RollPage hub={hub} store={store} file={face.file} near={near} label={type?.label ?? face.file.type} num={face.num} side={side} onOpen={onOpen} />;
+  if (LISTED.has(face.file.type)) return <RollPage hub={hub} store={store} top={top} file={face.file} near={near} label={type?.label ?? face.file.type} num={face.num} side={side} onOpen={onOpen} />;
   return (
     <>
       <span class="nb-kind">{type?.label ?? face.file.type}</span>
@@ -66,8 +69,15 @@ export function FaceContent({ face, near, side, notebookName, pages, onJump, onN
       <span class="nb-pn">{face.num}</span>
       <span class="nb-curl" aria-hidden="true" />
       <OpenButton name={face.file.name} onOpen={onOpen} />
+      <LayerTop store={store} k={layerKey(face.file.type, face.file.id)} units={(top * 1000) / pw} />
     </>
   );
+}
+
+/** A page that does not roll: its drawings start where its content does, `units` below the page's top. */
+function LayerTop({ store, k, units }: { store: LayerStore; k: string; units: number }) {
+  useLayoutEffect(() => store.setScroll(k, -units, null), [store, k, units]);
+  return null;
 }
 
 /** The last page: one tap makes a page of that kind and turns to it (no name, no dialog). */
