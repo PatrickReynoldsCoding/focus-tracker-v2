@@ -152,6 +152,8 @@ button.nb-cover:focus-visible { outline: 3px solid var(--accent); outline-offset
 @media (prefers-reduced-motion: reduce) {
   .nb-cover, .nb-in-stack, .nb-stack, .nb-stag, .nb-band { transition: none; }
 }
+/* E-ink: no motion either (every frame is a slow, ghosting redraw) */
+html[data-theme='eink'] .nb-cover, html[data-theme='eink'] .nb-in-stack, html[data-theme='eink'] .nb-stack, html[data-theme='eink'] .nb-stag, html[data-theme='eink'] .nb-band { transition: none; }
 html[data-theme='eink'] .nb-cover, html[data-theme='eink'] .nb-mini { border: 2px solid #000; box-shadow: none; }
 
 /* ---------- the open notebook (#/nb/<id>) ---------- */
@@ -259,6 +261,7 @@ svg.nb-toc-icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-li
   @keyframes nb-toc-up { from { opacity: 0; transform: translateY(24px); } }
 }
 @media (prefers-reduced-motion: reduce) { .nb-toc-pop { animation: none; } }
+html[data-theme='eink'] .nb-toc-pop { animation: none; }
 @media (max-width: 420px) {
   .nb-bar { gap: 6px; }
   .nb-riffle { padding: 0 8px; }
@@ -371,6 +374,9 @@ svg.nb-toc-icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-li
   .nb-scene { animation: none; }
   .nb-book, .nb-leaf, .nb-edges, .nb-curl, .nb-lift { transition: none; }
 }
+html[data-theme='eink'] .nb-scene { animation: none; }
+html[data-theme='eink'] .nb-book, html[data-theme='eink'] .nb-leaf, html[data-theme='eink'] .nb-edges, html[data-theme='eink'] .nb-curl, html[data-theme='eink'] .nb-lift, html[data-theme='eink'] .nb-chrome-ui { transition: none; }
+html[data-theme='eink'] .nb-scene.nb-turning .nb-chrome-ui:not(:disabled) { opacity: 1; }
 html[data-theme='eink'] .nb-board, html[data-theme='eink'] .nb-cover-face, html[data-theme='eink'] .nb-paper { border: 2px solid #000; }
 
 /* A section's divider: a page of coloured card stock (the section's colour, a faint fleck), its name

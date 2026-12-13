@@ -477,6 +477,14 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
       d.fwd = dx < 0;
       d.leaf = d.fwd ? s : s - 1;
       if ((d.fwd && s >= max) || (!d.fwd && d.leaf < 1)) return void (drag.current = null);
+      // E-ink (and reduced motion): the page does not follow the finger, as every step would be a
+      // redraw on an E-ink screen; a swipe past 40 px turns the page at once.
+      if (reduced()) {
+        if (Math.abs(dx) < 40) return;
+        drag.current = null;
+        dragEnded.current = performance.now();
+        return void turnTo(s + (d.fwd ? 1 : -1));
+      }
       const l = leafEls.current[d.leaf];
       if (!l) return void (drag.current = null);
       d.moving = true;

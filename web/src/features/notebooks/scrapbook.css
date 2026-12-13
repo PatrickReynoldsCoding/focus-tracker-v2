@@ -138,5 +138,7 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
   .nb-item.drop, .nb-ghost.peel { animation: none; }
   .nb-pocket, .nb-ghost.back { transition: none; }
 }
+html[data-theme='eink'] .nb-item.drop, html[data-theme='eink'] .nb-ghost.peel { animation: none; }
+html[data-theme='eink'] .nb-pocket, html[data-theme='eink'] .nb-ghost.back { transition: none; }
 textarea.nb-sticky-txt:focus-visible { outline: none; }
 
