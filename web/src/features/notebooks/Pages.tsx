@@ -3,45 +3,29 @@
 // the page is near the open spread; further away it is blank paper with its title.
 import { useState } from 'preact/hooks';
 import { useFileTypes, type FileItem, type FileTypeDef } from '../../core/registry';
-import { Markdown, useData } from '../../core/ui';
 import { PAGE_KINDS } from './layer-model';
+import type { LayerStore } from './layer-store';
+import { OpenButton, RollPage, type RollHub } from './Roll';
 
 export type Face = { kind: 'contents' } | { kind: 'page'; file: FileItem; num: number } | { kind: 'new' } | { kind: 'blank' };
-
-type Card = { id: string; title?: string; done?: boolean | string | null };
-type Full = { body?: string; columns?: { is_done?: boolean; cards?: Card[] }[] };
 
 const LISTED = new Set(['note', 'list', 'todo']);
 
 /** The paper a face is drawn on. */
 export const paperOf = (f: Face) => (f.kind === 'page' && f.file.type === 'whiteboard' ? 'nb-dots' : f.kind === 'blank' || f.kind === 'new' ? 'nb-plain' : 'nb-lined');
 
-function ListedBody({ file }: { file: FileItem }) {
-  const { data } = useData<Full>(`/lists/${file.id}/full`);
-  if (!data) return file.preview ? <p class="nb-pre">{file.preview}</p> : null;
-  if (file.type === 'note') return <Markdown text={data.body ?? ''} class="nb-md" blankLines />;
-  const items = (data.columns ?? []).flatMap((c) => (c.cards ?? []).map((t) => ({ id: t.id, title: t.title ?? '', done: !!t.done || !!c.is_done })));
-  if (!items.length) return <p class="nb-faint">Nothing on it yet.</p>;
-  return (
-    <ul class={`nb-items ${file.type === 'todo' ? 'nb-ticks' : ''}`}>
-      {items.map((t) => (
-        <li key={t.id} class={t.done && file.type === 'todo' ? 'done' : ''}>
-          <span>{t.title}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function PageBody({ file, type }: { file: FileItem; type?: FileTypeDef }) {
-  if (LISTED.has(file.type)) return <ListedBody file={file} />;
   if (file.type === 'whiteboard') return file.thumbnail ? <img class="nb-wb" src={`/api/whiteboards/${file.id}/thumbnail`} alt="" draggable={false} /> : <p class="nb-faint">An empty whiteboard.</p>;
   return type?.preview?.(file) ?? (file.url ? <p class="nb-pre">{file.url}</p> : null);
 }
 
 /** One face's content. `near`: load and draw the file; otherwise only its title. */
-export function FaceContent({ face, near, side, notebookName, pages, onJump, onNew }: {
+export function FaceContent({ face, near, side, notebookName, pages, onJump, onNew, hub, store, onOpen }: {
   face: Face;
+  hub: RollHub;
+  store: LayerStore;
+  /** ↗: lift the page into the file's own page. */
+  onOpen: (face: HTMLElement) => void;
   near: boolean;
   side: 'l' | 'r';
   notebookName: string;
@@ -72,6 +56,8 @@ export function FaceContent({ face, near, side, notebookName, pages, onJump, onN
     );
   if (face.kind === 'new') return <NewPage onNew={onNew} side={side} />;
   const type = types.find((t) => t.type === face.file.type);
+  // Notes, lists and to-dos: written on in place, and rolled up when they are longer than the page (Roll.tsx).
+  if (LISTED.has(face.file.type)) return <RollPage hub={hub} store={store} file={face.file} near={near} label={type?.label ?? face.file.type} num={face.num} side={side} onOpen={onOpen} />;
   return (
     <>
       <span class="nb-kind">{type?.label ?? face.file.type}</span>
@@ -79,6 +65,7 @@ export function FaceContent({ face, near, side, notebookName, pages, onJump, onN
       <div class="nb-body">{near ? <PageBody file={face.file} type={type} /> : null}</div>
       <span class="nb-pn">{face.num}</span>
       <span class="nb-curl" aria-hidden="true" />
+      <OpenButton name={face.file.name} onOpen={onOpen} />
     </>
   );
 }

@@ -104,3 +104,6 @@ export function shelfItems(notebooks: Notebook[], stacks: Stack[]): ShelfItem[] 
   }
   return out;
 }
+
+/** Reduced motion asked for, or E-ink: pages turn at once, long pages scroll plainly. */
+export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.theme === 'eink';

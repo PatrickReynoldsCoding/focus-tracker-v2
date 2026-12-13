@@ -43,7 +43,7 @@ import {
   type Stroke,
 } from './layer-model';
 import { useLayers, type LayerStore } from './layer-store';
-import { LayerView, poseStyle } from './Layer';
+import { LayerView, poseStyle, useScrollFollow } from './Layer';
 import { shrinkImage } from './shrink';
 import './scrapbook.css';
 
@@ -149,7 +149,7 @@ export async function addPicture(s: Scrap, file: Blob, key = targetPane(s), at?:
 export function LeafLayer({ store, k }: { store: LayerStore; k: string }) {
   useLayers(store, k);
   if (!store.has(k)) return null;
-  return <LayerView layer={store.layer(k)} scrollY={store.scrollOf(k)} />;
+  return <LayerView layer={store.layer(k)} store={store} k={k} />;
 }
 
 // ---------- the overlay: the open pages' layers above the ribbon ----------
@@ -162,7 +162,7 @@ type Act =
   | { kind: 'two'; pids: [number, number]; key: string; item: Item; step: ReturnType<LayerStore['begin']>; start: Pose; a: [Pt, Pt]; at: Map<number, [number, number]> }
   | { kind: 'idle'; pids: Set<number> };
 
-export function LayerOverlay({ s, panes, double }: { s: Scrap; panes: Pane[]; double: boolean }) {
+export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pane[]; double: boolean; rolled: Set<string> }) {
   const { store, tool } = s;
   useLayers(store);
   const [, bump] = useState(0);
@@ -470,10 +470,10 @@ export function LayerOverlay({ s, panes, double }: { s: Scrap; panes: Pane[]; do
     >
       {panes.map((p) =>
         p.key ? (
-          <div key={p.key} class={`nb-pane ${p.side}`} data-key={p.key}>
-            <LayerView layer={store.layer(p.key)} scrollY={store.scrollOf(p.key)} overlay dropId={s.dropId} editing={s.editing?.key === p.key ? s.editing.id : null} onText={onText} live />
+          <div key={p.key} class={`nb-pane ${p.side}`} data-key={p.key} data-rolled={rolled.has(p.key) ? '' : undefined}>
+            <LayerView layer={store.layer(p.key)} store={store} k={p.key} overlay dropId={s.dropId} editing={s.editing?.key === p.key ? s.editing.id : null} onText={onText} live />
             {tool !== 'hand' && <div class={`nb-draw ${tool}`} />}
-            {s.sel?.key === p.key && <Chrome s={s} layer={store.layer(p.key)} id={s.sel.id} scrollY={store.scrollOf(p.key)} />}
+            {s.sel?.key === p.key && <Chrome s={s} layer={store.layer(p.key)} id={s.sel.id} k={p.key} />}
           </div>
         ) : null,
       )}
@@ -483,9 +483,10 @@ export function LayerOverlay({ s, panes, double }: { s: Scrap; panes: Pane[]; do
 
 /** A selected thing's dashed ring, round turn-and-resize handle, × and (a sticky note) colours.
  *  Drawn outside the page's clip, so the handles show at the page's edge too. */
-function Chrome({ s, layer, id, scrollY }: { s: Scrap; layer: Layer; id: string; scrollY: number }) {
+function Chrome({ s, layer, id, k }: { s: Scrap; layer: Layer; id: string; k: string }) {
   const it = layer.items.find((i) => i.id === id);
   const el = useRef<HTMLDivElement>(null);
+  useScrollFollow(el, s.store, k, false);
   const [h, setH] = useState(0);
   // Its height follows the thing's own (a photo keeps its picture's shape).
   useEffect(() => {
@@ -500,7 +501,7 @@ function Chrome({ s, layer, id, scrollY }: { s: Scrap; layer: Layer; id: string;
   }, [id, it?.src]);
   if (!it) return null;
   return (
-    <div class="nb-chrome" data-chrome={id} ref={el} style={`${poseStyle(it)}; --sy: ${scrollY}; height: ${h}px`}>
+    <div class="nb-chrome" data-chrome={id} ref={el} style={`${poseStyle(it)}; --sy: ${s.store.scrollOf(k)}; height: ${h}px`}>
       <span class="nb-ring" />
       <button type="button" class="nb-h rot" data-h="rot" aria-label="Turn and resize" title="Turn and resize">
         ⟲

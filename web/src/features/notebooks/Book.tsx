@@ -2,70 +2,63 @@
 // the cover that was tapped, the band slides off and the cover swings open. Two pages side by side
 // on a wide screen, one at a time on a phone. Pages turn by dragging or swiping (touch, pen or
 // mouse), tapping a corner, the arrows, the slider (a quick riffle), the scroll wheel or ← →.
-// Tapping a page lifts it into the file's own page; Back comes back to the same page. Any page can
+// ↗ lifts a page into the file's own page; Back comes back to the same page. A note, list or
+// to-do is written on in place, and rolls up when it is longer than the page (step 5, Roll.tsx). Any page can
 // be written on, with sticky notes and photos stuck on it (step 4, Scrapbook.tsx).
 //
 // The leaves are moved by hand (classes and styles set on the elements), not by re-rendering, so
 // a riffle through many pages stays smooth; the render only draws what is on each face.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { change, post } from '../../core/api';
+import { change, localStorageGet, localStorageSet, post } from '../../core/api';
 import { useFileTypes, type FileItem } from '../../core/registry';
 import { Loading, useData } from '../../core/ui';
 import { coverStyle } from './Cover';
 import { layerKey } from './layer-model';
 import { LayerStore } from './layer-store';
 import { LayerOverlay, LeafLayer, Pocket, ToolTray, useScrap, useScrapKeys, type Pane } from './Scrapbook';
-import { leaveBook, rememberFace, resumeFace, takeFlight, type Book } from './model';
+import { leaveBook, reducedMotion, rememberFace, resumeFace, takeFlight, type Book } from './model';
 import { FaceContent, paperOf, type Face } from './Pages';
+import { RollHub, RollsOver, useRolled, type PageCtl } from './Roll';
+import { rollGeometry } from './roll-model';
 
 const PERSPECTIVE = 2400;
+/** The controls hidden (a dot brings them back), kept on this device. */
+const BARE_KEY = 'ft.nb.bare';
 const SPIN_LIMIT = 12; // a riffle animates at most this many leaves; the rest turn at once
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.theme === 'eink';
+const reduced = reducedMotion;
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
-// Fitting the book to the screen (D79). Pages keep an A5 shape (1 : 1.41) when there is room; on
-// tall phones they grow taller (to 1 : 1.75), on short screens squarer (to 1 : 1.15). Two pages
-// show when the screen is wider than tall and each can be 280px wide; then the book fills the
-// height and the controls float at the sides (`float`), with a slim slider strip below (`strip`).
+// Fitting the book to the screen (D79). The book reaches the window's top and bottom edges, and
+// the controls float over it (owner, step 5). Two pages show when the screen is wider than tall and
+// each can be 280px wide: they keep an A5 shape (1 : 1.41) with the full height, squarer on short
+// screens (to 1 : 1.15), narrower when the width runs out. Otherwise one page fills the window,
+// edge to edge: as wide as the screen and as tall (a long note rolls, so any shape will do).
 const HOME = 1.41;
-const TALL = 1.75;
 const SQUARE = 1.15;
 const COMFY = 360;
 const MIN_TWO = 280;
-/** Room kept under the book for the tool tray (Scrapbook.tsx). */
-const TRAY = 62;
+/** Paper margin above and below two pages (the cover board shows 7px of it). */
+const MARGIN = 8;
+/** Room beside two pages for their edges and the cover. */
+const SIDE = 24;
 /** With a drawing tool, a page turns only from this strip along its outer edge. */
 export const TURN_EDGE = 40;
-type Mode = { double: boolean; pw: number; ph: number; float: boolean; strip: number; short: boolean };
-function measure(): Mode {
-  const W = innerWidth;
-  const H = innerHeight;
-  const short = H < 520;
-  const fit = (two: boolean): Mode => {
-    const c = two || short ? { top: 0, bottom: two && !short ? TRAY + 4 : TRAY, side: 68, vgap: 30 } : { top: 64, bottom: 72 + TRAY, side: 14, vgap: 30 };
-    const n = two ? 2 : 1;
-    const wmax = (W - 2 * c.side - (two ? 20 : 12)) / n;
-    const ah = H - c.top - c.bottom - c.vgap;
-    const cap = two ? Infinity : 700;
-    let pw = Math.min(cap, wmax, ah / HOME);
-    let ph: number;
-    if (pw >= COMFY) ph = pw * HOME;
-    else {
-      pw = Math.min(cap, wmax, Math.max(pw, Math.min(COMFY, ah / SQUARE)));
-      ph = Math.min(ah, pw * HOME);
-    }
-    if (pw >= wmax - 1) ph = Math.min(ah, pw * TALL);
-    return { double: two, pw: Math.max(140, Math.floor(pw)), ph: Math.max(190, Math.floor(ph)), float: two || short, strip: c.bottom, short };
-  };
-  const two = W > H ? fit(true) : null;
-  return two && two.pw >= MIN_TWO ? two : fit(false);
+type Mode = { double: boolean; pw: number; ph: number };
+export function fitBook(W: number, H: number): Mode {
+  if (W > H) {
+    const ph = H - 2 * MARGIN;
+    const pw = Math.min((W - 2 * SIDE - 20) / 2, Math.max(ph / HOME, Math.min(COMFY, ph / SQUARE)));
+    if (pw >= MIN_TWO) return { double: true, pw: Math.floor(pw), ph: Math.floor(ph) };
+  }
+  return { double: false, pw: Math.floor(W), ph: Math.floor(H) };
 }
+const measure = () => fitBook(innerWidth, innerHeight);
 function useMode(): Mode {
   const [m, setM] = useState(measure);
   useEffect(() => {
     const on = () => setM((old) => {
       const n = measure();
-      return n.double === old.double && n.pw === old.pw && n.ph === old.ph && n.float === old.float ? old : n;
+      return n.double === old.double && n.pw === old.pw && n.ph === old.ph ? old : n;
     });
     addEventListener('resize', on);
     return () => removeEventListener('resize', on);
@@ -108,6 +101,15 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   const store = useMemo(() => new LayerStore(notebook.id), [notebook.id]);
   const scrap = useScrap(store);
   useScrapKeys(scrap);
+  const [bare, setBareState] = useState(() => localStorageGet(BARE_KEY) === '1');
+  const setBare = (on: boolean) => {
+    setBareState(on);
+    localStorageSet(BARE_KEY, on ? '1' : '0');
+    if (on) scrap.setPocket(false);
+  };
+  const hub = useMemo(() => new RollHub(), []);
+  hub.putDownAt = scrap.putDownAt;
+  const rolled = useRolled(hub);
   const cur = useRef(first);
   const leafEls = useRef<(HTMLDivElement | null)[]>([]);
   const timers = useRef<number[]>([]);
@@ -301,14 +303,22 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   };
 
   // Dragging and tapping pages (pointer events: touch, pen and mouse alike).
-  const drag = useRef<{ x: number; y: number; t: number; face: HTMLElement | null; slot: Face | null; leaf: number; fwd: boolean; moving: boolean; a: number; v: number; lx: number; lt: number; ui: boolean } | null>(null);
+  const drag = useRef<{ x: number; y: number; t: number; face: HTMLElement | null; slot: Face | null; leaf: number; fwd: boolean; moving: boolean; a: number; v: number; lx: number; lt: number; ui: boolean; roll: PageCtl | null; scroll: boolean; ly: number; sv: number } | null>(null);
   const dragEnded = useRef(0);
   const faceAt = (el: HTMLElement | null) => el?.closest<HTMLElement>('.nb-face[data-face]') ?? null;
+  const keyOf = (f: Face | null | undefined) => (f?.kind === 'page' ? layerKey(f.file.type, f.file.id) : null);
+  /** Writing on a page (a text box in the book has the focus): pages do not turn. */
+  const typing = () => !!(document.activeElement as HTMLElement | null)?.matches?.('.nb-wrap textarea, .nb-wrap input');
   const onDown = (e: PointerEvent) => {
     if (e.button > 0 || closing.current) return;
-    const face = faceAt(e.target as HTMLElement);
+    const t = e.target as HTMLElement;
+    // A mouse in a text box selects text, as anywhere else.
+    if (e.pointerType === 'mouse' && t.closest('textarea, input')) return;
+    const face = faceAt(t);
     const idx = face ? Number(face.dataset.face) : -1;
-    drag.current = { x: e.clientX, y: e.clientY, t: performance.now(), face, slot: idx >= 0 ? faces[idx] : null, leaf: -1, fwd: true, moving: false, a: 0, v: 0, lx: e.clientX, lt: performance.now(), ui: !!(e.target as HTMLElement).closest('[data-nb-ui]') };
+    const slot = idx >= 0 ? faces[idx] : null;
+    const roll = hub.get(keyOf(slot)) ?? null;
+    drag.current = { x: e.clientX, y: e.clientY, t: performance.now(), face, slot, leaf: -1, fwd: true, moving: false, a: 0, v: 0, lx: e.clientX, lt: performance.now(), ui: !!t.closest('[data-nb-ui]'), roll, scroll: false, ly: e.clientY, sv: 0 };
     // With a drawing tool the drawing surface lies over the page beside this edge strip: keep the
     // pointer, or its moves would go to the surface once it leaves the strip.
     if (scrap.tool !== 'hand' && !drag.current.ui) bookEl.current?.setPointerCapture(e.pointerId);
@@ -317,8 +327,31 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (d.scroll) {
+      // Scrolling a long page: the paper follows the finger, and is let go with its speed.
+      const now = performance.now();
+      const v = ((d.ly - e.clientY) / Math.max(1, now - d.lt)) * 16.67;
+      d.sv = d.sv * 0.4 + v * 0.6;
+      d.ly = e.clientY;
+      d.lt = now;
+      d.roll!.drag(-dy);
+      return;
+    }
     if (!d.moving) {
-      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - d.y)) return;
+      // A long page: the drag's first direction decides, up and down scrolls it, sideways turns.
+      if (d.roll?.long() && Math.max(Math.abs(dx), Math.abs(dy)) >= 10 && Math.abs(dy) > Math.abs(dx)) {
+        d.scroll = true;
+        d.ly = e.clientY;
+        d.lt = performance.now();
+        bookEl.current?.setPointerCapture(e.pointerId);
+        if (scrap.sel) scrap.setSel(null);
+        d.roll.grab();
+        d.roll.drag(-dy);
+        return;
+      }
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+      if (typing()) return void (drag.current = null);
       const s = cur.current;
       d.fwd = dx < 0;
       d.leaf = d.fwd ? s : s - 1;
@@ -350,19 +383,30 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    if (d.scroll) {
+      dragEnded.current = performance.now();
+      d.roll!.release(performance.now() - d.lt > 90 ? 0 : d.sv);
+      return;
+    }
     if (!d.moving) {
-      // A tap on a button (Contents, New page) is the button's own.
+      // A tap on a button (Contents, New page, ↗, a tick) or in a text box is the button's own.
       if (d.ui || e.type !== 'pointerup' || performance.now() - d.t > 600) return;
       // A tap that put down a selected sticky note or photo does nothing more.
       if (performance.now() - scrap.putDownAt.current < 700) return;
-      // With a drawing tool only the page's outer edge is left uncovered: a tap there turns it.
-      if (d.face && d.slot?.kind === 'page' && scrap.tool !== 'hand') return turnTo(cur.current + (d.face.dataset.side === 'r' ? 1 : -1));
-      // A tap on a page's outer corner turns it; elsewhere it opens the page.
       if (d.face && d.slot?.kind === 'page') {
         const r = d.face.getBoundingClientRect();
         const right = d.face.dataset.side === 'r';
+        // With a drawing tool the page is covered but for its outer edge (and a long page's rolls):
+        // a tap on the edge turns it.
+        if (scrap.tool !== 'hand') {
+          if (right ? r.right - e.clientX < TURN_EDGE : e.clientX - r.left < TURN_EDGE) turnTo(cur.current + (right ? 1 : -1));
+          return;
+        }
+        // A tap on a page's outer corner turns it; elsewhere a note, list or to-do is written on in
+        // place (↗ opens it), and anything else opens.
         const corner = r.bottom - e.clientY < 56 && (right ? r.right - e.clientX < 56 : e.clientX - r.left < 56);
-        if (corner) return turnTo(cur.current + (right ? 1 : -1));
+        if (corner && !d.roll?.long()) return turnTo(cur.current + (right ? 1 : -1));
+        if (d.roll?.tap(e.target as HTMLElement, e.clientX, e.clientY)) return;
         openFace(d.face, d.slot);
       } else if (d.face && d.slot?.kind !== 'contents' && d.slot?.kind !== 'new') turnTo(cur.current + (d.face.dataset.side === 'r' ? 1 : -1));
       return;
@@ -381,6 +425,8 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     if (done) show(cur.current + (d.fwd ? 1 : -1));
   };
 
+  // The ‹ › buttons lie over the pages' edges: a swipe that starts on one turns the page too.
+  const swipeFrom = { onPointerDown: onDown, onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: onUp, onClickCapture: (e: MouseEvent) => swallowClick(e) };
   // A drag that began on a button is a page turn, not a press.
   const swallowClick = (e: MouseEvent) => {
     if (performance.now() - dragEnded.current < 400) (e.stopPropagation(), e.preventDefault());
@@ -393,6 +439,12 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     let last = 0;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      // Up and down over a long page scrolls its paper.
+      if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+        const roll = rollAt(e.clientX, e.clientY);
+        if (roll) return roll.wheel(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1));
+      }
+      if (typing()) return;
       acc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       const now = performance.now();
       if (Math.abs(acc) > 60 && now - last > 110) {
@@ -416,6 +468,14 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     return () => (scene.removeEventListener('wheel', wheel), removeEventListener('keydown', key));
   });
 
+  /** The long page on show under a point. */
+  const rollAt = (x: number, y: number): PageCtl | undefined => {
+    for (const p of panes) {
+      const c = hub.get(p.key);
+      const r = c?.long() ? c.el()?.getBoundingClientRect() : null;
+      if (c && r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return c;
+    }
+  };
   const near = (i: number) => Math.abs(i - (mode.double ? 2 * spread - 1 : spread - 1)) <= (mode.double ? 4 : 2);
   const edge = (n: number) => (n > 0 ? Math.max(2, Math.min(12, 2 + n / 3)) : 0);
   const shownFaces = mode.double ? [2 * spread - 2, 2 * spread - 1] : [spread - 1];
@@ -440,6 +500,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
           return { key: f?.kind === 'page' ? layerKey(f.file.type, f.file.id) : null, side: mode.double && n === 0 ? 'l' : 'r' };
         })
       : [];
+  const geo = rollGeometry(mode.pw, mode.ph, !reduced());
   const face = (slot: Slot, i: number, side: 'l' | 'r') =>
     slot.face === 'cover' ? (
       <div class={`nb-face nb-front nb-cover-face nb-m-${notebook.material}`}>
@@ -456,23 +517,18 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
           pages={pages}
           onJump={(p) => turnTo(spreadOf(p + 1))}
           onNew={makePage}
+          hub={hub}
+          store={store}
+          onOpen={(el) => openFace(el, slot.face as Face)}
         />
         {slot.face.kind === 'page' && near(slot.index) && <LeafLayer store={store} k={layerKey(slot.face.file.type, slot.face.file.id)} />}
       </div>
     );
 
   return (
-    <div class={`nb-scene ${mode.float ? 'float' : ''} ${mode.short ? 'short' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--strip: ${mode.strip}px; --turn-edge: ${TURN_EDGE}px`}>
-      <header class="nb-bar">
-        <button type="button" class="nb-close" onClick={close} aria-label={`Close ${notebook.name}`}>
-          ← <span class="nb-close-name">{notebook.name}</span>
-        </button>
-        <span class="nb-where" aria-live="polite">
-          {where}
-        </span>
-      </header>
+    <div class={`nb-scene ${mode.double ? 'two' : 'one'} ${bare ? 'nb-bare' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--turn-edge: ${TURN_EDGE}px`}>
       <div class="nb-stage">
-        <div class={`nb-wrap ${mode.double ? 'two' : 'one'}`} ref={wrapEl} style={`--pw: ${mode.pw}px; --ph: ${mode.ph}px; ${coverStyle(notebook)}`}>
+        <div class={`nb-wrap ${mode.double ? 'two' : 'one'}`} ref={wrapEl} style={`--pw: ${mode.pw}px; --ph: ${mode.ph}px; --roll-r: ${geo.R}px; --roll-zone: ${geo.zone}px; ${coverStyle(notebook)}`}>
           <div class="nb-book" ref={bookEl} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={swallowClick}>
             <div class={`nb-board nb-m-${notebook.material}`} />
             <div class="nb-spine" />
@@ -488,20 +544,40 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
             ))}
             <Ribbon length={mode.ph + 14} kick={kick} />
           </div>
-          <LayerOverlay s={scrap} panes={panes} double={mode.double} />
+          <RollsOver hub={hub} panes={panes} />
+          <LayerOverlay s={scrap} panes={panes} double={mode.double} rolled={rolled} />
         </div>
       </div>
-      <footer class="nb-ctl">
-        <button type="button" class="nb-turn prev" onClick={() => turnTo(cur.current - 1)} disabled={spread <= 1} aria-label="Previous page">
-          ‹
+      {/* The controls float over the book; ◌ hides them all but a dot that brings them back. */}
+      <header class="nb-bar nb-chrome-ui">
+        <button type="button" class="nb-close nb-glass" onClick={close} aria-label={`Close ${notebook.name}`}>
+          ← <span class="nb-close-name">{notebook.name}</span>
         </button>
-        <input type="range" min={1} max={Math.max(1, max)} value={Math.max(1, spread)} aria-label="Riffle through the pages" onInput={(e) => turnTo(Number((e.target as HTMLInputElement).value), true)} />
-        <button type="button" class="nb-turn next" onClick={() => turnTo(cur.current + 1)} disabled={spread >= max} aria-label="Next page">
-          ›
+        <span class="nb-riffle nb-glass">
+          <input type="range" min={1} max={Math.max(1, max)} value={Math.max(1, spread)} aria-label="Riffle through the pages" onInput={(e) => turnTo(Number((e.target as HTMLInputElement).value), true)} />
+        </span>
+        <span class="nb-where nb-glass" aria-live="polite">
+          {where}
+        </span>
+        <button type="button" class="nb-hide nb-glass" onClick={() => setBare(true)} aria-label="Hide the controls" title="Hide the controls">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7-.4 1-1.2 2.3-2.4 3.5M6.6 6.6C4.4 8 2.8 10.1 2 12c1 2.5 5 7 10 7 1.8 0 3.4-.6 4.8-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+          </svg>
         </button>
-      </footer>
-      {spread > 0 && <ToolTray s={scrap} />}
+      </header>
+      <button type="button" class="nb-turn prev nb-glass nb-chrome-ui" {...swipeFrom} onClick={() => turnTo(cur.current - 1)} disabled={spread <= 1} aria-label="Previous page">
+        ‹
+      </button>
+      <button type="button" class="nb-turn next nb-glass nb-chrome-ui" {...swipeFrom} onClick={() => turnTo(cur.current + 1)} disabled={spread >= max} aria-label="Next page">
+        ›
+      </button>
+      {spread > 0 && !bare && <ToolTray s={scrap} />}
       <Pocket s={scrap} />
+      {bare && (
+        <button type="button" class="nb-show" onClick={() => setBare(false)} aria-label="Show the controls" title="Show the controls">
+          <span />
+        </button>
+      )}
     </div>
   );
 }

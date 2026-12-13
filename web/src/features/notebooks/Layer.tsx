@@ -1,16 +1,38 @@
 // Drawing a page's layer (D79, step 4): photos and sticky notes, with the ink on top of them (so
 // a photo can be circled). Positions are in page units, drawn with container units (1 unit is
 // 0.1cqw of the page), so the same layer draws the same on any screen. The layer moves with the
-// page's content: `scrollY` page units scrolled. Drawn twice: inside each page (it turns with the
+// page's content as a long page scrolls (the store's `setScroll`, D79 step 5). Drawn twice: inside each page (it turns with the
 // page) and, while the book is at rest, in the overlay above the ribbon (Scrapbook.tsx).
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { pathD, stacked, type Item, type Layer } from './layer-model';
+import type { LayerStore } from './layer-store';
+
+/** The part of a long page where its layer shows (page px from the top), as a clip-path. */
+export const clipCss = (clip: [number, number] | null) => (clip ? `inset(${clip[0].toFixed(1)}px 0 calc(100% - ${clip[1].toFixed(1)}px) 0)` : '');
+
+/** Follow a long page's scrolling straight in the element (every frame, no re-render): `--sy`,
+ *  and with `clipped` its clip. */
+export function useScrollFollow(el: { current: HTMLElement | null }, store: LayerStore | undefined, k: string | undefined, clipped = true) {
+  useLayoutEffect(() => {
+    if (!store || !k) return;
+    const set = (y: number, clip: [number, number] | null) => {
+      const e = el.current;
+      if (!e) return;
+      e.style.setProperty('--sy', String(y));
+      if (clipped) e.style.clipPath = clipCss(clip);
+    };
+    set(store.scrollOf(k), store.clipOf(k));
+    return store.onScroll(k, set);
+  }, [store, k]);
+}
 
 export const poseStyle = (it: { x: number; y: number; w: number; rot: number }) => `--x: ${it.x}; --y: ${it.y}; --w: ${it.w}; --rot: ${it.rot}deg`;
 
-export function LayerView({ layer, scrollY, overlay, dropId, editing, onText, live }: {
+export function LayerView({ layer, store, k, overlay, dropId, editing, onText, live }: {
   layer: Layer;
-  scrollY: number;
+  /** The page's scroll comes from here (long pages roll, D79 step 5). */
+  store: LayerStore;
+  k: string;
   /** Drawn in the overlay: things can be pressed. */
   overlay?: boolean;
   dropId?: string | null;
@@ -19,8 +41,11 @@ export function LayerView({ layer, scrollY, overlay, dropId, editing, onText, li
   /** Add an empty <svg> for the stroke being drawn (Scrapbook.tsx draws into it). */
   live?: boolean;
 }) {
+  const el = useRef<HTMLDivElement>(null);
+  useScrollFollow(el, store, k);
+  const clip = clipCss(store.clipOf(k));
   return (
-    <div class={`nb-layer ${overlay ? 'nb-layer-over' : ''}`} style={`--sy: ${scrollY}`} aria-hidden={overlay ? undefined : 'true'}>
+    <div ref={el} class={`nb-layer ${overlay ? 'nb-layer-over' : ''}`} style={`--sy: ${store.scrollOf(k)}${clip ? `; clip-path: ${clip}` : ''}`} aria-hidden={overlay ? undefined : 'true'}>
       <div class="nb-layer-in">
         {stacked(layer.items).map((it) => (
           <ItemView key={it.id} it={it} drop={it.id === dropId} editing={editing === it.id} onText={onText} />

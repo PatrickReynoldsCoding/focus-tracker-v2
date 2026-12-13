@@ -36,6 +36,8 @@
   --nb-tray: rgb(28 25 21 / 0.86); --nb-tray-ink: #e9e2d2; --nb-tray-on: rgb(255 255 255 / 0.16); --nb-tray-line: rgb(255 255 255 / 0.18); --nb-tray-on-ink: #fff;
   --nb-pocket: #5a4a35; --nb-pocket-hi: #6d5a40; --nb-pocket-ink: #f1e7d2;
   --nb-sel: rgb(35 52 102 / 0.55); --nb-handle: #233466; --nb-handle-del: #7a2a2a; --nb-handle-ink: #fff;
+  /* Long pages rolled up (D79 step 5): the paper rolls and the grooves of their wooden knobs. */
+  --nb-roll-edge: #a99f86; --nb-roll-mid: #e8e1cc; --nb-roll-hi: #fbf8ee; --nb-roll-low: #d9d0b8; --nb-roll-deep: #8f856c; --nb-roll-line: rgb(120 105 80 / 0.28); --nb-groove: rgb(0 0 0 / 0.2);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {

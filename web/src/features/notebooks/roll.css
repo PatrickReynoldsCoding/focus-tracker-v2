@@ -1,0 +1,68 @@
+/* A note's, list's or to-do's page (D79 step 5, Roll.tsx): as before while it fits, rolled paper
+   when it is longer. Colours are the --nb-* tokens in styles.css (E-ink: theme/eink.css). */
+
+.nb-rp { position: absolute; inset: 0; }
+.nb-win { position: absolute; inset: 0; }
+.nb-sheet { position: absolute; inset: 0; padding: 1.65em 8% 9% 13%; }
+.nb-sheet-body { height: calc(100% - 3.3em); overflow: hidden; -webkit-mask-image: linear-gradient(black 82%, transparent); mask-image: linear-gradient(black 82%, transparent); }
+.nb-rp.writing .nb-sheet-body { -webkit-mask-image: none; mask-image: none; }
+
+/* rolled: the sheet is as long as its content; the middle lies flat between the curls */
+.nb-rp.long { overflow: clip; background: var(--nb-paper); }
+.nb-rp.long .nb-win { clip-path: inset(calc(var(--roll-r) * 1.9) 0 calc(var(--roll-r) * 1.9) 0); }
+.nb-rp.long .nb-sheet { bottom: auto; height: auto; padding-bottom: 1.65em; background-color: var(--nb-paper); will-change: transform; }
+.nb-rp.long .nb-sheet-body { height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.nb-rp.long .nb-kind { top: calc(var(--ph) * 0.025); }
+.nb-rp.long .nb-pn { position: static; display: block; margin-top: 0.3em; text-align: right; }
+.nb-paper.l .nb-rp.long .nb-pn { text-align: left; }
+.nb-strips { position: absolute; inset: 0; pointer-events: none; }
+.nb-strip { position: absolute; left: 0; top: 0; width: 100%; overflow: clip; transform-origin: 50% 0; background: var(--nb-paper); }
+.nb-strip > .nb-sheet { will-change: transform; }
+.nb-strip::after { content: ''; position: absolute; inset: 0; background: var(--nb-shade-deep); opacity: calc(var(--sh, 0) * 1.3); }
+.nb-flat-shade { position: absolute; left: 0; right: 0; top: var(--flat-t); bottom: var(--flat-b); pointer-events: none; background: linear-gradient(var(--nb-shade), transparent 18px), linear-gradient(0deg, var(--nb-shade), transparent 18px); opacity: 0.45; }
+
+/* the rolls, one size, with turned wooden knobs; drawn in the page (turning with it) and, at rest,
+   in .nb-rollover above the gutter and the ribbon, so the inner knob lies over the middle */
+.nb-rolls { --knob-w: calc(var(--roll-r) * 1.3 + 2px); position: absolute; inset: 0; pointer-events: none; }
+.nb-rollbar { position: absolute; left: -4px; right: -4px; height: calc(var(--roll-r) * 2); border-radius: 999px; background: linear-gradient(180deg, var(--nb-roll-edge), var(--nb-roll-mid) 30%, var(--nb-roll-hi) 48%, var(--nb-roll-low) 75%, var(--nb-roll-deep)); box-shadow: 0 4px 8px -2px var(--nb-shade-deep); }
+.nb-rollbar.t { top: 0; transform-origin: 50% 0; }
+.nb-rollbar.b { bottom: 0; transform-origin: 50% 100%; }
+.nb-roll-lines { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.nb-roll-lines > i, .nb-knob > i { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+.nb-roll-lines > i { height: calc(100% + 8px); background: repeating-linear-gradient(180deg, var(--nb-roll-line) 0 1px, transparent 1px 4px); }
+.nb-knob { position: absolute; top: 50%; width: var(--knob-w); height: 150%; overflow: hidden; border-radius: 5px; transform: translateY(-50%); background: radial-gradient(circle at 40% 35%, var(--nb-wood-hi), var(--nb-wood) 45%, var(--nb-wood-lo) 75%); box-shadow: 0 3px 6px var(--nb-shade-deep); }
+.nb-knob > i { height: calc(100% + 12px); background: repeating-linear-gradient(180deg, var(--nb-groove) 0 2px, transparent 2px 6px); }
+.nb-rolls.r .nb-knob.in, .nb-rolls.l .nb-knob.out { left: calc(-1px - var(--knob-w) / 2); }
+.nb-rolls.r .nb-knob.out, .nb-rolls.l .nb-knob.in { right: calc(-1px - var(--knob-w) / 2); }
+.nb-rollover { position: absolute; inset: 0; z-index: 9860; pointer-events: none; }
+.nb-rollpane { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.nb-wrap.two .nb-rollpane.l { width: 50%; }
+.nb-wrap.two .nb-rollpane.r { left: 50%; width: 50%; }
+.nb-scene.nb-moving .nb-rollover, .nb-book.closed ~ .nb-rollover { visibility: hidden; }
+.nb-scene:not(.nb-moving) .nb-face.nb-on .nb-rp > .nb-rolls { visibility: hidden; }
+/* with a drawing tool, a long page's rolls are left uncovered: a drag there scrolls it */
+.nb-pane[data-rolled] .nb-draw { top: var(--roll-zone); bottom: var(--roll-zone); }
+
+/* ↗ opens the file's own page */
+.nb-open { position: absolute; z-index: 5; top: 60px; display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border: 1px solid var(--nb-edge-line); border-radius: 50%; background: var(--nb-paper); color: var(--nb-faint); font: 15px/1 system-ui, sans-serif; cursor: pointer; }
+.nb-open::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
+.nb-paper.r .nb-open { right: 6px; }
+.nb-paper.l .nb-open { left: 6px; }
+@media (hover: hover) { .nb-open:hover { color: var(--nb-ink); } }
+
+/* writing on the page */
+.nb-sheet-body { pointer-events: auto; cursor: text; }
+.nb-write { display: block; width: 100%; min-height: 1.65em; margin: 0; padding: 0; border: 0; border-radius: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: var(--nb-ink); font: inherit; line-height: 1.65em; caret-color: var(--nb-pen); cursor: text; user-select: text; -webkit-user-select: text; }
+.nb-rp .nb-write:focus, .nb-rp .nb-write:focus-visible { outline: none; box-shadow: none; }
+.nb-write-line { flex: 1; min-width: 0; }
+.nb-write::placeholder { color: var(--nb-faint); }
+.nb-hint { margin: 0; }
+.nb-rp .nb-ticks li::before { content: none; }
+.nb-tick { position: relative; flex: none; width: 0.85em; height: 0.85em; min-height: 0; margin-top: 0.4em; padding: 0; border: 1.5px solid var(--nb-ink); border-radius: 2px; background: none; cursor: pointer; }
+.nb-tick::before { content: ''; position: absolute; inset: -0.55em; }
+.nb-ticks li.done .nb-tick { background: linear-gradient(45deg, transparent 42%, var(--nb-tick) 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, var(--nb-tick) 42% 58%, transparent 58%); }
+.nb-items li.nb-add::before { content: none; }
+.nb-add { cursor: text; }
+.nb-clash { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 0.4em; padding: 6px 10px; border-radius: 10px; background: var(--nb-tray); color: var(--nb-tray-ink); font: 0.85rem/1.3 system-ui, sans-serif; }
+.nb-clash span { flex: 1 1 100%; }
+.nb-clash button { min-height: 36px; padding: 4px 12px; border: 1px solid var(--nb-tray-line); border-radius: 8px; background: var(--nb-tray-on); color: var(--nb-tray-on-ink); font: inherit; }
