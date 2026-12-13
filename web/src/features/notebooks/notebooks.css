@@ -269,9 +269,10 @@ html[data-theme='eink'] .nb-cover, html[data-theme='eink'] .nb-mini { border: 2p
 @media (hover: hover) { .nb-paper:hover .nb-curl { width: 46px; height: 46px; } }
 .nb-contents h3 { white-space: normal; }
 .nb-contents ol { list-style: none; margin: 0; padding: 0; }
-.nb-toc { display: flex; gap: 6px; width: 100%; min-height: 1.65em; padding: 0; border: 0; border-radius: 0; background: none; color: var(--nb-ink); font: inherit; line-height: 1.65em; text-align: left; cursor: pointer; }
+.nb-toc { display: flex; align-items: baseline; gap: 6px; width: 100%; min-height: 1.65em; padding: 0; border: 0; border-radius: 0; background: none; color: var(--nb-ink); font: inherit; line-height: 1.65em; text-align: left; cursor: pointer; }
 .nb-toc span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nb-toc i { flex: 1; min-width: 1em; margin-bottom: 0.45em; border-bottom: 1px dotted var(--nb-edge-line); }
+/* the dotted leader runs on the text's baseline (an empty item's baseline is its bottom edge) */
+.nb-toc i { flex: 1; min-width: 1em; border-bottom: 1px dotted var(--nb-edge-line); }
 @media (pointer: coarse) { .nb-toc { min-height: 3.3em; line-height: 3.3em; } }
 .nb-newpage { display: grid; place-items: center; height: 100%; margin-top: -1.65em; text-align: center; }
 .nb-newpage-go { min-height: 44px; padding: 0.3em 0.8em; border: 2px dashed var(--nb-edge-line); border-radius: 12px; background: none; color: var(--nb-faint); font: 700 2em 'Caveat', 'Segoe Print', cursive; }
