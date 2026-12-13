@@ -11,7 +11,19 @@ export const withDays = (text: string, days: string | null | undefined) => {
 const LABEL: Record<DayKey, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
 const LONG: Record<DayKey, string> = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
 
-export function DayPicker({ value, per, onChange }: { value: string | null; per: string | null; onChange: (days: string | null) => void }) {
+export function DayPicker({
+  value,
+  per,
+  onChange,
+  remindMissed,
+  onRemindMissedChange,
+}: {
+  value: string | null;
+  per: string | null;
+  onChange: (days: string | null) => void;
+  remindMissed: boolean;
+  onRemindMissedChange: (remindMissed: boolean) => void;
+}) {
   const chosen = daysList(value);
   const toggle = (k: DayKey) => onChange(normaliseDays(chosen.includes(k) ? chosen.filter((x) => x !== k) : [...chosen, k]));
   return (
@@ -34,6 +46,13 @@ export function DayPicker({ value, per, onChange }: { value: string | null; per:
             ? 'It shows on Today only on these days. The weekly target stays the same.'
             : 'It shows on Today, and counts, only on these days.'}
       </span>
+      {chosen.length > 0 && (
+        <label class="inline">
+          <input type="checkbox" checked={remindMissed} onChange={(e) => onRemindMissedChange((e.target as HTMLInputElement).checked)} />
+          Keep reminding me after a missed day
+        </label>
+      )}
+      {chosen.length > 0 && remindMissed && <span class="muted small">A missed session shows on Today on the days after, until you do it or the week ends.</span>}
     </fieldset>
   );
 }

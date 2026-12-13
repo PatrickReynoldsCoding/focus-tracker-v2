@@ -242,3 +242,65 @@ describe('Plan my week', () => {
     expect(await planned()).toBe(0);
   });
 });
+
+// Keep reminding after a missed day (habits.remind_missed; owner, 2026-12-13): a habit with days that missed a
+// session on one of them stays on Today on the days after, until it is made up or the week ends.
+describe('keep reminding after a missed day', () => {
+  const THU = '2026-11-26T12:00:00.000Z';
+  const FRI = '2026-11-27T12:00:00.000Z';
+  const NEXT_TUE = '2026-12-01T12:00:00.000Z';
+  const habitNames = async (iso: string, mode: string) => (await todayList(at(iso, mode))).items.filter((x) => x.kind === 'habit').map((x) => x.title).sort();
+
+  it('shows a daily Monday and Wednesday habit on Thursday after Wednesday was missed, until it is made up', async () => {
+    const mode = await freshMode();
+    const h = await habit(mode, { name: 'Exercise', sessions: 1, per: 'day', days: 'mon,wed', remind_missed: true });
+    await habit(mode, { name: 'Quiet', sessions: 1, per: 'day', days: 'mon,wed' });
+    await hlog(mode, h.id, '2026-11-23', 'done');
+
+    expect(await habitNames(THU, mode)).toEqual(['Exercise']);
+    expect((await habitProgress(at(THU, mode))).find((p) => p.id === h.id)).toMatchObject({ off_day: false, catching_up: true, left: 1 });
+    expect((await status(at(THU, mode))).habits_left.map((x: { name: string }) => x.name)).toEqual(['Exercise']);
+
+    // Made up on Thursday: done for Thursday, and gone from Friday.
+    await hlog(mode, h.id, '2026-11-26', 'done');
+    const thursday = (await todayList(at(THU, mode))).items.find((x) => x.id === h.id);
+    expect(thursday).toMatchObject({ state: 'done' });
+    expect(await habitNames(FRI, mode)).toEqual([]);
+  });
+
+  it('asks nothing for a day put off with Not today, and starts each week clean', async () => {
+    const mode = await freshMode();
+    const h = await habit(mode, { name: 'Exercise', sessions: 1, per: 'day', days: 'mon,wed', remind_missed: true });
+    await hlog(mode, h.id, '2026-11-23', 'done');
+    await hlog(mode, h.id, '2026-11-25', 'skip');
+    expect(await habitNames(THU, mode)).toEqual([]);
+
+    const missed = await habit(mode, { name: 'Run', sessions: 1, per: 'day', days: 'mon,wed', remind_missed: true });
+    expect(await habitNames(FRI, mode)).toEqual(['Run']);
+    // Next Tuesday: last week's misses are forgotten; only Monday's misses remind.
+    await hlog(mode, missed.id, '2026-11-30', 'done');
+    expect(await habitNames(NEXT_TUE, mode)).toEqual(['Exercise']);
+  });
+
+  it('shows a weekly habit behind its days on the days after, and not once the week is met', async () => {
+    const mode = await freshMode();
+    const h = await habit(mode, { name: 'Exercise', sessions: 2, per: 'week', days: 'mon,wed', remind_missed: true });
+    await hlog(mode, h.id, '2026-11-23', 'done');
+    // Tuesday: one of two days has passed and one session is done, so nothing is missed.
+    expect(await habitNames(TUE, mode)).toEqual([]);
+    expect(await habitNames(THU, mode)).toEqual(['Exercise']);
+    expect((await todayList(at(THU, mode))).items.find((x) => x.id === h.id)).toMatchObject({ state: 'open', progress: '1/2 wk' });
+    await hlog(mode, h.id, '2026-11-26', 'done');
+    expect(await habitNames(FRI, mode)).toEqual([]);
+  });
+
+  it('is off by default, and stored through REST and Claude’s tools', async () => {
+    const m = { mode: await freshMode() };
+    const made = await call('POST', '/habits', { name: 'Exercise', sessions: 1, per: 'day', days: 'mon,wed' }, m);
+    expect(made.remind_missed).toBeFalsy();
+    await call('PATCH', `/habits/${made.id}`, { remind_missed: true }, m);
+    expect((await call('GET', `/habits/${made.id}`, undefined, m)).remind_missed).toBeTruthy();
+    await tool('update_item', { kind: 'habits', mode: m.mode, id: made.id, fields: { remind_missed: false } });
+    expect((await tool<any>('get_item', { kind: 'habits', mode: m.mode, id: made.id })).remind_missed).toBeFalsy();
+  });
+});

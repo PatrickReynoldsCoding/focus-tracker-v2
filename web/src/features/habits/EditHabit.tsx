@@ -57,6 +57,7 @@ export function EditHabitForm({
                 step_up_every: fields.step_up_every,
                 prompts: fields.prompts,
                 days: fields.days ?? null,
+                remind_missed: !!fields.remind_missed,
               }),
             'Saved',
           );
@@ -107,7 +108,13 @@ export function EditHabitForm({
             <input value={h.size ?? ''} placeholder="30 min" onInput={text('size')} />
           </label>
         </div>
-        <DayPicker value={h.days ?? null} per={h.per} onChange={(days) => setH({ ...h, days })} />
+        <DayPicker
+          value={h.days ?? null}
+          per={h.per}
+          onChange={(days) => setH({ ...h, days })}
+          remindMissed={!!h.remind_missed}
+          onRemindMissedChange={(remindMissed) => setH({ ...h, remind_missed: remindMissed })}
+        />
         {levelChanged && <p class="muted small">A new level applies from {h.per === 'week' ? 'this week' : 'today'}; earlier weeks keep the level they had. A waiting step-up is dropped.</p>}
         <label>
           Goal
