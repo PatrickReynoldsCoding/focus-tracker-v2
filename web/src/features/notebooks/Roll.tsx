@@ -507,9 +507,9 @@ export function RollPage({ hub, store, file, near, label, num, side, onOpen }: {
           <div ref={body} class="nb-sheet-body">
             {content}
           </div>
-          <span class="nb-pn">{num}</span>
         </div>
       </div>
+      <span class="nb-pn">{num}</span>
       {long && <div ref={stripBox} class="nb-strips" inert aria-hidden="true" />}
       {long && <i class="nb-flat-shade" aria-hidden="true" />}
       {long && <Rolls side={side} elRef={(el) => (leafRolls.current = el)} />}

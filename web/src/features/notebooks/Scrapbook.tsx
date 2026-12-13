@@ -544,7 +544,7 @@ const Icon = ({ d }: { d: string }) => (
 );
 const INK_NAME: Record<string, string> = { ink: 'Blue ink', black: 'Black ink', red: 'Red ink', green: 'Green ink', yellow: 'Yellow', pink: 'Pink', mint: 'Green' };
 
-export function ToolTray({ s }: { s: Scrap }) {
+export function ToolTray({ s, onHide }: { s: Scrap; onHide: () => void }) {
   const file = useRef<HTMLInputElement>(null);
   const tools: [Tool, string][] = [
     ['hand', 'Hand: turn pages, move things'],
@@ -594,6 +594,10 @@ export function ToolTray({ s }: { s: Scrap }) {
         <span class="nb-sep" />
         <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" onClick={undo}>
           <Icon d={ICON.undo} />
+        </button>
+        <span class="nb-sep" />
+        <button type="button" aria-label="Hide the controls" title="Hide the controls" onClick={onHide}>
+          <Icon d="M6 9l6 6 6-6" />
         </button>
       </div>
       <input

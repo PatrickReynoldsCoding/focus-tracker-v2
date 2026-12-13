@@ -13,8 +13,8 @@
 .nb-rp.long .nb-sheet { bottom: auto; height: auto; padding-bottom: 1.65em; background-color: var(--nb-paper); will-change: transform; }
 .nb-rp.long .nb-sheet-body { height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none; }
 .nb-rp.long .nb-kind { top: calc(var(--ph) * 0.025); }
-.nb-rp.long .nb-pn { position: static; display: block; margin-top: 0.3em; text-align: right; }
-.nb-paper.l .nb-rp.long .nb-pn { text-align: left; }
+/* the page number stays in the page's bottom outer corner, just above the bottom roll */
+.nb-rp.long > .nb-pn { bottom: calc(var(--roll-r) * 2 + 6px); z-index: 3; }
 .nb-strips { position: absolute; inset: 0; pointer-events: none; }
 .nb-strip { position: absolute; left: 0; top: 0; width: 100%; overflow: clip; transform-origin: 50% 0; background: var(--nb-paper); }
 .nb-strip > .nb-sheet { will-change: transform; }

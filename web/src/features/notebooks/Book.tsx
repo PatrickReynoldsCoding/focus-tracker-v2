@@ -479,8 +479,6 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   const near = (i: number) => Math.abs(i - (mode.double ? 2 * spread - 1 : spread - 1)) <= (mode.double ? 4 : 2);
   const edge = (n: number) => (n > 0 ? Math.max(2, Math.min(12, 2 + n / 3)) : 0);
   const shownFaces = mode.double ? [2 * spread - 2, 2 * spread - 1] : [spread - 1];
-  const nums = shownFaces.filter((i) => faces[i]?.kind === 'page').map((i) => (faces[i] as { num: number }).num);
-  const where = spread === 0 ? notebook.name : nums.length ? `Page ${nums.join('–')} of ${pages.length}` : faces[shownFaces[0]]?.kind === 'contents' || faces[shownFaces[1]]?.kind === 'contents' ? 'Contents' : 'New page';
   // New page: one tap makes it (no name: the server calls it "Page n") and turns to it.
   const goTo = useRef<string | null>(null);
   const makePage = async (type: string) => {
@@ -556,12 +554,9 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
         <span class="nb-riffle nb-glass">
           <input type="range" min={1} max={Math.max(1, max)} value={Math.max(1, spread)} aria-label="Riffle through the pages" onInput={(e) => turnTo(Number((e.target as HTMLInputElement).value), true)} />
         </span>
-        <span class="nb-where nb-glass" aria-live="polite">
-          {where}
-        </span>
-        <button type="button" class="nb-hide nb-glass" onClick={() => setBare(true)} aria-label="Hide the controls" title="Hide the controls">
+        <button type="button" class="nb-contents-btn nb-glass" onClick={() => turnTo(1)} disabled={spread === 1} aria-label="Contents" title="Contents">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7-.4 1-1.2 2.3-2.4 3.5M6.6 6.6C4.4 8 2.8 10.1 2 12c1 2.5 5 7 10 7 1.8 0 3.4-.6 4.8-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+            <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
           </svg>
         </button>
       </header>
@@ -571,7 +566,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
       <button type="button" class="nb-turn next nb-glass nb-chrome-ui" {...swipeFrom} onClick={() => turnTo(cur.current + 1)} disabled={spread >= max} aria-label="Next page">
         ›
       </button>
-      {spread > 0 && !bare && <ToolTray s={scrap} />}
+      {spread > 0 && !bare && <ToolTray s={scrap} onHide={() => setBare(true)} />}
       <Pocket s={scrap} />
       {bare && (
         <button type="button" class="nb-show" onClick={() => setBare(false)} aria-label="Show the controls" title="Show the controls">
