@@ -49,6 +49,8 @@
 .nb-open { position: absolute; z-index: 5; top: 60px; display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border: 1px solid var(--nb-edge-line); border-radius: 50%; background: var(--nb-paper); color: var(--nb-faint); font: 15px/1 system-ui, sans-serif; cursor: pointer; }
 .nb-open::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
 .nb-paper.r .nb-open { right: 6px; }
+/* on a right-hand page the type label keeps clear of ↗ in the same corner */
+.nb-paper.r .nb-kind { right: max(7%, 46px); }
 .nb-paper.l .nb-open { left: 6px; }
 @media (hover: hover) { .nb-open:hover { color: var(--nb-ink); } }
 
