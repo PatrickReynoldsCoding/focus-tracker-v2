@@ -7,6 +7,7 @@ import type { Entity } from '../core/entity';
 import { entity, type Module } from '../core/registry';
 import { create, get, list, update, type ListOptions } from '../core/store';
 import { board, makeColumns } from './boards';
+import { notInNotebook } from './notebooks';
 import { readTodos } from './todos';
 
 export const PROJECT_STATUS = ['active', 'paused', 'done', 'dropped'] as const;
@@ -40,13 +41,15 @@ export const projectsEntity: Entity = {
 export async function fullProject(ctx: Ctx, id: string) {
   const project = await get(ctx, projectsEntity, id);
   const where = { project_id: id };
+  // A notebook's pages show only inside the notebook (on the project's shelf), never loose (D79).
+  const loose = await notInNotebook(ctx);
   const [columns, criteria, resources, notes, whiteboards, lists, links, log] = await Promise.all([
     board(ctx, where),
     list(ctx, entity('criteria'), { where }),
     list(ctx, entity('resources'), { where }),
     list(ctx, entity('notes'), { where }),
-    list(ctx, entity('whiteboards'), { where, order: 'ord' }),
-    list(ctx, entity('lists'), { where }),
+    list(ctx, entity('whiteboards'), { where, ...loose, order: 'ord' }),
+    list(ctx, entity('lists'), { where, ...loose }),
     import('./relations').then((m) => m.projectRelations(ctx, id)),
     list(ctx, entity('log'), { where, order: 'date DESC, created DESC', limit: 10 }),
   ]);
@@ -111,7 +114,7 @@ export const projectsModule: Module = {
     },
     {
       name: 'get_project',
-      description: 'Everything about one project: board (columns are statuses, is_done marks the Done column; hide_done folds it on the board) with cards (each with its status), acceptance criteria, notes (Markdown), resources, lists, whiteboards, links (each with its phrase, such as "is blocked by"), blocked_by (unfinished items blocking it) and recent sessions.',
+      description: 'Everything about one project: board (columns are statuses, is_done marks the Done column; hide_done folds it on the board) with cards (each with its status), acceptance criteria, notes (Markdown), resources, lists, whiteboards (not the pages of its notebooks: get_notebook lists those), links (each with its phrase, such as "is blocked by"), blocked_by (unfinished items blocking it) and recent sessions.',
       readOnly: true,
       input: z.object({ id: z.string() }),
       run: (ctx, a) => fullProject(ctx, a.id),
