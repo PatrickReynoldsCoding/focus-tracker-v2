@@ -100,9 +100,11 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 .nb-dot[data-c='mint'] { --c: var(--nb-c-mint); }
 .nb-dot { background: var(--c); }
 .nb-inks button.on .nb-dot { border-color: var(--nb-tray-on-ink); box-shadow: 0 0 0 2px var(--c); }
-@media (max-width: 400px) {
-  .nb-tray { gap: 0; padding: 5px; }
-  .nb-tray button { width: 42px; }
+/* On a phone the nine buttons share the screen's width (inside the safe area, 4 px from each
+   edge): 44 px wide where there is room, about 40 px on a 390 px phone, 32 px at 320 px. */
+@media (max-width: 480px) {
+  .nb-tray { gap: 0; padding: 4px; }
+  .nb-tray button { flex: none; width: clamp(30px, calc((100vw - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)) - 33px) / 9), 44px); }
   .nb-sep { margin: 0 2px; }
 }
 
