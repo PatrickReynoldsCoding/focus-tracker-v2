@@ -39,14 +39,16 @@ button.nb-cover:focus-visible { outline: 3px solid var(--accent); outline-offset
   left: 12%;
   right: 20%;
   top: 15%;
-  padding: 0.25em 0.2em;
+  padding: 0 0.2em;
+  border-block: 0.25em solid var(--nb-label);
   border-radius: 3px;
   background: var(--nb-label);
   color: var(--nb-label-ink);
-  font: 700 calc(var(--w) * 0.165) / 1 'Caveat', 'Segoe Print', 'Bradley Hand', cursive;
+  font: 700 calc(var(--w) * 0.165 * var(--fit, 1)) / 1 'Caveat', 'Segoe Print', 'Bradley Hand', cursive;
   text-align: center;
-  overflow-wrap: break-word;
-  hyphens: auto;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
   box-shadow: 0 1px 1px var(--nb-shade);
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -117,7 +119,7 @@ button.nb-cover:focus-visible { outline: 3px solid var(--accent); outline-offset
 .nb-stack .nb-desk-item { width: auto; }
 .nb-stack .nb-desk-item figcaption, .nb-stack .nb-edit { opacity: 0; pointer-events: none; transition: opacity 0.3s; }
 .nb-stack.open .nb-desk-item figcaption, .nb-stack.open .nb-edit { opacity: 1; pointer-events: auto; }
-.nb-new { width: 92px; height: 128px; border: 2px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); }
+.nb-new { display: grid; place-content: center; justify-items: center; gap: 2px; width: 92px; height: 128px; padding: 4px; overflow: hidden; border: 2px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); font-size: 0.85rem; line-height: 1.2; text-align: center; }
 .nb-desk .empty { flex-basis: 100%; margin: 0; }
 
 /* a project's shelf: covers face out on a plank, scrolling sideways when they do not fit */

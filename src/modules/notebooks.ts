@@ -112,6 +112,14 @@ async function notebookRows(ctx: Ctx): Promise<Row[]> {
 
 // ---------- reading ----------
 
+/** A store `list` condition that leaves out a notebook's pages (files whose folder is a notebook):
+ *  a project's page and get_project show them only inside their notebook. Nothing while the flag is
+ *  off, when a notebook is a plain folder. */
+export async function notInNotebook(ctx: Ctx): Promise<{ sql?: string; params?: unknown[] }> {
+  if (!(await ctx.feature(NOTEBOOKS_FLAG))) return {};
+  return { sql: 'folder_id IS NULL OR folder_id NOT IN (SELECT id FROM folders WHERE mode = ? AND kind = ?)', params: [ctx.mode, NOTEBOOK] };
+}
+
 export interface Notebook {
   id: string;
   name: string;
