@@ -373,7 +373,50 @@ svg.nb-toc-icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-li
 }
 html[data-theme='eink'] .nb-board, html[data-theme='eink'] .nb-cover-face, html[data-theme='eink'] .nb-paper { border: 2px solid #000; }
 
+/* A section's divider: a page of coloured card stock (the section's colour, a faint fleck), its name
+   in large handwriting and its pages listed under it; ⋯ in the top outer corner opens its menu. */
+.nb-paper.nb-card { background-color: var(--sec); background-image: radial-gradient(circle, var(--nb-shine) 0 0.6px, transparent 1.1px), radial-gradient(circle, var(--nb-shade) 0 0.5px, transparent 1px); background-size: 5px 5px, 7px 7px; background-position: 0 0, 2px 3px; color: var(--nb-label); }
+.nb-divider { display: flex; flex-direction: column; height: 100%; }
+.nb-paper .nb-div-name { margin: 8% 0 0; color: var(--nb-label); font-size: 3.4em; line-height: 1.05; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 1px 0 var(--nb-shade); }
+.nb-div-count { align-self: flex-start; margin: 0.3em 0 0.9em; padding-top: 0.25em; border-top: 2px solid var(--nb-label); font: 700 1.3em / 1.2 'Caveat', 'Segoe Print', cursive; opacity: 0.9; }
+.nb-div-list { flex: 1; min-height: 0; list-style: none; margin: 0; padding: 0; overflow: hidden; -webkit-mask-image: linear-gradient(black 85%, transparent); mask-image: linear-gradient(black 85%, transparent); }
+.nb-divider .nb-toc { color: var(--nb-label); }
+.nb-divider .nb-toc i { border-bottom-color: var(--nb-label); opacity: 0.55; }
+.nb-div-more { position: absolute; z-index: 5; top: 53px; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--nb-label); font: 1.4rem/1 system-ui, sans-serif; cursor: pointer; }
+.nb-paper.r .nb-div-more { right: 0; }
+.nb-paper.l .nb-div-more { left: 0; }
+.nb-div-more::before { content: ''; position: absolute; inset: 7px; border: 1px solid var(--nb-label); border-radius: 50%; opacity: 0.6; }
+
+/* The section tabs stick out of the book's outer edge (two pages), or hug the screen's edges over
+   the page's margin (one page); passed sections on the left. Book.tsx places them clear of the
+   floating controls; --tab-w is how far they stick out. */
+.nb-tabs-box { position: absolute; inset: 0; z-index: 9870; pointer-events: none; }
+.nb-tab { position: absolute; width: var(--tab-w); min-width: 0; min-height: 0; padding: 0; border: 0; background: var(--sec); color: var(--nb-label); font: 600 11px/1 system-ui, sans-serif; box-shadow: 0 2px 4px var(--nb-shade); cursor: pointer; overflow: hidden; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; animation: nb-tab-r 0.3s ease-out 0.2s backwards; }
+.nb-tab span { display: block; max-height: calc(100% - 10px); margin: auto; line-height: 1.35; writing-mode: vertical-rl; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-tab.l { animation-name: nb-tab-l; }
+.nb-tab.l span { transform: rotate(180deg); }
+.nb-tab.on, .nb-tab:focus-visible { filter: brightness(1.15); outline: none; box-shadow: 0 0 0 2px var(--nb-label), 0 2px 6px var(--nb-shade-deep); }
+@keyframes nb-tab-r { from { opacity: 0; transform: translateX(-10px); } }
+@keyframes nb-tab-l { from { opacity: 0; transform: translateX(10px); } }
+.nb-wrap.two .nb-tab.r { left: 100%; border-radius: 0 7px 7px 0; }
+.nb-wrap.two .nb-tab.l { right: 100%; border-radius: 7px 0 0 7px; }
+.nb-wrap.one .nb-tab.r { right: 0; border-radius: 7px 0 0 7px; }
+.nb-wrap.one .nb-tab.l { left: 0; border-radius: 0 7px 7px 0; }
+.nb-tab-peek { position: absolute; z-index: 1; max-width: min(260px, 62vw); padding: 4px 12px; border-radius: 10px; background: var(--sec); color: var(--nb-label); font: 700 1.25rem/1.2 'Caveat', 'Segoe Print', cursive; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 14px var(--nb-shade-deep); transform: translateY(-50%); pointer-events: none; }
+.nb-wrap.two .nb-tab-peek.r { right: 6px; }
+.nb-wrap.two .nb-tab-peek.l { left: 6px; }
+.nb-wrap.one .nb-tab-peek.r { right: calc(var(--tab-w) + 6px); }
+.nb-wrap.one .nb-tab-peek.l { left: calc(var(--tab-w) + 6px); }
+@media (prefers-reduced-motion: reduce) { .nb-tab { animation: none; } }
+
 /* E-ink: a section's colour is a pattern, its writing black. */
 html[data-theme='eink'] :is(.nb-swatch, .nb-sec-chip)[data-pat] { background-color: #fff; background-image: var(--pat); background-size: 8px 8px; border-color: #000; }
 html[data-theme='eink'] .nb-toc-sec { background: #fff; color: #000; border: 2px solid #000; }
 html[data-theme='eink'] .nb-toc.nb-toc-sechead { color: #000; text-decoration: underline; }
+html[data-theme='eink'] .nb-paper.nb-card { background-color: #fff; background-image: var(--pat); background-size: 8px 8px; background-position: 0 0; }
+html[data-theme='eink'] .nb-divider > * { justify-self: start; background: #fff; color: #000; }
+html[data-theme='eink'] .nb-divider .nb-toc, html[data-theme='eink'] .nb-div-more { color: #000; }
+html[data-theme='eink'] :is(.nb-div-count, .nb-div-more::before, .nb-divider .nb-toc i) { border-color: #000; }
+html[data-theme='eink'] .nb-tab { background-color: #fff; background-image: var(--pat); background-size: 8px 8px; border: 2px solid #000; color: #000; box-shadow: none; }
+html[data-theme='eink'] .nb-tab span { background: #fff; }
+html[data-theme='eink'] .nb-tab-peek { background: #fff; color: #000; border: 2px solid #000; box-shadow: none; }

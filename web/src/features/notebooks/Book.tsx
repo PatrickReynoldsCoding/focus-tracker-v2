@@ -6,7 +6,8 @@
 // page the book was left open at (kept on the notebook, so on every device): opening the book from
 // its cover riffles to it. A note, list or
 // to-do is written on in place, and rolls up when it is longer than the page (step 5, Roll.tsx). Any page can
-// be written on, with sticky notes and photos stuck on it (step 4, Scrapbook.tsx).
+// be written on, with sticky notes and photos stuck on it (step 4, Scrapbook.tsx). Sections start
+// at a divider page of their colour and have index tabs on the book's edge (Tabs.tsx).
 //
 // The leaves are moved by hand (classes and styles set on the elements), not by re-rendering, so
 // a riffle through many pages stays smooth; the render only draws what is on each face.
@@ -18,10 +19,12 @@ import { coverStyle } from './Cover';
 import { layerKey } from './layer-model';
 import { LayerStore } from './layer-store';
 import { LayerOverlay, LeafLayer, Pocket, ToolTray, useScrap, useScrapKeys, type Pane } from './Scrapbook';
-import { forgetFace, keepRibbon, leaveBook, reducedMotion, rememberFace, resumeFace, ribbonFace, ribbonOf, RIBBON_CONTENTS, sameRibbon, takeFlight, type Book, type Section } from './model';
-import { FaceContent, paperOf, type Face } from './Pages';
+import { forgetFace, keepRibbon, leaveBook, patternOf, reducedMotion, rememberFace, resumeFace, ribbonFace, ribbonOf, RIBBON_CONTENTS, sameRibbon, takeFlight, type Book, type Section } from './model';
+import { bookFaces, FaceContent, paperOf, type Face } from './Pages';
 import { RollHub, RollsOver, useRolled, type PageCtl } from './Roll';
 import { MoveToSectionDialog, NewSectionDialog, SectionDialog } from './Sections';
+import { SectionTabs } from './Tabs';
+import { clearOf, layTabs, type TabSlot } from './tabs-model';
 import { TocPopup, tocEntries } from './Toc';
 import { rollGeometry } from './roll-model';
 
@@ -112,9 +115,12 @@ type Slot = { face: Face | 'cover'; index: number };
  *  at the ribbon. */
 function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: number | null }) {
   const { notebook, pages } = book;
-  const sections = book.sections ?? [];
   const types = useFileTypes();
-  const faces = useMemo<Face[]>(() => [{ kind: 'contents' }, ...pages.map((file, i): Face => ({ kind: 'page', file, num: i + 1 })), { kind: 'new' }], [pages]);
+  // Contents, the pages with a divider before each section, and the New page.
+  const { faces, pageFace, dividerFace, sections } = useMemo(() => {
+    const sections = book.sections ?? [];
+    return { ...bookFaces(pages, sections), sections };
+  }, [pages, book.sections]);
   const blank: Slot = { face: { kind: 'blank' }, index: -1 };
   const leaves = useMemo<[Slot, Slot][]>(() => {
     const out: [Slot, Slot][] = [[{ face: 'cover', index: -1 }, mode.double ? { face: faces[0], index: 0 } : blank]];
@@ -124,8 +130,8 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   }, [faces, mode.double]);
   const spreadOf = (i: number) => (mode.double ? (i % 2 === 0 ? i / 2 + 1 : (i + 1) / 2) : i + 1);
   const max = spreadOf(faces.length - 1);
-  /** Each face's ribbon key: "<type>:<id>" for a page, "contents" for Contents. */
-  const faceKeys = useMemo(() => faces.map((f) => (f.kind === 'page' ? layerKey(f.file.type, f.file.id) : f.kind === 'contents' ? RIBBON_CONTENTS : null)), [faces]);
+  /** Each face's ribbon key: "<type>:<id>" for a page, "section:<id>" for a divider, "contents" for Contents. */
+  const faceKeys = useMemo(() => faces.map((f) => (f.kind === 'page' ? layerKey(f.file.type, f.file.id) : f.kind === 'divider' ? `section:${f.section.id}` : f.kind === 'contents' ? RIBBON_CONTENTS : null)), [faces]);
   const first = at === null ? 0 : Math.max(1, Math.min(max, spreadOf(Math.max(0, Math.min(faces.length - 1, at)))));
 
   const [spread, setSpread] = useState(first);
@@ -608,19 +614,20 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   const goTo = useRef<string | null>(null);
   const makePage = async (type: string, section?: string) => {
     const r = await change(() => post<{ file: FileItem }>(`/notebooks/${notebook.id}/pages`, section === undefined ? { type } : { type, section }));
-    if (r?.file) goTo.current = r.file.id;
+    if (r?.file) goTo.current = layerKey(r.file.type, r.file.id);
   };
   // Sections: their menus and New section are dialogs over the book.
   const [dlg, setDlg] = useState<{ kind: 'section'; section: Section } | { kind: 'move'; file: FileItem } | { kind: 'new' } | null>(null);
-  /** The face a section's heading turns to: its first page, or the New page for an empty one. */
-  const sectionFace = (s: Section) => (s.count ? s.first + 1 : faces.length - 1);
+  /** The face a section's heading or tab turns to: its divider. */
+  const sectionFace = (s: Section) => dividerFace[sections.findIndex((x) => x.id === s.id)] ?? 0;
   const fromToc = (d: NonNullable<typeof dlg>) => (setToc(false), setDlg(d));
+  // A page or section just made (its face key): turn to it once the book has it.
   useEffect(() => {
-    const i = goTo.current ? pages.findIndex((p) => p.id === goTo.current) : -1;
+    const i = goTo.current ? faceKeys.indexOf(goTo.current) : -1;
     if (i < 0) return;
     goTo.current = null;
-    turnTo(spreadOf(i + 1));
-  }, [pages]);
+    turnTo(spreadOf(i));
+  }, [faceKeys]);
   /** Whether things on this face may hang over the gutter onto the facing page: two pages, and
    *  neither rolled up (a rolled page's paper moves under it; D79). */
   const reachOf = (i: number, side: 'l' | 'r') => {
@@ -659,6 +666,38 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     addEventListener('resize', fit);
     return () => removeEventListener('resize', fit);
   }, [mode, trayShown]);
+  // The section tabs: down the book's outer edge, clear of the floating controls (measured, so they
+  // follow the safe areas and the hidden controls), and in one-page mode also clear of ↗ at the
+  // page's top and of the page number and turning corner at its foot.
+  const [tabs, setTabs] = useState<{ slots: TabSlot[]; compact: boolean; w: number }>({ slots: [], compact: false, w: 0 });
+  useLayoutEffect(() => {
+    if (!sections.length) return setTabs({ slots: [], compact: false, w: 0 });
+    const lay = () => {
+      const scene = sceneEl.current;
+      const wrap = wrapEl.current;
+      if (!scene || !wrap) return;
+      const sr = scene.getBoundingClientRect();
+      const span = (sel: string): [number, number] | null => {
+        const r = scene.querySelector(sel)?.getBoundingClientRect();
+        return r && r.height ? [r.top - sr.top, r.bottom - sr.top] : null;
+      };
+      const bar = span('.nb-bar');
+      const tray = span('.nb-tray');
+      const turn = span('.nb-turn.next');
+      let top = (bar ? bar[1] : 0) + 8 + (mode.double ? 0 : 44);
+      let bottom = (tray ? tray[0] : scene.clientHeight - 52) - 8 - (mode.double ? 0 : 40);
+      top = Math.max(top, wrap.offsetTop);
+      bottom = Math.min(bottom, wrap.offsetTop + wrap.offsetHeight);
+      const { slots, compact } = layTabs(sections.length, clearOf(top, bottom, turn ? [[turn[0] - 6, turn[1] + 6]] : []));
+      const w = mode.double ? Math.max(14, Math.min(30, wrap.offsetLeft - 6)) : Math.round(Math.max(16, Math.min(28, mode.pw * 0.08 - 6)));
+      setTabs({ slots: slots.map((x) => ({ top: x.top - wrap.offsetTop, height: x.height })), compact, w });
+    };
+    lay();
+    addEventListener('resize', lay);
+    return () => removeEventListener('resize', lay);
+  }, [mode, bare, trayShown, sections.length]);
+  /** A section is turned past (its tab on the left) once its divider is on the left page or under it. */
+  const pastOf = (i: number) => (mode.double ? dividerFace[i] <= 2 * spread - 2 : dividerFace[i] < spread - 1);
   const face = (slot: Slot, i: number, side: 'l' | 'r') =>
     slot.face === 'cover' ? (
       <div class={`nb-face nb-front nb-cover-face nb-m-${notebook.material}`}>
@@ -666,7 +705,13 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
         <span class="nb-band" aria-hidden="true" />
       </div>
     ) : (
-      <div class={`nb-face ${side === 'r' ? 'nb-front' : 'nb-back'} nb-paper ${paperOf(slot.face)} ${side} ${i === 0 ? 'nb-inside' : ''} ${shownFaces.includes(slot.index) ? 'nb-on' : ''}`} data-face={slot.index >= 0 ? slot.index : undefined} data-side={side}>
+      <div
+        class={`nb-face ${side === 'r' ? 'nb-front' : 'nb-back'} nb-paper ${paperOf(slot.face)} ${side} ${i === 0 ? 'nb-inside' : ''} ${shownFaces.includes(slot.index) ? 'nb-on' : ''}`}
+        data-face={slot.index >= 0 ? slot.index : undefined}
+        data-side={side}
+        data-pat={slot.face.kind === 'divider' ? patternOf(slot.face.section.color) : undefined}
+        style={slot.face.kind === 'divider' ? `--sec: var(--nb-${slot.face.section.color})` : undefined}
+      >
         <FaceContent
           face={slot.face}
           near={slot.index >= 0 && near(slot.index)}
@@ -674,8 +719,9 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
           notebookName={notebook.name}
           pages={pages}
           sections={sections}
-          onJump={(p) => turnTo(spreadOf(p + 1))}
+          onJump={(p) => turnTo(spreadOf(pageFace[p] ?? p + 1))}
           onJumpSection={(sec) => turnTo(spreadOf(sectionFace(sec)))}
+          onSection={(section) => setDlg({ kind: 'section', section })}
           onNew={makePage}
           onNewSection={() => setDlg({ kind: 'new' })}
           hub={hub}
@@ -715,6 +761,11 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
           </div>
           <RollsOver hub={hub} panes={panes} />
           <LayerOverlay s={scrap} panes={panes} double={mode.double} rolled={rolled} />
+          {spread > 0 && tabs.slots.length > 0 && (
+            <div class="nb-tabs-box" style={`--tab-w: ${tabs.w}px`}>
+              <SectionTabs sections={sections} slots={tabs.slots} compact={tabs.compact} pastOf={pastOf} onJump={(sec) => turnTo(spreadOf(sectionFace(sec)), true)} swipe={swipeFrom} />
+            </div>
+          )}
         </div>
       </div>
       {/* The controls float over the book; ◌ hides them all but a dot that brings them back. */}
@@ -734,7 +785,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
       {toc && (
         <TocPopup
           name={notebook.name}
-          entries={tocEntries(pages, sections, sectionFace)}
+          entries={tocEntries(faces)}
           shown={shownFaces}
           onPick={(f) => {
             setToc(false);
@@ -746,7 +797,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
           onNewSection={() => fromToc({ kind: 'new' })}
         />
       )}
-      {dlg?.kind === 'new' && <NewSectionDialog book={book} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'new' && <NewSectionDialog book={book} onClose={() => setDlg(null)} onMade={(sec) => (goTo.current = `section:${sec.id}`)} />}
       {dlg?.kind === 'section' && <SectionDialog book={book} section={dlg.section} onClose={() => setDlg(null)} onNewPage={(type, section) => void makePage(type, section)} />}
       {dlg?.kind === 'move' && <MoveToSectionDialog book={book} page={dlg.file} onClose={() => setDlg(null)} />}
       <button type="button" class="nb-turn prev nb-glass nb-chrome-ui" {...swipeFrom} onClick={() => turnTo(cur.current - 1)} disabled={spread <= 1} aria-label="Previous page">
