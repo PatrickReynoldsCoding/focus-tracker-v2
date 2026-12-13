@@ -19,8 +19,9 @@ export type Notebook = {
   material: string;
   stack_id: string | null;
   order: string[];
-  /** The bookmark ribbon: the page it was last left open at ("<type>:<id>" or "contents"). */
+  /** The bookmark ribbon: the page it was last left open at ("<type>:<id>", "section:<id>" or "contents"). */
   ribbon?: string | null;
+  sections?: { id: string; name: string; color: string }[];
   pages: number;
   created: string;
   updated_at: string;
@@ -29,7 +30,19 @@ export type Notebook = {
 };
 export type Stack = { id: string; name: string };
 export type Notebooks = { notebooks: Notebook[]; stacks: Stack[] };
-export type Book = { notebook: Notebook; stack: Stack | null; pages: FileItem[] };
+/** A section of a notebook, in book order: `first` is the index in `pages` of its first page (the
+ *  number of pages before its divider), `count` how many pages it has. */
+export type Section = { id: string; name: string; color: string; first: number; count: number };
+export type Book = { notebook: Notebook; stack: Stack | null; pages: FileItem[]; sections?: Section[] };
+
+/** Each cover colour's E-ink pattern (eink.css has one per tag colour). */
+const PATTERN: Record<string, string> = { green: 'green', red: 'red', blue: 'blue', teal: 'teal', mustard: 'yellow', plum: 'purple', orange: 'orange', brown: 'pink', charcoal: 'grey' };
+export const patternOf = (color: string) => PATTERN[color] ?? 'grey';
+/** The section a page (by index in `pages`) is in: the last divider before it; null for none. */
+export function sectionOfPage(sections: Section[], index: number): Section | null {
+  for (let i = sections.length - 1; i >= 0; i--) if (sections[i].first <= index) return sections[i];
+  return null;
+}
 
 /** The cover a folder of kind notebook keeps in its meta (JSON text from the Files listing). */
 export function coverOf(f: FilesFolder): { color: string; material: string } {

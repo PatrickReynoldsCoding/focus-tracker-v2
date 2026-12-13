@@ -18,9 +18,10 @@ import { coverStyle } from './Cover';
 import { layerKey } from './layer-model';
 import { LayerStore } from './layer-store';
 import { LayerOverlay, LeafLayer, Pocket, ToolTray, useScrap, useScrapKeys, type Pane } from './Scrapbook';
-import { forgetFace, keepRibbon, leaveBook, reducedMotion, rememberFace, resumeFace, ribbonFace, ribbonOf, RIBBON_CONTENTS, sameRibbon, takeFlight, type Book } from './model';
+import { forgetFace, keepRibbon, leaveBook, reducedMotion, rememberFace, resumeFace, ribbonFace, ribbonOf, RIBBON_CONTENTS, sameRibbon, takeFlight, type Book, type Section } from './model';
 import { FaceContent, paperOf, type Face } from './Pages';
 import { RollHub, RollsOver, useRolled, type PageCtl } from './Roll';
+import { MoveToSectionDialog, NewSectionDialog, SectionDialog } from './Sections';
 import { TocPopup, tocEntries } from './Toc';
 import { rollGeometry } from './roll-model';
 
@@ -111,6 +112,7 @@ type Slot = { face: Face | 'cover'; index: number };
  *  at the ribbon. */
 function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: number | null }) {
   const { notebook, pages } = book;
+  const sections = book.sections ?? [];
   const types = useFileTypes();
   const faces = useMemo<Face[]>(() => [{ kind: 'contents' }, ...pages.map((file, i): Face => ({ kind: 'page', file, num: i + 1 })), { kind: 'new' }], [pages]);
   const blank: Slot = { face: { kind: 'blank' }, index: -1 };
@@ -554,7 +556,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     let acc = 0;
     let last = 0;
     const wheel = (e: WheelEvent) => {
-      if (toc) return;
+      if (toc || (e.target as HTMLElement).closest('dialog')) return;
       e.preventDefault();
       // Up and down over a long page scrolls its paper.
       if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
@@ -604,10 +606,15 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   const shownFaces = mode.double ? [2 * spread - 2, 2 * spread - 1] : [spread - 1];
   // New page: one tap makes it (no name: the server calls it "Page n") and turns to it.
   const goTo = useRef<string | null>(null);
-  const makePage = async (type: string) => {
-    const r = await change(() => post<{ file: FileItem }>(`/notebooks/${notebook.id}/pages`, { type }));
+  const makePage = async (type: string, section?: string) => {
+    const r = await change(() => post<{ file: FileItem }>(`/notebooks/${notebook.id}/pages`, section === undefined ? { type } : { type, section }));
     if (r?.file) goTo.current = r.file.id;
   };
+  // Sections: their menus and New section are dialogs over the book.
+  const [dlg, setDlg] = useState<{ kind: 'section'; section: Section } | { kind: 'move'; file: FileItem } | { kind: 'new' } | null>(null);
+  /** The face a section's heading turns to: its first page, or the New page for an empty one. */
+  const sectionFace = (s: Section) => (s.count ? s.first + 1 : faces.length - 1);
+  const fromToc = (d: NonNullable<typeof dlg>) => (setToc(false), setDlg(d));
   useEffect(() => {
     const i = goTo.current ? pages.findIndex((p) => p.id === goTo.current) : -1;
     if (i < 0) return;
@@ -666,8 +673,11 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
           side={side}
           notebookName={notebook.name}
           pages={pages}
+          sections={sections}
           onJump={(p) => turnTo(spreadOf(p + 1))}
+          onJumpSection={(sec) => turnTo(spreadOf(sectionFace(sec)))}
           onNew={makePage}
+          onNewSection={() => setDlg({ kind: 'new' })}
           hub={hub}
           store={store}
           top={mode.top}
@@ -724,15 +734,21 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
       {toc && (
         <TocPopup
           name={notebook.name}
-          entries={tocEntries(pages)}
+          entries={tocEntries(pages, sections, sectionFace)}
           shown={shownFaces}
           onPick={(f) => {
             setToc(false);
             turnTo(spreadOf(f), true);
           }}
           onClose={closeToc}
+          onSection={(section) => fromToc({ kind: 'section', section })}
+          onMove={(file) => fromToc({ kind: 'move', file })}
+          onNewSection={() => fromToc({ kind: 'new' })}
         />
       )}
+      {dlg?.kind === 'new' && <NewSectionDialog book={book} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'section' && <SectionDialog book={book} section={dlg.section} onClose={() => setDlg(null)} onNewPage={(type, section) => void makePage(type, section)} />}
+      {dlg?.kind === 'move' && <MoveToSectionDialog book={book} page={dlg.file} onClose={() => setDlg(null)} />}
       <button type="button" class="nb-turn prev nb-glass nb-chrome-ui" {...swipeFrom} onClick={() => turnTo(cur.current - 1)} disabled={spread <= 1} aria-label="Previous page">
         ‹
       </button>

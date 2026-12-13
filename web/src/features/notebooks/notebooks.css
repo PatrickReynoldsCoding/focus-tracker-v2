@@ -214,7 +214,9 @@ html:has(.nb-scene:not(.leaving)), html:has(.nb-scene:not(.leaving)) body { back
 .nb-toc-pop { position: absolute; z-index: 9960; top: calc(60px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); width: min(340px, calc(100% - 16px)); max-height: calc(100% - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: linear-gradient(var(--nb-glass), var(--nb-glass)), var(--nb-desk); animation: nb-toc-in 0.16s ease-out; }
 @keyframes nb-toc-in { from { opacity: 0; transform: translateY(-6px); } }
 .nb-toc-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.nb-toc-list li { display: flex; align-items: center; gap: 2px; }
 .nb-toc-list li + li { margin-top: 2px; }
+.nb-toc-list li.nb-toc-secli { margin-top: 8px; }
 .nb-toc-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--nb-on-desk); font: inherit; text-align: left; cursor: pointer; }
 .nb-toc-row:hover { background: var(--nb-glass); }
 .nb-toc-row:focus-visible { outline: 2px solid var(--nb-tag); outline-offset: -2px; }
@@ -223,6 +225,34 @@ html:has(.nb-scene:not(.leaving)), html:has(.nb-scene:not(.leaving)) body { back
 svg.nb-toc-icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .nb-toc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-toc-num { flex: none; min-width: 1.4em; text-align: right; color: var(--nb-tag); font-variant-numeric: tabular-nums; }
+/* Sections (D79): a heading is a band of the section's colour; its pages sit in from it. A ⋯ beside
+   a heading changes the section, beside a page moves it to another. */
+.nb-toc-row { flex: 1; min-width: 0; }
+.nb-toc-sec { background: var(--sec); color: var(--nb-label); font-weight: 700; }
+.nb-toc-sec:hover { background: var(--sec); filter: brightness(1.1); }
+.nb-toc-sec.on { box-shadow: inset 4px 0 var(--nb-tag); background: var(--sec); }
+.nb-toc-in .nb-toc-row { padding-left: 22px; }
+.nb-toc-count { flex: none; min-width: 1.4em; text-align: right; font-weight: 400; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.nb-toc-more { flex: none; width: 40px; min-width: 40px; min-height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--nb-on-desk); font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.nb-toc-more:hover { background: var(--nb-glass); }
+.nb-toc-add { color: var(--nb-tag); }
+.nb-sec-chip { flex: none; display: inline-block; width: 14px; height: 14px; border: 2px solid var(--nb-label); border-radius: 4px; background: var(--sec); }
+.nb-sec-chip.none { background: none; border-style: dashed; border-color: var(--line); }
+.nb-toc-sec .nb-sec-chip { width: 10px; height: 22px; border-radius: 2px 5px 5px 2px; }
+.nb-sec-colors { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.nb-sec-colors legend { width: 100%; margin-bottom: 6px; }
+.nb-sec-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.nb-sec-pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 4px 12px; text-align: left; }
+.nb-sec-pick .nb-sec-chip { width: 18px; height: 18px; border-color: var(--line); }
+.nb-sec-pick.on { border-color: var(--accent); }
+.nb-sec-here { margin-left: auto; color: var(--muted); font-size: 0.85rem; }
+.nb-sec-rename { align-items: flex-end; flex-wrap: nowrap; }
+.nb-sec-name { flex: 1; min-width: 0; }
+.nb-sec-new { margin: 0; padding: 0; border: 0; }
+.nb-sec-new legend { margin-bottom: 6px; }
+.nb-sec-new .chip { min-height: 44px; }
+.nb-sec-sure p { margin: 0 0 8px; }
+.nb-sec-del { align-self: flex-start; }
 @media (max-width: 600px) {
   .nb-toc-scrim { background: var(--nb-shade); }
   .nb-toc-pop { top: auto; right: 0; bottom: 0; left: 0; width: auto; max-height: min(75%, calc(100% - 68px)); padding-bottom: env(safe-area-inset-bottom); border-radius: 16px 16px 0 0; animation-name: nb-toc-up; }
@@ -314,6 +344,13 @@ svg.nb-toc-icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-li
 .nb-newpage { display: grid; place-items: center; height: 100%; margin-top: -1.65em; text-align: center; }
 .nb-newpage-go { min-height: 44px; padding: 0.3em 0.8em; border: 2px dashed var(--nb-edge-line); border-radius: 12px; background: none; color: var(--nb-faint); font: 700 2em 'Caveat', 'Segoe Print', cursive; }
 .nb-newpage-kinds { display: grid; gap: 8px; min-width: 60%; }
+.nb-contents li.nb-toc-in { padding-left: 0.8em; }
+/* a section's heading takes one ruled line (two on a touch screen), as a page's line does */
+.nb-toc.nb-toc-sechead { min-height: calc(1.65em / 1.35); color: var(--sec); font: 700 1.35em / calc(1.65em / 1.35) 'Caveat', 'Segoe Print', 'Bradley Hand', cursive; }
+.nb-toc.nb-toc-sechead span { padding: 0.2em 0.25em 0.2em 0; margin-block: -0.2em; }
+@media (pointer: coarse) { .nb-toc.nb-toc-sechead { min-height: calc(3.3em / 1.35); line-height: calc(3.3em / 1.35); } }
+.nb-newpage-kinds .nb-newpage-sec { border-style: dashed; background: none; color: var(--nb-faint); }
+.nb-newpage-sec span { color: var(--nb-ribbon); }
 .nb-newpage-kinds button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--nb-edge-line); border-radius: 10px; background: var(--nb-paper); color: var(--nb-ink); font: 1rem system-ui, sans-serif; }
 /* the ribbon stays on top of every page, turning or not; its tail swings (Book.tsx) */
 .nb-ribbon { position: absolute; z-index: 9800; left: calc(50% + 11px); top: -7px; overflow: visible; opacity: 0; pointer-events: none; transition: opacity 0.3s; filter: drop-shadow(1px 2px 2px var(--nb-shade-deep)); }
@@ -335,3 +372,8 @@ svg.nb-toc-icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-li
   .nb-book, .nb-leaf, .nb-edges, .nb-curl, .nb-lift { transition: none; }
 }
 html[data-theme='eink'] .nb-board, html[data-theme='eink'] .nb-cover-face, html[data-theme='eink'] .nb-paper { border: 2px solid #000; }
+
+/* E-ink: a section's colour is a pattern, its writing black. */
+html[data-theme='eink'] :is(.nb-swatch, .nb-sec-chip)[data-pat] { background-color: #fff; background-image: var(--pat); background-size: 8px 8px; border-color: #000; }
+html[data-theme='eink'] .nb-toc-sec { background: #fff; color: #000; border: 2px solid #000; }
+html[data-theme='eink'] .nb-toc.nb-toc-sechead { color: #000; text-decoration: underline; }

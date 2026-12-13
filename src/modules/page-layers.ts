@@ -18,7 +18,7 @@ import { entity, type Module } from '../core/registry';
 import { get, remove } from '../core/store';
 import { newId } from '../core/ids';
 import { fileSources, foldersEntity } from './files';
-import { NOTEBOOK, NOTEBOOKS_FLAG, readNotebook } from './notebooks';
+import { NOTEBOOK, NOTEBOOKS_FLAG, readNotebook, sectionAt } from './notebooks';
 
 // ---------- limits ----------
 
@@ -303,10 +303,11 @@ export async function notebookWithDrawings(ctx: Ctx, id: string) {
   const byKey = new Map(rows.map((r) => [`${r.type}:${r.file_id}`, r]));
   return {
     ...book,
-    pages: book.pages.map((p) => {
+    pages: book.pages.map((p, i) => {
       const r = byKey.get(`${p.type}:${p.id}`);
+      const section_id = sectionAt(book.sections, i);
       const drawing = r && (r.strokes || r.stickies || r.photos) ? { strokes: r.strokes, sticky_notes: r.stickies, photos: r.photos, sticky_text: JSON.parse(r.sticky_text ?? '[]') as string[], updated_at: r.updated_at } : null;
-      return { ...p, drawing };
+      return { ...p, ...(book.sections.length ? { section_id } : {}), drawing };
     }),
   };
 }
@@ -359,7 +360,7 @@ export const pageLayersModule: Module = {
     {
       name: 'get_notebook',
       description:
-        'A notebook and its pages in order (notes, lists, to-dos and whiteboards; links are never pages); the notebook’s `ribbon` is the page it was last left open at ("<type>:<id>" or "contents"; read-only, the app moves it). Each page has `drawing`: null, or how many pen strokes, sticky notes and photos the owner put on it, with the sticky notes’ text. Read-only: Claude cannot draw on pages.',
+        'A notebook and its pages in order (notes, lists, to-dos and whiteboards; links are never pages); the notebook’s `ribbon` is the page it was last left open at ("<type>:<id>", "section:<id>" or "contents"; read-only, the app moves it). `sections` (optional groups of pages, each starting at a divider) in book order, each with `first` (the index of its first page) and `count`; each page then has `section_id` (null: before the first section). notebook_section adds, renames, deletes sections and moves pages into them. Each page has `drawing`: null, or how many pen strokes, sticky notes and photos the owner put on it, with the sticky notes’ text. Read-only: Claude cannot draw on pages.',
       readOnly: true,
       feature: NOTEBOOKS_FLAG,
       input: z.object({ id: z.string().min(1).describe('The notebook’s id (list_notebooks)') }),

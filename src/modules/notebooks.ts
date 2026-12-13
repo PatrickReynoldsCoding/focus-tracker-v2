@@ -6,7 +6,8 @@
 // and the others put on it (notebook_shelves). Every change goes through the store: one undo step.
 // A notebook's pages are notes, lists, to-dos and whiteboards; links cannot go in one, and a link
 // put in before that rule is left alone but is not a page. What is drawn on a page is in
-// page-layers.ts.
+// page-layers.ts. Sections (optional groups of pages, each starting at a divider) are kept in the
+// meta too: `sections` and a "section:<id>" marker in the order where each divider lies.
 
 import { z } from 'zod';
 import type { Ctx } from '../core/ctx';
@@ -14,6 +15,7 @@ import type { Entity, Row } from '../core/entity';
 import { bad, notFound } from '../core/errors';
 import { requireFeature } from '../core/features';
 import { entity, type Module } from '../core/registry';
+import { newId } from '../core/ids';
 import { create, get, getRaw, list, remove, update } from '../core/store';
 import { fileCounts, foldersEntity, listFiles, projectFolder } from './files';
 import { readTree, type TreeFolder } from './files-tree';
@@ -28,12 +30,39 @@ export const PAGE_TYPES = ['note', 'list', 'todo', 'whiteboard'] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
 const NO_LINKS = 'A notebook holds notes, lists, to-dos and whiteboards, not links';
 
-export type NotebookMeta = { color: string; material: string; stack_id?: string | null; order?: string[]; ribbon?: string | null };
+/** A section of a notebook: a named, coloured group of pages that starts at a divider. Kept in the
+ *  notebook's meta; where its divider lies is a marker "section:<id>" in the page order. */
+export type Section = { id: string; name: string; color: string };
+export type NotebookMeta = { color: string; material: string; stack_id?: string | null; order?: string[]; ribbon?: string | null; sections?: Section[] };
 
-/** The bookmark ribbon: the page a notebook was last left open at ("<type>:<id>" of a page, or
- *  "contents"). Kept in the notebook's meta, set by the web app when the book is left. */
+/** The bookmark ribbon: the page a notebook was last left open at ("<type>:<id>" of a page,
+ *  "section:<id>" of a divider, or "contents"). Kept in the notebook's meta, set by the web app when
+ *  the book is left. */
 export const RIBBON_CONTENTS = 'contents';
-const RIBBON_RE = /^(contents|(note|list|todo|whiteboard):[A-Za-z0-9_-]{1,64})$/;
+const RIBBON_RE = /^(contents|(note|list|todo|whiteboard|section):[A-Za-z0-9_-]{1,64})$/;
+
+export const MAX_SECTIONS = 40;
+const SECTION_NAME_MAX = 60;
+const SECTION_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+export const SECTION_MARK = 'section:';
+const isMarker = (k: string) => k.startsWith(SECTION_MARK);
+const marker = (id: string) => `${SECTION_MARK}${id}`;
+
+function cleanSections(v: unknown): Section[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const out: Section[] = [];
+  for (const s of v) {
+    if (!s || typeof s !== 'object') continue;
+    const { id, name, color } = s as Record<string, unknown>;
+    const n = String(name ?? '').trim().replace(/\s+/g, ' ').slice(0, SECTION_NAME_MAX);
+    if (typeof id !== 'string' || !SECTION_ID_RE.test(id) || seen.has(id) || !n) continue;
+    seen.add(id);
+    out.push({ id, name: n, color: (COVER_COLORS as readonly string[]).includes(String(color)) ? String(color) : 'mustard' });
+    if (out.length >= MAX_SECTIONS) break;
+  }
+  return out;
+}
 
 export function parseMeta(m: unknown): Partial<NotebookMeta> {
   if (!m) return {};
@@ -53,7 +82,17 @@ function cleanMeta(m: Partial<NotebookMeta>): NotebookMeta {
   };
   if (m.stack_id) out.stack_id = String(m.stack_id);
   if (Array.isArray(m.order)) out.order = [...new Set(m.order.map(String))].slice(0, MAX_ORDER);
-  if (typeof m.ribbon === 'string' && RIBBON_RE.test(m.ribbon)) out.ribbon = m.ribbon;
+  // Sections: each has one divider marker in the order (one missing is put last; a marker of no
+  // section is dropped).
+  const sections = cleanSections(m.sections);
+  if (sections.length || out.order?.some(isMarker)) {
+    const ids = new Set(sections.map((s) => s.id));
+    const order = (out.order ?? []).filter((k) => !isMarker(k) || ids.has(k.slice(SECTION_MARK.length)));
+    for (const s of sections) if (!order.includes(marker(s.id))) order.push(marker(s.id));
+    out.order = order;
+  }
+  if (sections.length) out.sections = sections;
+  if (typeof m.ribbon === 'string' && RIBBON_RE.test(m.ribbon) && (!isMarker(m.ribbon) || sections.some((s) => marker(s.id) === m.ribbon))) out.ribbon = m.ribbon;
   return out;
 }
 
@@ -129,8 +168,10 @@ export interface Notebook {
   material: string;
   stack_id: string | null;
   order: string[];
-  /** The bookmark ribbon: the page it was last left open at ("<type>:<id>", or "contents"); null: never left open. */
+  /** The bookmark ribbon: the page it was last left open at ("<type>:<id>", "section:<id>" or "contents"); null: never left open. */
   ribbon: string | null;
+  /** Its sections, in no particular order (readNotebook gives them in book order, with their pages). */
+  sections: Section[];
   pages: number;
   created: string;
   updated_at: string;
@@ -164,6 +205,7 @@ export async function readNotebooks(ctx: Ctx) {
       stack_id: meta.stack_id ?? null,
       order: meta.order ?? [],
       ribbon: meta.ribbon ?? null,
+      sections: meta.sections ?? [],
       pages: counts.get(r.id) ?? 0,
       created: r.created,
       updated_at: r.updated_at,
@@ -176,7 +218,13 @@ export async function readNotebooks(ctx: Ctx) {
   return { notebooks, stacks };
 }
 
-/** A notebook and its pages (its files) in the notebook's order; files not in the order come last, oldest first. */
+/** A section as read: in book order, `first` the index in `pages` of its first page (where its
+ *  divider lies: the number of pages before it) and `count` how many pages it has. */
+export type BookSection = Section & { first: number; count: number };
+
+/** A notebook and its pages (its files) in the notebook's order; files not in the order come last,
+ *  oldest first (so in the last section). Its sections in book order: a page belongs to the section
+ *  whose divider comes last before it; pages before the first divider belong to none. */
 export async function readNotebook(ctx: Ctx, id: string) {
   const { notebooks, stacks } = await readNotebooks(ctx);
   const notebook = notebooks.find((n) => n.id === id);
@@ -185,7 +233,31 @@ export async function readNotebook(ctx: Ctx, id: string) {
   const at = new Map(notebook.order.map((k, i) => [k, i]));
   const pos = (f: { type: string; id: string }) => at.get(`${f.type}:${f.id}`) ?? Infinity;
   const pages = files.filter((f) => isPageType(f.type)).sort((a, b) => pos(a) - pos(b) || a.created.localeCompare(b.created));
-  return { notebook, stack: stacks.find((s) => s.id === notebook.stack_id) ?? null, pages };
+  const marks = notebook.sections.map((s) => ({ s, at: at.get(marker(s.id)) ?? Infinity })).sort((a, b) => a.at - b.at);
+  let p = 0;
+  const sections: BookSection[] = marks.map(({ s, at: m }) => {
+    while (p < pages.length && pos(pages[p]) < m) p++;
+    return { ...s, first: p, count: 0 };
+  });
+  sections.forEach((s, i) => (s.count = (sections[i + 1]?.first ?? pages.length) - s.first));
+  return { notebook, stack: stacks.find((s) => s.id === notebook.stack_id) ?? null, pages, sections };
+}
+
+/** The section the page at this index is in (the last divider before it), or null. */
+export function sectionAt(sections: BookSection[], index: number): string | null {
+  for (let i = sections.length - 1; i >= 0; i--) if (sections[i].first <= index) return sections[i].id;
+  return null;
+}
+
+/** The whole order as it reads: every page and divider marker, in book order. */
+function fullOrder(pages: { type: string; id: string }[], sections: BookSection[]): string[] {
+  const out: string[] = [];
+  let si = 0;
+  for (let i = 0; i <= pages.length; i++) {
+    while (si < sections.length && sections[si].first === i) out.push(marker(sections[si++].id));
+    if (i < pages.length) out.push(`${pages[i].type}:${pages[i].id}`);
+  }
+  return out;
 }
 
 const isPageType = (t: string): t is PageType => (PAGE_TYPES as readonly string[]).includes(t);
@@ -243,13 +315,17 @@ export async function createNotebook(ctx: Ctx, input: z.infer<typeof createInput
   return (await readNotebooks(ctx)).notebooks.find((n) => n.id === made.id) ?? null;
 }
 
-/** A ribbon must be "contents" or a page of this notebook (a note, list, to-do or whiteboard in it). One query. */
-async function checkRibbon(ctx: Ctx, notebookId: string, ribbon: string | null) {
+/** A ribbon must be "contents", a page of this notebook (a note, list, to-do or whiteboard in it) or one of its dividers. One query. */
+async function checkRibbon(ctx: Ctx, notebookId: string, sections: Section[], ribbon: string | null) {
   if (ribbon === null || ribbon === RIBBON_CONTENTS) return;
-  if (!RIBBON_RE.test(ribbon)) throw bad(`ribbon must be "contents" or a page as "<type>:<id>" (type: ${PAGE_TYPES.join(', ')})`);
+  if (!RIBBON_RE.test(ribbon)) throw bad(`ribbon must be "contents" or a page as "<type>:<id>" (type: ${PAGE_TYPES.join(", ")}), or a divider as "section:<id>"`);
   const i = ribbon.indexOf(':');
   const type = ribbon.slice(0, i);
   const fileId = ribbon.slice(i + 1);
+  if (type === 'section') {
+    if (!sections.some((s) => s.id === fileId)) throw bad(`ribbon: “${ribbon}” is not a section of this notebook`);
+    return;
+  }
   const there =
     type === 'whiteboard'
       ? await ctx.db.prepare('SELECT 1 AS x FROM whiteboards WHERE mode = ? AND id = ? AND folder_id = ?').bind(ctx.mode, fileId, notebookId).first()
@@ -272,7 +348,7 @@ async function setRibbon(ctx: Ctx, row: Row, ribbon: string | null): Promise<boo
 export async function patchNotebook(ctx: Ctx, id: string, input: PatchInput) {
   const row = await get(ctx, foldersEntity, id);
   if (row.kind !== NOTEBOOK) throw bad(`“${row.name}” is a folder, not a notebook`);
-  if (input.ribbon !== undefined) await checkRibbon(ctx, id, input.ribbon);
+  if (input.ribbon !== undefined) await checkRibbon(ctx, id, cleanSections(parseMeta(row.meta).sections), input.ribbon);
   const { ribbon, ...rest } = input;
   const edits = Object.values(rest).some((v) => v !== undefined);
   // The ribbon alone: no undo step, and nothing written when it is where it was.
@@ -289,12 +365,24 @@ export async function patchNotebook(ctx: Ctx, id: string, input: PatchInput) {
     await checkStack(ctx, input.stack_id);
     next.stack_id = input.stack_id || null;
   }
-  if (input.order !== undefined) next.order = input.order;
+  if (input.order !== undefined) next.order = next.sections?.length && !input.order.some(isMarker) ? await keepSections(ctx, id, input.order) : input.order;
   const patch: Record<string, unknown> = { meta: cleanMeta(next) };
   if (input.name !== undefined) patch.name = input.name;
   if (input.folder_id !== undefined) patch.parent_id = input.folder_id;
   await update(ctx, foldersEntity, id, patch);
   return (await readNotebooks(ctx)).notebooks.find((n) => n.id === id);
+}
+
+/** A new page order given without dividers, in a notebook that has sections: each page stays in
+ *  its section, in the order given (pages left out keep their place after the ones given). */
+async function keepSections(ctx: Ctx, id: string, order: string[]): Promise<string[]> {
+  const { pages, sections } = await readNotebook(ctx, id);
+  const sectionOf = new Map<string, string | null>();
+  pages.forEach((p, i) => sectionOf.set(`${p.type}:${p.id}`, sectionAt(sections, i)));
+  const groups = new Map<string | null, string[]>([[null, []], ...sections.map((s): [string, string[]] => [s.id, []])]);
+  const given = new Set(order);
+  for (const k of [...order, ...[...sectionOf.keys()].filter((k) => !given.has(k))]) groups.get(sectionOf.get(k) ?? null)!.push(k);
+  return [...groups.get(null)!, ...sections.flatMap((s) => [marker(s.id), ...groups.get(s.id)!])];
 }
 
 /** The name a new page gets: "Page <n>", n one more than the pages there are (or the first free number after). */
@@ -307,6 +395,7 @@ function pageName(names: Set<string>, count: number): string {
 const newPageInput = z.object({
   type: z.enum(PAGE_TYPES).describe('note, list, todo or whiteboard'),
   after: z.string().nullable().optional().describe('Put it after this page ("<type>:<id>"); none = last'),
+  section: z.string().nullable().optional().describe('Put it last in this section (its id; null = last of the pages before the first section). Ignored with `after`.'),
   id: z.string().optional().describe('An id for the new file (made by the client, for offline)'),
 });
 
@@ -317,14 +406,14 @@ const newPageInput = z.object({
 export async function addPage(ctx: Ctx, notebookId: string, input: z.infer<typeof newPageInput>) {
   const nb = await get(ctx, foldersEntity, notebookId);
   if (nb.kind !== NOTEBOOK) throw bad(`“${nb.name}” is a folder, not a notebook`);
-  const { pages } = await readNotebook(ctx, notebookId);
-  const order = pages.map((p) => `${p.type}:${p.id}`);
+  const { pages, sections } = await readNotebook(ctx, notebookId);
+  const order = fullOrder(pages, sections);
   let at = order.length;
   if (input.after) {
-    const i = order.indexOf(input.after);
+    const i = isMarker(input.after) ? -1 : order.indexOf(input.after);
     if (i < 0) throw bad(`after: “${input.after}” is not a page of this notebook`);
     at = i + 1;
-  }
+  } else if (input.section !== undefined) at = sectionEnd(order, sections, input.section);
   const name = pageName(new Set(pages.map((p) => p.name)), pages.length);
   const row: Record<string, unknown> = { name, folder_id: notebookId };
   if (input.id) row.id = input.id;
@@ -345,6 +434,119 @@ export async function addPage(ctx: Ctx, notebookId: string, input: z.infer<typeo
     ...(input.type === 'whiteboard' ? { thumbnail: false } : input.type === 'note' ? { preview: '' } : { count: 0 }),
   };
   return { file, order };
+}
+
+// ---------- sections ----------
+
+/** Where a page put last in a section goes in the full order: before the next divider. */
+function sectionEnd(order: string[], sections: Section[], section: string | null): number {
+  if (section !== null && !sections.some((s) => s.id === section)) throw bad(`section: “${section}” is not a section of this notebook`);
+  const from = section === null ? 0 : order.indexOf(marker(section)) + 1;
+  const next = order.findIndex((k, i) => i >= from && isMarker(k));
+  return next < 0 ? order.length : next;
+}
+
+async function notebookRow(ctx: Ctx, id: string): Promise<Row> {
+  const row = await get(ctx, foldersEntity, id);
+  if (row.kind !== NOTEBOOK) throw bad(`“${row.name}” is a folder, not a notebook`);
+  return row;
+}
+
+function sectionName(v: unknown): string {
+  const n = String(v ?? '').trim().replace(/\s+/g, ' ');
+  if (!n) throw bad('A section needs a name');
+  if (n.length > SECTION_NAME_MAX) throw bad(`A section’s name can be at most ${SECTION_NAME_MAX} characters`);
+  return n;
+}
+
+async function writeBook(ctx: Ctx, row: Row, sections: Section[], order: string[], extra: Partial<NotebookMeta> = {}) {
+  await update(ctx, foldersEntity, row.id, { meta: cleanMeta({ ...parseMeta(row.meta), ...extra, sections, order }) });
+  return readNotebook(ctx, row.id);
+}
+
+const sectionColor = z.enum(COVER_COLORS).describe('Its colour: one of the cover colours');
+const newSectionInput = z.object({
+  name: z.string().min(1).max(SECTION_NAME_MAX),
+  color: sectionColor.optional(),
+  before: z.string().nullable().optional().describe('Its divider goes before this page ("<type>:<id>"): that page and the ones after it, up to the next section, are in it. None = an empty section at the end.'),
+  id: z.string().regex(SECTION_ID_RE).optional().describe('An id for it (made by the client)'),
+});
+const sectionPatchInput = z.object({ name: z.string().min(1).max(SECTION_NAME_MAX).optional(), color: sectionColor.optional() });
+const movePagesInput = z.object({
+  pages: z.array(z.string()).min(1).max(MAX_ORDER).describe('The pages to move, as "<type>:<id>", in the order they should go'),
+  section: z.string().nullable().describe('The section to put them in, last (its id); null = no section (the pages before the first divider)'),
+});
+
+/** A new section. Its colour, if not given, is the first cover colour no other section has. One undo step. */
+export async function addSection(ctx: Ctx, notebookId: string, input: z.infer<typeof newSectionInput>) {
+  const row = await notebookRow(ctx, notebookId);
+  const { pages, sections } = await readNotebook(ctx, notebookId);
+  if (sections.length >= MAX_SECTIONS) throw bad(`A notebook can have at most ${MAX_SECTIONS} sections`);
+  const id = input.id ?? newId(8);
+  if (sections.some((s) => s.id === id)) throw bad(`There is already a section with the id “${id}”`);
+  const used = new Set(sections.map((s) => s.color));
+  const color = input.color ?? COVER_COLORS.find((c) => !used.has(c) && c !== 'charcoal') ?? COVER_COLORS[sections.length % COVER_COLORS.length];
+  const order = fullOrder(pages, sections);
+  let at = order.length;
+  if (input.before) {
+    at = isMarker(input.before) ? -1 : order.indexOf(input.before);
+    if (at < 0) throw bad(`before: “${input.before}” is not a page of this notebook`);
+  }
+  order.splice(at, 0, marker(id));
+  const section: Section = { id, name: sectionName(input.name), color };
+  const book = await writeBook(ctx, row, [...sections.map(plainSection), section], order);
+  return { ...book, section: book.sections.find((s) => s.id === id)! };
+}
+
+const plainSection = ({ id, name, color }: Section): Section => ({ id, name, color });
+
+async function bookWithSection(ctx: Ctx, notebookId: string, sectionId: string) {
+  const row = await notebookRow(ctx, notebookId);
+  const book = await readNotebook(ctx, notebookId);
+  if (!book.sections.some((s) => s.id === sectionId)) throw notFound('section', sectionId);
+  return { row, ...book };
+}
+
+/** Rename a section or change its colour. One undo step. */
+export async function patchSection(ctx: Ctx, notebookId: string, sectionId: string, input: z.infer<typeof sectionPatchInput>) {
+  const { row, pages, sections } = await bookWithSection(ctx, notebookId, sectionId);
+  const next = sections.map((s) => (s.id === sectionId ? { id: s.id, name: input.name !== undefined ? sectionName(input.name) : s.name, color: input.color ?? s.color } : plainSection(s)));
+  return writeBook(ctx, row, next, fullOrder(pages, sections));
+}
+
+/** Delete a section: its divider goes, its pages stay where they are and so join the section
+ *  before it (or none). A ribbon on its divider moves to its first page. One undo step. */
+export async function deleteSection(ctx: Ctx, notebookId: string, sectionId: string) {
+  const { row, pages, sections } = await bookWithSection(ctx, notebookId, sectionId);
+  const gone = sections.find((s) => s.id === sectionId)!;
+  const meta = parseMeta(row.meta);
+  const extra: Partial<NotebookMeta> = {};
+  if (meta.ribbon === marker(sectionId)) extra.ribbon = gone.count ? `${pages[gone.first].type}:${pages[gone.first].id}` : null;
+  const order = fullOrder(pages, sections).filter((k) => k !== marker(sectionId));
+  return writeBook(ctx, row, sections.filter((s) => s.id !== sectionId).map(plainSection), order, extra);
+}
+
+/** Move pages into a section (last in it, in the order given), or out of every section. One undo step. */
+export async function movePagesToSection(ctx: Ctx, notebookId: string, input: z.infer<typeof movePagesInput>) {
+  const row = await notebookRow(ctx, notebookId);
+  const { pages, sections } = await readNotebook(ctx, notebookId);
+  const known = new Set(pages.map((p) => `${p.type}:${p.id}`));
+  const moving = [...new Set(input.pages)];
+  for (const k of moving) if (!known.has(k)) throw bad(`“${k}” is not a page of this notebook`);
+  const leaving = new Set(moving);
+  const order = fullOrder(pages, sections).filter((k) => !leaving.has(k));
+  order.splice(sectionEnd(order, sections, input.section), 0, ...moving);
+  return writeBook(ctx, row, sections.map(plainSection), order);
+}
+
+/** A short answer for Claude: the sections in order, each with its pages. */
+function sectionSummary(book: Awaited<ReturnType<typeof readNotebook>>) {
+  const key = (p: { type: string; id: string }) => `${p.type}:${p.id}`;
+  const first = book.sections[0]?.first ?? book.pages.length;
+  return {
+    no_section: book.pages.slice(0, first).map(key),
+    sections: book.sections.map((s) => ({ id: s.id, name: s.name, color: s.color, pages: book.pages.slice(s.first, s.first + s.count).map(key) })),
+  };
 }
 
 async function putOnShelf(ctx: Ctx, projectId: string, notebookId: string, on: boolean) {
@@ -434,6 +636,31 @@ export const notebooksModule: Module = {
       const input = newPageInput.parse(await c.req.json());
       return c.json(await addPage(ctx, c.req.param('id'), input), 201);
     });
+    api.post('/notebooks/:id/sections', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      ctx.label = 'new section';
+      return c.json(await addSection(ctx, c.req.param('id'), newSectionInput.parse(await c.req.json())), 201);
+    });
+    api.patch('/notebooks/:id/sections/:section', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      const input = sectionPatchInput.parse(await c.req.json());
+      ctx.label = input.name !== undefined ? 'rename section' : 'change section';
+      return c.json(await patchSection(ctx, c.req.param('id'), c.req.param('section'), input));
+    });
+    api.delete('/notebooks/:id/sections/:section', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      ctx.label = 'delete section';
+      return c.json(await deleteSection(ctx, c.req.param('id'), c.req.param('section')));
+    });
+    api.post('/notebooks/:id/move-pages', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      ctx.label = 'move to section';
+      return c.json(await movePagesToSection(ctx, c.req.param('id'), movePagesInput.parse(await c.req.json())));
+    });
     api.get('/projects/:id/shelf', async (c) => {
       const ctx = c.get('ctx');
       await requireFeature(ctx, NOTEBOOKS_FLAG);
@@ -474,12 +701,48 @@ export const notebooksModule: Module = {
     },
     {
       name: 'update_notebook',
-      description: 'Change a notebook: rename, move to another folder, cover colour or material, stack (null = none), or page order (every "<type>:<id>" of its files, first page first).',
+      description:
+        'Change a notebook: rename, move to another folder, cover colour or material, stack (null = none), or page order (every "<type>:<id>" of its files, first page first; without "section:<id>" dividers in it each page stays in its section, with them the dividers go where given). notebook_section changes sections.',
       feature: NOTEBOOKS_FLAG,
       input: patchInput.extend({ id: z.string().min(1) }),
       run(ctx, { id, ...a }) {
         ctx.label = 'change notebook';
         return patchNotebook(ctx, id, a);
+      },
+    },
+    {
+      name: 'notebook_section',
+      description:
+        'Sections of a notebook (optional groups of its pages, each starting at a coloured divider; get_notebook lists them and each page’s section_id). action add: a new section named `name` (colour optional), its divider before page `before` (that page and those after it up to the next section join it) or, without, empty at the end. update: rename it or change its colour. delete: remove the section; its pages stay, joining the section before it (or none). move_pages: put `pages` ("<type>:<id>") last in section `section_id` (null: before the first section). One undo step each.',
+      feature: NOTEBOOKS_FLAG,
+      input: z.object({
+        notebook_id: z.string().min(1),
+        action: z.enum(['add', 'update', 'delete', 'move_pages']),
+        section_id: z.string().nullable().optional().describe('The section (update, delete, move_pages; null with move_pages = no section)'),
+        name: z.string().max(SECTION_NAME_MAX).optional().describe('Its name (add, update)'),
+        color: sectionColor.optional(),
+        before: z.string().optional().describe('add: the page ("<type>:<id>") its divider goes before'),
+        pages: z.array(z.string()).max(MAX_ORDER).optional().describe('move_pages: the pages to move'),
+      }),
+      async run(ctx, a) {
+        if (a.action === 'add') {
+          ctx.label = 'new section';
+          if (!a.name) throw bad('add needs a name');
+          const { section, sections } = await addSection(ctx, a.notebook_id, { name: a.name, color: a.color, before: a.before });
+          return { section, sections };
+        }
+        if (a.action === 'move_pages') {
+          ctx.label = 'move to section';
+          if (!a.pages?.length) throw bad('move_pages needs pages');
+          return sectionSummary(await movePagesToSection(ctx, a.notebook_id, { pages: a.pages, section: a.section_id ?? null }));
+        }
+        if (!a.section_id) throw bad(`${a.action} needs section_id`);
+        if (a.action === 'delete') {
+          ctx.label = 'delete section';
+          return sectionSummary(await deleteSection(ctx, a.notebook_id, a.section_id));
+        }
+        ctx.label = a.name !== undefined ? 'rename section' : 'change section';
+        return sectionSummary(await patchSection(ctx, a.notebook_id, a.section_id, { name: a.name, color: a.color }));
       },
     },
     {
