@@ -63,6 +63,29 @@ describe('notebooks', () => {
     expect((await call('GET', `/projects/${p.id}/shelf`, undefined, { mode })).notebooks.map((x: any) => x.name)).toEqual(['DIY jobs']);
   });
 
+  it('pages of a project’s notebook show only inside it, not loose on the project page or in get_project', async () => {
+    const { mode } = await fresh();
+    const p = await call('POST', '/projects', { name: 'Shed' }, { mode });
+    const nb = await call('POST', '/notebooks', { name: 'Field notes', project_id: p.id }, { mode });
+    for (const type of ['note', 'list', 'todo', 'whiteboard']) await call('POST', `/notebooks/${nb.id}/pages`, { type }, { mode, expect: 201 });
+    const own = await call('POST', '/lists', { name: 'Project shopping', kind: 'list', project_id: p.id }, { mode });
+    const board = await call('POST', '/whiteboards', { name: 'Plan', project_id: p.id }, { mode });
+    // The pages are the project's (in its notebook) …
+    expect((await call('GET', `/notebooks/${nb.id}`, undefined, { mode })).pages.every((x: any) => x.project_id === p.id)).toBe(true);
+    // … but the project page and Claude list only its own loose lists and whiteboards.
+    const full = await call('GET', `/projects/${p.id}/full`, undefined, { mode });
+    expect(full.lists.map((l: any) => l.id)).toEqual([own.id]);
+    expect(full.whiteboards.map((w: any) => w.id)).toEqual([board.id]);
+    const got = await tool('get_project', { id: p.id, mode });
+    expect(got.lists.map((l: any) => l.name)).toEqual(['Project shopping']);
+    expect(got.whiteboards.map((w: any) => w.name)).toEqual(['Plan']);
+    // With notebooks off a notebook is a plain folder, and its files show on the project page again.
+    await call('PUT', `/features/notebooks`, { enabled: false }, { mode });
+    const off = await call('GET', `/projects/${p.id}/full`, undefined, { mode });
+    expect(off.lists.length).toBe(4);
+    expect(off.whiteboards.length).toBe(2);
+  });
+
   it('can be stacked; deleting the stack keeps its notebooks', async () => {
     const { mode } = await fresh();
     const stack = await call('POST', '/notebook_stacks', { name: 'Kitchen' }, { mode });
