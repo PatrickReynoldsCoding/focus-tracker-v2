@@ -184,6 +184,7 @@ export function HabitLine({ h, set, strip }: { h: Progress; set: SetHabits; stri
           {h.size ? ` · ${h.size}` : ''}
           {h.on_days ? ` · ${formatDays(h.on_days)}` : ''}
           {h.off_day ? ' · rest day' : ''}
+          {h.catching_up ? ' · missed earlier this week' : ''}
           {(h.planned_today ?? 0) > h.done_today ? ' · planned today' : ''}
           {h.planned_later ? ` · ${h.planned_later} planned later this week` : ''}
         </span>

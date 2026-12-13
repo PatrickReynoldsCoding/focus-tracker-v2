@@ -68,3 +68,6 @@ html[data-theme='eink'] .ht-step, html[data-theme='eink'] .ht-skip { border: 2px
 .hp-today .muted { margin: 0; }
 .hp-today .row { flex-wrap: wrap; gap: 8px; }
 html[data-theme='eink'] .habit-panel { border: 2px solid var(--fg); box-shadow: none; }
+/* The same panel opened from Today's habit menu (HabitDrawer.tsx, D81): over the page at the window's right. */
+.habit-drawer { position: fixed; top: 8px; right: 8px; bottom: 8px; width: min(400px, calc(100vw - 16px)); z-index: 55; display: flex; }
+.habit-drawer .habit-panel { position: static; flex: 1; max-height: none; }

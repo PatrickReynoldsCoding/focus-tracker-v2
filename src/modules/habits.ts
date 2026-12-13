@@ -20,7 +20,7 @@ import type { Module } from '../core/registry';
 import { create, get, list, remove, removeWhere, update } from '../core/store';
 import { awayLookup, mondayOf } from '../core/rotation';
 import { formatLevel, levelFromRow, nextSteps, parseEvery, parseLevel, weekTarget, type Level, type Step } from '../core/habit-levels';
-import { normaliseDays, showsOn } from '../core/habit-days';
+import { daysList, normaliseDays, showsOn } from '../core/habit-days';
 
 export const HABIT_STATUS = ['active', 'paused', 'ended', 'aspiring'] as const;
 /** The whole Habits feature: tab, panels, Today list, notifications, Insights and Plan my week parts, routes and Claude's tools. Data stays while off. */
@@ -63,6 +63,11 @@ export const habitsEntity: Entity = {
     days: {
       type: 'text',
       desc: 'The weekdays the habit shows on Today, comma-separated: "tue,thu" (mon tue wed thu fri sat sun). Empty = every day. A weekly habit keeps its target; a daily one only asks on these days.',
+    },
+    remind_missed: {
+      type: 'bool',
+      default: false,
+      desc: 'Only for a habit with days: when a session of this week was missed on one of its days, it shows on Today on the days after too, until the missed session is done or the week (Monday to Sunday) ends.',
     },
     status: { type: 'text', enum: HABIT_STATUS, default: 'active' },
     started: { type: 'day' },
@@ -150,6 +155,28 @@ export const habitOn = (h: Row, day: string): boolean => showsOn(h.days as strin
 export function restDays(h: Row, away?: (day: string) => boolean): ((day: string) => boolean) | undefined {
   if (!h.days) return away;
   return (day) => !habitOn(h, day) || !!away?.(day);
+}
+
+/**
+ * Sessions of this week (Monday to Sunday) missed on the habit's days before `day` (remind_missed; owner, 2026-12-13:
+ * "if I miss Wed I get a reminder the following days"). A daily habit owes its target on each of its days before `day`
+ * that was not put off (Not today) or away; a session done on another day makes one up. A weekly habit owes its target
+ * spread over its days: on Thursday a 2-a-week Monday and Wednesday habit owes both sessions.
+ */
+function sessionsMissedEarlierThisWeek(h: Row, per: string, target: number, logs: Row[], monday: string, day: string, away?: (day: string) => boolean): number {
+  const started = String(h.started ?? monday);
+  const daysBefore = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((d) => d < day && d >= started);
+  const sessionsOn = (d: string) => logs.filter((l) => l.kind === 'done' && l.day === d).reduce((n, l) => n + Number(l.count ?? 0), 0);
+  if (per === 'week') {
+    const itsDaysPassed = daysBefore.filter((d) => habitOn(h, d)).length;
+    const owed = Math.ceil((target * itsDaysPassed) / daysList(h.days as string).length);
+    return owed - daysBefore.reduce((n, d) => n + sessionsOn(d), 0);
+  }
+  const putOff = (d: string) => logs.some((l) => l.kind === 'skip' && l.day === d) || !!away?.(d);
+  const askedOn = (d: string) => habitOn(h, d) && !putOff(d);
+  const owed = daysBefore.filter(askedOn).length * target;
+  const done = daysBefore.reduce((n, d) => n + (askedOn(d) ? Math.min(sessionsOn(d), target) : sessionsOn(d)), 0);
+  return owed - done;
 }
 
 /** Monday of the week that holds `day` (kept here too for the modules that import it from habits). */
@@ -386,8 +413,10 @@ export interface HabitProgress {
   notes: string | null;
   /** The weekdays it shows on ("tue,thu"), null = every day (D68). */
   on_days: string | null;
-  /** This day is not one of them: it is left off Today, and a daily habit asks nothing (left 0). */
+  /** Left off Today: this day is not one of them and it is not catching up. A daily habit then asks nothing (left 0). */
   off_day: boolean;
+  /** This day is not one of its days, but remind_missed is on and a session of this week was missed: it shows on Today. */
+  catching_up: boolean;
   /** The level that applies to this period, as text: "3 a week, 30 min". */
   level: string;
   size: string | null;
@@ -420,6 +449,7 @@ export async function habitProgress(ctx: Ctx, day?: string): Promise<HabitProgre
     list(ctx, habitLogEntity, { sql: 'kind IN (?, ?, ?, ?)', params: ['level', 'pending', 'pause', 'resume'], order: 'day', limit: 2000 }),
   ]);
   const stepUps = asOf === real && habits.length ? await stepUpsFor(ctx, habits, meta, real) : new Map<string, StepUp>();
+  const away = habits.some((h) => h.remind_missed && h.days) ? await awayForTargets(ctx) : undefined;
   const askStop = new Set<string>();
   for (const [id, s] of stepUps) if (s.ask_stop) askStop.add(id);
   return habits.map((h: Row) => {
@@ -433,7 +463,9 @@ export async function habitProgress(ctx: Ctx, day?: string): Promise<HabitProgre
     const period = per === 'week' ? doneOn(() => true) : doneToday;
     const target = level.sessions;
     const skipped = mine.some((l) => l.kind === 'skip' && l.day === asOf);
-    const offDay = !habitOn(h, asOf);
+    const notItsDay = !habitOn(h, asOf);
+    const catchingUp = notItsDay && !!h.remind_missed && target != null && sessionsMissedEarlierThisWeek(h, per, target, mine, monday, asOf, away) > 0;
+    const offDay = notItsDay && !catchingUp;
     // A daily habit asks nothing on a day it does not show on; a weekly one keeps its target (D68).
     const asksNothing = skipped || (offDay && per !== 'week');
     const first = per === 'week' ? monday : stripFrom;
@@ -459,6 +491,7 @@ export async function habitProgress(ctx: Ctx, day?: string): Promise<HabitProgre
       notes: (h.notes as string | null) || null,
       on_days: (h.days as string | null) || null,
       off_day: offDay,
+      catching_up: catchingUp,
       level: formatLevel(level),
       size: level.size == null ? null : formatLevel({ ...level, sessions: null }),
       goal: (h.goal as string | null) ?? null,
@@ -701,7 +734,8 @@ export const habitsModule: Module = {
       description:
         'Active habits with sessions done today / this week, how many are left, the level that applies now, the last 7 days (or the week), ' +
         'a waiting level change (pending), a step-up prompt that is due (step_up, with options), the habit’s notes (Markdown; change them with update_item, field notes) ' +
-        'and its weekdays (on_days, e.g. "tue,thu"; off_day true when this day is not one of them, so it is not on Today; set them with update_item, field days).',
+        'and its weekdays (on_days, e.g. "tue,thu"; off_day true when this day is not one of them, so it is not on Today; set them with update_item, field days; ' +
+        'catching_up true when it is not its day but remind_missed is on and a session this week was missed, so it is on Today).',
       readOnly: true,
       feature: HABITS_FLAG,
       input: z.object({ day: z.string().optional() }),

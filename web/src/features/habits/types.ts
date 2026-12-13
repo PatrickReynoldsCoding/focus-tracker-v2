@@ -20,6 +20,8 @@ export type Habit = {
   notes?: string | null;
   /** The weekdays it shows on Today ("tue,thu"), null = every day (D68). */
   days?: string | null;
+  /** With days: a missed session of the week keeps it on Today on the days after. */
+  remind_missed?: boolean | number;
   status: string;
   updated_at?: string;
   started: string | null;
@@ -51,6 +53,8 @@ export type Progress = {
   /** Its weekdays ("tue,thu"), null = every day; off_day: this day is not one of them (D68). */
   on_days?: string | null;
   off_day?: boolean;
+  /** Not its day, but a session this week was missed (remind_missed): it shows on Today. */
+  catching_up?: boolean;
   level: string;
   size: string | null;
   goal: string | null;

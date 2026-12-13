@@ -974,3 +974,21 @@ Code: `src/modules/notebooks.ts`, migration 0034; web `features/notebooks/`. Fla
 - **The Contents popup** groups the rows under headings: a band of the section's colour with its name and page count. A heading's ⋯ opens the section's menu, a page's ⋯ (shown once there are sections) moves it to another section ("Move to section": No section, or a section; it goes last there). **New section** ends the list. The New page at the end of the book has **New section** beside the four kinds of page.
 - **New section** asks a name, a colour (the next free one picked) and where it begins: at the end of the book (empty), or before any page. **The section's menu** (a sheet): rename, colour (the nine cover colours; a tap changes it), a new page in this section (note, list, to-do, whiteboard: it is made last in the section and the book turns to it), and Delete section…, which says where its pages go before it deletes. Each is one undo step, with Undo in the message.
 - **Colours** are the `--nb-<colour>` cover tokens; on E-ink, where they are white, a section's colour is the tag pattern of the nearest tag colour (`patternOf` in `model.ts`: mustard is yellow, plum purple, brown pink, charcoal grey).
+
+## D80. Keep reminding after a missed day (owner, 2026-12-13: "i can set exercise to monday and wed, but if i miss wed i get a reminder the following days")
+
+Code: migration `0036_habit_remind_missed.sql` (`habits.remind_missed`), `src/modules/habits.ts` (`sessionsMissedEarlierThisWeek`, `catching_up` in progress), web `features/habits/DayPicker.tsx` (the switch, under "Days on Today", in the habit's settings and the new-habit dialog). Tests in `test/habit-days.test.ts`. Part of D68; no flag (off by default, per habit, as the owner chose).
+
+- **Per habit**, off by default; it only means something for a habit with days.
+- **Missed**: a daily habit owes its target on each of its days before today this week that was not put off (Not today) or Away; sessions done on other days make them up. A weekly habit owes its target spread over its days (rounded up): on Thursday a 2-a-week Monday and Wednesday habit owes both.
+- **Shows on Today** on a day that is not one of its days while something is owed from the days before today (sessions done today do not take it off until tomorrow, so it shows as done). `off_day` is then false and `catching_up` true, so Today, the Today list, status, the widgets and the menu bar show it with no change of their own. On its own days nothing changes.
+- **The week is the limit**: Monday starts clean.
+- Step-up notifications still wait for one of its days (unchanged).
+
+## D81. Today's habit menu: a long press or right click, with Settings (owner, 2026-12-13: "from the today panel we should be able to right click or long press on mobile to bring up context list for habits which includes settings")
+
+Code: web `features/today-list/HabitStrip.tsx` (`HabitMenu`), `features/habits/HabitDrawer.tsx`, `HabitPanel.tsx` (takes only id, name and icon), `tiles.css` (`.habit-drawer`). Browser check `scripts/ui/today-habit-menu.mjs`.
+
+- **A long press (a right click on a computer)** on a habit in the Today list's strip still picks it without logging (D78), and now also opens a small menu: Log a session (Log another session once done), Not today (Back on today when put off; none once done), and ⚙ Settings.
+- **Settings** opens what ⋯ on the Habits tab opens: on a computer (900 px and wider) the same side panel (D77), fixed at the window's right over the page; on a phone the habit dialog.
+- The menu and the panel are drawn into the page's body, so no panel or pop-out window clips them.
