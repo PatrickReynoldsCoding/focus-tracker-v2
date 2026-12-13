@@ -40,7 +40,7 @@ export function HabitPanel({
   onClose,
   onMove,
 }: {
-  habit: Habit;
+  habit: Pick<Habit, 'id' | 'name' | 'icon'>;
   progress?: Progress;
   set: SetHabits;
   onClose: () => void;

@@ -984,3 +984,11 @@ Code: migration `0036_habit_remind_missed.sql` (`habits.remind_missed`), `src/mo
 - **Shows on Today** on a day that is not one of its days while something is owed from the days before today (sessions done today do not take it off until tomorrow, so it shows as done). `off_day` is then false and `catching_up` true, so Today, the Today list, status, the widgets and the menu bar show it with no change of their own. On its own days nothing changes.
 - **The week is the limit**: Monday starts clean.
 - Step-up notifications still wait for one of its days (unchanged).
+
+## D81. Today's habit menu: a long press or right click, with Settings (owner, 2026-12-13: "from the today panel we should be able to right click or long press on mobile to bring up context list for habits which includes settings")
+
+Code: web `features/today-list/HabitStrip.tsx` (`HabitMenu`), `features/habits/HabitDrawer.tsx`, `HabitPanel.tsx` (takes only id, name and icon), `tiles.css` (`.habit-drawer`). Browser check `scripts/ui/today-habit-menu.mjs`.
+
+- **A long press (a right click on a computer)** on a habit in the Today list's strip still picks it without logging (D78), and now also opens a small menu: Log a session (Log another session once done), Not today (Back on today when put off; none once done), and ⚙ Settings.
+- **Settings** opens what ⋯ on the Habits tab opens: on a computer (900 px and wider) the same side panel (D77), fixed at the window's right over the page; on a phone the habit dialog.
+- The menu and the panel are drawn into the page's body, so no panel or pop-out window clips them.
