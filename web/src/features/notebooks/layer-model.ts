@@ -38,7 +38,7 @@ export const ERASE_REACH = 14;
 /** The pages that can be made from a notebook's New page (no links in a notebook). */
 export const PAGE_KINDS = ['note', 'list', 'todo', 'whiteboard'] as const;
 /** What the server keeps on one page (src/modules/page-layers.ts); more is refused. */
-export const LIMITS = { maxY: 20_000, strokes: 3000, points: 2000, items: 60, photos: 12, photoChars: 400 * 1024, layerBytes: 1_800_000 } as const;
+export const LIMITS = { maxY: 20_000, strokes: 3000, points: 2000, items: 60, photos: 12, photoChars: 400 * 1024, layerBytes: 1_800_000, itemMinX: -1000, itemMaxX: 2000 } as const;
 
 const INKS = new Set<string>([...PENS, ...HIGHLIGHTS]);
 const SIZES = { img: { min: 150, max: 1100, start: 550 }, sticky: { min: 120, max: 800, start: 360 } } as const;
@@ -102,11 +102,12 @@ export function toScreen(p: Pt, box: { left: number; top: number; width: number 
 // ---------- ink ----------
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
-/** Add a point to a stroke being drawn, unless it is too close to the last one to matter. */
-export function addPoint(pts: Pt[], p: Pt, min = 2.5): boolean {
+/** Add a point to a stroke being drawn, unless it is too close to the last one to matter. `span`:
+ *  how far x may go (on a two-page spread a stroke may cross the gutter: `reachSpan`). */
+export function addPoint(pts: Pt[], p: Pt, min = 2.5, span: Span = PAGE): boolean {
   const q = pts[pts.length - 1];
   if (q && Math.hypot(p[0] - q[0], p[1] - q[1]) < min) return false;
-  pts.push([r1(Math.max(0, Math.min(UNITS, p[0]))), r1(Math.max(0, Math.min(LIMITS.maxY, p[1])))]);
+  pts.push([r1(Math.max(span[0], Math.min(span[1], p[0]))), r1(Math.max(0, Math.min(LIMITS.maxY, p[1])))]);
   return true;
 }
 /** A highlighter keeps close to the line it started on (a quarter of the way to the pointer). */
@@ -148,10 +149,13 @@ export function snapAngle(rot: number): number {
   for (const s of SNAPS) if (Math.abs(a - s) < 3) a = s;
   return Math.round(a * 10) / 10;
 }
-/** Keep a thing a sensible size, and its centre on the page. */
-export function clampPose(kind: Item['kind'], p: Pose): Pose {
+/** Keep a thing a sensible size, and its centre on the page, or within `span` (on a two-page
+ *  spread, over the facing page too: `reachSpan`; never past the server's -1000..2000). */
+export function clampPose(kind: Item['kind'], p: Pose, span: Span = PAGE): Pose {
   const s = SIZES[kind];
-  return { x: r1(Math.max(0, Math.min(UNITS, p.x))), y: r1(Math.max(0, Math.min(LIMITS.maxY, p.y))), w: r1(Math.max(s.min, Math.min(s.max, p.w))), rot: snapAngle(p.rot) };
+  const lo = Math.max(LIMITS.itemMinX, span[0]);
+  const hi = Math.min(LIMITS.itemMaxX, span[1]);
+  return { x: r1(Math.max(lo, Math.min(hi, p.x))), y: r1(Math.max(0, Math.min(LIMITS.maxY, p.y))), w: r1(Math.max(s.min, Math.min(s.max, p.w))), rot: snapAngle(p.rot) };
 }
 /** Two fingers: the thing moves with their midpoint, grows as they spread and turns as they twist.
  *  `a1`, `a2`: where the fingers started; `b1`, `b2`: where they are now (all in page units). */
@@ -183,6 +187,89 @@ export function onItem(it: Pose, h: number, p: Pt, slack = 0): boolean {
   const ly = dx * Math.sin(a) + dy * Math.cos(a);
   return Math.abs(lx) <= it.w / 2 + slack && Math.abs(ly) <= h / 2 + slack;
 }
+// ---------- across the gutter: two pages side by side ----------
+// A thing belongs to one page, the one its centre is over, and may hang over the gutter onto the
+// facing page; a stroke is split where it crosses, one stroke a page. Each page has its own units
+// (x 0..1000 across it, y from the top of its content, which may have scrolled), so going over to
+// the facing page shifts x by a page width and y by the difference in their scrolls.
+
+export type Side = 'l' | 'r';
+export type Span = readonly [number, number];
+const PAGE: Span = [0, UNITS];
+/** Where x may go on a page of this side: the page, and the facing page too when there is one. */
+export const reachSpan = (side: Side, facing: boolean): Span => (!facing ? PAGE : side === 'r' ? [-UNITS, UNITS] : [0, 2 * UNITS]);
+/** The gutter, in the page's own x. */
+const gutterX = (side: Side) => (side === 'r' ? 0 : UNITS);
+/** Whether x (in the page's own units) lies over the facing page. */
+export const overFacing = (x: number, side: Side) => (side === 'r' ? x < 0 : x > UNITS);
+/** A point of a page of this side, in the facing page's units. `from`, `to`: the two pages' scrolls. */
+export function toFacing(p: Pt, side: Side, from = 0, to = 0): Pt {
+  return [p[0] + (side === 'r' ? UNITS : -UNITS), p[1] - from + to];
+}
+/** A thing whose centre is over the facing page, moved over to it (its pose in that page's units). */
+export function rehome<T extends { x: number; y: number }>(it: T, side: Side, from = 0, to = 0): T {
+  const [x, y] = toFacing([it.x, it.y], side, from, to);
+  return { ...it, x: r1(x), y: r1(Math.max(0, Math.min(LIMITS.maxY, y))) };
+}
+
+/**
+ * A stroke drawn on a page of this side (its points may pass the gutter, onto the facing page),
+ * split where it crosses into one stroke per stretch: those on its own page, and those on the
+ * facing page in that page's units. The point where it crosses ends one stretch and starts the
+ * next, so the two meet at the gutter. The first stretch keeps the stroke's id; `newId` names the rest.
+ */
+export function splitStroke(st: Stroke, side: Side, newId: () => string, from = 0, to = 0): { own: Stroke[]; facing: Stroke[] } {
+  const g = gutterX(side);
+  const own: Stroke[] = [];
+  const facing: Stroke[] = [];
+  let part: Pt[] = [];
+  let over = false;
+  let first = true;
+  const finish = () => {
+    if (!part.length) return;
+    const pts = over ? part.map((p) => toFacing(p, side, from, to)).map((p): Pt => [r1(p[0]), r1(Math.max(0, Math.min(LIMITS.maxY, p[1])))]) : part;
+    (over ? facing : own).push({ ...st, id: first ? st.id : newId(), pts });
+    first = false;
+  };
+  st.pts.forEach((p, i) => {
+    const o = overFacing(p[0], side);
+    if (i === 0) over = o;
+    else if (o !== over) {
+      const q = st.pts[i - 1];
+      const t = (g - q[0]) / (p[0] - q[0]);
+      const cross: Pt = [g, r1(q[1] + t * (p[1] - q[1]))];
+      part.push(cross);
+      finish();
+      part = [cross];
+      over = o;
+    }
+    part.push(p);
+  });
+  finish();
+  return { own, facing };
+}
+
+/** A thing moved from one page to the other in one change (both pages are saved). */
+export type Move = { item: Item; from: string; to: string };
+/**
+ * A page saved elsewhere since (a 409) comes back as the server has it; mend it so a move from or
+ * to it still holds: the thing is put on the page it went to, and taken off the page it left.
+ * True when it changed the layer (it then has to be saved again).
+ */
+export function mendMoves(l: Layer, key: string, moves: Move[]): boolean {
+  let changed = false;
+  for (const m of moves) {
+    if (m.to === key && !l.items.some((i) => i.id === m.item.id)) {
+      l.items.push({ ...m.item, z: topZ(l.items) + 1 });
+      changed = true;
+    } else if (m.from === key && l.items.some((i) => i.id === m.item.id)) {
+      l.items = l.items.filter((i) => i.id !== m.item.id);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /** The things in drawing order: by z, then as listed. */
 export const stacked = (items: Item[]) => items.map((it, i) => ({ it, i })).sort((a, b) => (a.it.z ?? 0) - (b.it.z ?? 0) || a.i - b.i).map((x) => x.it);
 export const topZ = (items: Item[]) => items.reduce((m, it) => Math.max(m, it.z ?? 0), 0);

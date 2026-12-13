@@ -10,6 +10,10 @@
 // - Pen, highlighter, eraser: one finger or the mouse draws; a page then turns only from its outer
 //   edge (a 40 px strip) or the ‹ › buttons.
 // - Two fingers on a photo or a sticky note move, pinch and twist it, whatever the tool.
+// - Across the gutter (two pages side by side): a thing belongs to the page its centre is over,
+//   and goes over to the facing page (in the same change) when its centre does; it may hang over
+//   the gutter. A stroke drawn across the gutter is split there, one stroke a page, in one change
+//   (Undo takes it all back).
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { say } from '../../core/api';
 import {
@@ -22,7 +26,11 @@ import {
   itemId,
   LIMITS,
   onItem,
+  overFacing,
+  reachSpan,
+  rehome,
   roomFor,
+  splitStroke,
   PEN_W,
   PENS,
   startWidth,
@@ -43,14 +51,16 @@ import {
   type Stroke,
 } from './layer-model';
 import { useLayers, type LayerStore } from './layer-store';
-import { LayerView, poseStyle, useScrollFollow } from './Layer';
+import { LayerView, LiveInk, poseStyle, useScrollFollow } from './Layer';
 import { shrinkImage } from './shrink';
 import './scrapbook.css';
 
 export type Tool = 'hand' | 'pen' | 'hl' | 'eraser';
 type Sel = { key: string; id: string } | null;
-/** An open page the overlay draws: its layer key (null: Contents, New page or blank) and side. */
-export type Pane = { key: string | null; side: 'l' | 'r' };
+/** An open page the overlay draws: its layer key (null: Contents, New page or blank), its side, and
+ *  whether its things may hang over the gutter onto the facing page (two pages, neither rolled). */
+export type Pane = { key: string | null; side: 'l' | 'r'; reach?: boolean };
+type Step = ReturnType<LayerStore['begin']>;
 
 /** The state the overlay, the tray and the pocket share (one per open book). */
 export function useScrap(store: LayerStore) {
@@ -145,21 +155,35 @@ export async function addPicture(s: Scrap, file: Blob, key = targetPane(s), at?:
   putItem(s, key, newPhoto(at ?? middleOf(s, key), src));
 }
 
-/** A page's layer drawn in its leaf, so it turns with the page (hidden by CSS while the overlay shows it). */
-export function LeafLayer({ store, k }: { store: LayerStore; k: string }) {
+/** A page's layer drawn in its leaf, so it turns with the page (hidden by CSS while the overlay
+ *  shows it). It lies beside the page's face in the leaf, not in it, so a thing hanging over the
+ *  gutter swings with its page, whole, like a sticker stuck to it (D79). */
+export function LeafLayer({ store, k, side, reach, on }: { store: LayerStore; k: string; side: 'l' | 'r'; reach: boolean; on: boolean }) {
   useLayers(store, k);
   if (!store.has(k)) return null;
-  return <LayerView layer={store.layer(k)} store={store} k={k} />;
+  return (
+    <div class={`nb-ll ${side} ${on ? 'nb-on' : ''}`} data-k={k}>
+      <LayerView layer={store.layer(k)} store={store} k={k} reach={reach ? side : null} />
+    </div>
+  );
+}
+
+let saidFull = 0;
+/** Say why a thing cannot go over to the facing page, at most every few seconds (it is asked on every move). */
+function sayFull(why: string) {
+  if (performance.now() - saidFull < 4000) return;
+  saidFull = performance.now();
+  say(why);
 }
 
 // ---------- the overlay: the open pages' layers above the ribbon ----------
 
 type Act =
   | { kind: 'stroke'; pid: number; key: string; stroke: Stroke; path: SVGPathElement }
-  | { kind: 'erase'; pid: number; key: string; step: ReturnType<LayerStore['begin']> }
-  | { kind: 'move'; pid: number; key: string; item: Item; step: ReturnType<LayerStore['begin']>; grab: Pt; from: Pt; moved: boolean }
-  | { kind: 'turn'; pid: number; key: string; item: Item; step: ReturnType<LayerStore['begin']>; start: Pose; from: Pt }
-  | { kind: 'two'; pids: [number, number]; key: string; item: Item; step: ReturnType<LayerStore['begin']>; start: Pose; a: [Pt, Pt]; at: Map<number, [number, number]> }
+  | { kind: 'erase'; pid: number; key: string; step: Step }
+  | { kind: 'move'; pid: number; key: string; item: Item; step: Step; grab: Pt; from: Pt; moved: boolean }
+  | { kind: 'turn'; pid: number; key: string; item: Item; step: Step; start: Pose; from: Pt }
+  | { kind: 'two'; pids: [number, number]; key: string; item: Item; step: Step; start: Pose; a: [Pt, Pt]; at: Map<number, [number, number]> }
   | { kind: 'idle'; pids: Set<number> };
 
 export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pane[]; double: boolean; rolled: Set<string> }) {
@@ -179,9 +203,52 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
       el.style.setProperty('--rot', `${it.rot}deg`);
     }
   };
-  const setPose = (it: Item, p: Pose) => {
-    Object.assign(it, clampPose(it.kind, p));
+  // Two pages side by side: each page's side, and the facing page's key (null: one page, or the
+  // facing page is Contents, New page or blank, which take nothing).
+  const sideOf = (key: string) => s.panes.current.find((p) => p.key === key)?.side ?? 'r';
+  const facingOf = (key: string): string | null => {
+    const ps = s.panes.current;
+    return ps.length === 2 ? (ps.find((p) => p.key !== key)?.key ?? null) : null;
+  };
+  /** Where a thing's centre or a stroke may go from this page: over the facing page too, when there is one. */
+  const spanOf = (key: string) => reachSpan(sideOf(key), !!facingOf(key));
+  const setPose = (key: string, it: Item, p: Pose) => {
+    Object.assign(it, clampPose(it.kind, p, spanOf(key)));
     poseDom(it);
+  };
+  /** A thing whose centre has gone over the facing page goes over to it, in the same change. The page it is on now. */
+  const settle = (key: string, it: Item, step: Step): string => {
+    const to = facingOf(key);
+    const side = sideOf(key);
+    if (!to || !overFacing(it.x, side)) return key;
+    const dest = store.layer(to);
+    const full = roomFor(dest, it);
+    if (full) {
+      // No room there: it stays on its own page, at the gutter.
+      setPose(key, it, clampPose(it.kind, it));
+      sayFull(full);
+      return key;
+    }
+    store.join(step, to);
+    const from = store.layer(key);
+    from.items = from.items.filter((i) => i !== it);
+    Object.assign(it, rehome(it, side, store.scrollOf(key), store.scrollOf(to)));
+    it.z = topZ(dest.items) + 1;
+    dest.items.push(it);
+    store.noteMove(it, key, to);
+    s.setSel({ key: to, id: it.id });
+    bump((n) => n + 1);
+    return to;
+  };
+  /** Keep a stroke: split where it crosses the gutter, one stroke a page, in one change. */
+  const keepStroke = (key: string, st: Stroke) => {
+    const to = facingOf(key);
+    const parts = to ? splitStroke(st, sideOf(key), itemId, store.scrollOf(key), store.scrollOf(to)) : { own: [st], facing: [] };
+    if (!to || !parts.facing.length) return store.edit([key], () => store.layer(key).strokes.push(...parts.own));
+    store.edit([key, to], () => {
+      store.layer(key).strokes.push(...parts.own);
+      store.layer(to).strokes.push(...parts.facing);
+    });
   };
   const find = (key: string, id: string) => store.layer(key).items.find((i) => i.id === id);
   /** The thing under a point (the top one), by its shape on the page. */
@@ -213,7 +280,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
         const b2 = a.at.get(a.pids[1])!;
         const u1 = unitsAt(s, a.key, b1[0], b1[1]);
         const u2 = unitsAt(s, a.key, b2[0], b2[1]);
-        if (u1 && u2) setPose(a.item, twoFinger(a.start, a.a[0], a.a[1], u1, u2));
+        if (u1 && u2) setPose(a.key, a.item, twoFinger(a.start, a.a[0], a.a[1], u1, u2));
         return;
       }
       if (a.kind === 'idle' || e.pointerId !== a.pid) return;
@@ -223,13 +290,13 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
         let grew = false;
         for (const ce of evs.length ? evs : [e]) {
           const p = unitsAt(s, a.key, ce.clientX, ce.clientY);
-          if (p) grew = addPoint(a.stroke.pts, a.stroke.kind === 'hl' ? steadyHighlight(a.stroke.pts[0], p) : p) || grew;
+          if (p) grew = addPoint(a.stroke.pts, a.stroke.kind === 'hl' ? steadyHighlight(a.stroke.pts[0], p) : p, 2.5, spanOf(a.key)) || grew;
         }
         if (grew) a.path.setAttribute('d', pathD(a.stroke.pts));
         // A very long stroke is kept as several (the server takes up to 2000 points in one).
         if (a.stroke.pts.length >= LIMITS.points - 50) {
           const done = a.stroke;
-          store.edit([a.key], () => store.layer(a.key).strokes.push(done));
+          keepStroke(a.key, done);
           const old = a.path;
           requestAnimationFrame(() => requestAnimationFrame(() => old.remove()));
           a.stroke = { ...done, id: itemId(), pts: [done.pts[done.pts.length - 1]] };
@@ -237,31 +304,25 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
           old.parentNode?.append(a.path);
         }
       } else if (a.kind === 'erase') {
-        const p = unitsAt(s, a.key, e.clientX, e.clientY);
-        if (p) erase(a.key, p);
+        // The eraser rubs out on whichever open page it is over.
+        const k = paneAt(s, e.clientX, e.clientY) ?? a.key;
+        const p = unitsAt(s, k, e.clientX, e.clientY);
+        if (p) {
+          store.join(a.step, k);
+          erase(k, p);
+        }
       } else if (a.kind === 'move') {
         if (!a.moved && Math.hypot(e.clientX - a.from[0], e.clientY - a.from[1]) < 5) return;
         if (!a.moved) toFront(a.key, a.item);
         a.moved = true;
         s.root.current?.classList.add('nb-holding');
-        // Across the gutter: the thing goes over to the other page.
-        const over = paneAt(s, e.clientX, e.clientY);
-        if (over && over !== a.key) {
-          store.join(a.step, over);
-          const from = store.layer(a.key);
-          from.items = from.items.filter((i) => i !== a.item);
-          const to = store.layer(over);
-          a.item.z = topZ(to.items) + 1;
-          to.items.push(a.item);
-          a.key = over;
-          s.setSel({ key: over, id: a.item.id });
-          bump((n) => n + 1);
-        }
         const p = unitsAt(s, a.key, e.clientX, e.clientY);
-        if (p) setPose(a.item, { ...a.item, x: p[0] - a.grab[0], y: p[1] - a.grab[1] });
+        if (p) setPose(a.key, a.item, { ...a.item, x: p[0] - a.grab[0], y: p[1] - a.grab[1] });
+        // Across the gutter: once its centre is over the facing page, the thing belongs to that page.
+        a.key = settle(a.key, a.item, a.step);
       } else if (a.kind === 'turn') {
         const p = unitsAt(s, a.key, e.clientX, e.clientY);
-        if (p) setPose(a.item, handleTurn(a.start, a.from, p));
+        if (p) setPose(a.key, a.item, handleTurn(a.start, a.from, p));
       }
     };
     const up = (e: PointerEvent) => {
@@ -274,6 +335,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
       }
       if (a.kind === 'two') {
         if (!a.at.has(e.pointerId)) return;
+        settle(a.key, a.item, a.step);
         store.end(a.step);
         // The finger still down does nothing until it lifts too.
         act.current = { kind: 'idle', pids: new Set(a.pids.filter((p) => p !== e.pointerId)) };
@@ -284,7 +346,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
       s.root.current?.classList.remove('nb-holding');
       if (a.kind === 'stroke') {
         const path = a.path;
-        if (e.type === 'pointerup') store.edit([a.key], () => store.layer(a.key).strokes.push(a.stroke));
+        if (e.type === 'pointerup') keepStroke(a.key, a.stroke);
         requestAnimationFrame(() => requestAnimationFrame(() => path.remove()));
       } else if (a.kind === 'erase' || a.kind === 'turn') store.end(a.step);
       else if (a.kind === 'move') {
@@ -471,7 +533,8 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
       {panes.map((p) =>
         p.key ? (
           <div key={p.key} class={`nb-pane ${p.side}`} data-key={p.key} data-rolled={rolled.has(p.key) ? '' : undefined}>
-            <LayerView layer={store.layer(p.key)} store={store} k={p.key} overlay dropId={s.dropId} editing={s.editing?.key === p.key ? s.editing.id : null} onText={onText} live />
+            <LayerView layer={store.layer(p.key)} store={store} k={p.key} overlay dropId={s.dropId} editing={s.editing?.key === p.key ? s.editing.id : null} onText={onText} reach={p.reach ? p.side : null} />
+            <LiveInk store={store} k={p.key} />
             {tool !== 'hand' && <div class={`nb-draw ${tool}`} />}
             {s.sel?.key === p.key && <Chrome s={s} layer={store.layer(p.key)} id={s.sel.id} k={p.key} />}
           </div>

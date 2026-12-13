@@ -1,10 +1,12 @@
 // The layers of an open notebook (D79, step 4): loaded once when the book opens, changed on this
 // device and saved about a second after the last change (and at once when the book closes or the
 // app is hidden). Undo is local to the open book. A page changed elsewhere since it was loaded is
-// refused by the server (409): it is reloaded, and the owner told.
+// refused by the server (409): it is reloaded, and the owner told. A thing moved from one page to
+// the other is two saves (each with its page's base); if either is refused, the page that came
+// back is mended so the move still holds (the thing is on the page it went to, and only there).
 import { useEffect, useState } from 'preact/hooks';
 import { api, get, HttpError, say } from '../../core/api';
-import { emptyLayer, isEmpty, normalize, type Layer } from './layer-model';
+import { emptyLayer, isEmpty, mendMoves, normalize, type Item, type Layer, type Move } from './layer-model';
 
 const SAVE_AFTER = 1000;
 const RETRY_AFTER = 15000;
@@ -24,6 +26,8 @@ export class LayerStore {
   private scrolls = new Map<string, Scroll>();
   private scrollFns = new Map<string, Set<ScrollFn>>();
   private warned = false;
+  /** Things moved between pages, until both pages are saved. */
+  private moves: Move[] = [];
   loaded = false;
 
   constructor(readonly notebookId: string) {}
@@ -100,12 +104,29 @@ export class LayerStore {
     fn();
     return this.end(step);
   }
+  /** A thing went from one page to the other (in a change that touches both). */
+  noteMove(item: Item, from: string, to: string) {
+    const was = this.moves.find((m) => m.item.id === item.id);
+    if (!was) return void this.moves.push({ item, from, to });
+    was.item = item;
+    was.to = to;
+    // Back where it started: no move to mend.
+    if (was.from === to) this.moves = this.moves.filter((m) => m !== was);
+  }
+  private settled() {
+    const clean = (k: string) => {
+      const e = this.entries.get(k);
+      return !e || (e.rev === e.saved && !e.sending);
+    };
+    this.moves = this.moves.filter((m) => !clean(m.from) || !clean(m.to));
+  }
   canUndo() {
     return this.undoSteps.length > 0;
   }
   undo(): boolean {
     const step = this.undoSteps.pop();
     if (!step) return false;
+    this.moves = this.moves.filter((m) => !step.before.has(m.from) && !step.before.has(m.to));
     for (const [k, json] of step.before) {
       this.layer(k);
       this.entries.get(k)!.layer = normalize(JSON.parse(json));
@@ -148,6 +169,8 @@ export class LayerStore {
       }
       e.saved = rev;
       this.warned = false;
+      e.sending = false;
+      this.settled();
     } catch (err) {
       const status = err instanceof HttpError ? err.status : 0;
       if (status === 409) return this.conflict(key, (err as HttpError).data?.current);
@@ -173,8 +196,11 @@ export class LayerStore {
     e.saved = e.rev;
     // Undo steps for this page no longer fit what is on it.
     this.undoSteps = this.undoSteps.filter((s) => !s.before.has(key));
-    say('This page was changed on another device, so it now shows that version.');
-    this.notify(key);
+    // A thing moved to or from this page stays moved: put it back on (or take it off) and save again.
+    const mended = mendMoves(e.layer, key, this.moves);
+    say(mended ? 'This page was changed on another device: it now shows that version, with what you moved onto it.' : 'This page was changed on another device, so it now shows that version.');
+    if (mended) this.touched(key);
+    else this.notify(key);
   }
 
   subscribe(fn: (key: string | null) => void): () => void {

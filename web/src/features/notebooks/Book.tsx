@@ -2,21 +2,23 @@
 // the cover that was tapped, the band slides off and the cover swings open. Two pages side by side
 // on a wide screen, one at a time on a phone. Pages turn by dragging or swiping (touch, pen or
 // mouse), tapping a corner, the arrows, the slider (a quick riffle), the scroll wheel or ← →.
-// ↗ lifts a page into the file's own page; Back comes back to the same page. A note, list or
+// ↗ lifts a page into the file's own page; Back comes back to the same page. The ribbon marks the
+// page the book was left open at (kept on the notebook, so on every device): opening the book from
+// its cover riffles to it. A note, list or
 // to-do is written on in place, and rolls up when it is longer than the page (step 5, Roll.tsx). Any page can
 // be written on, with sticky notes and photos stuck on it (step 4, Scrapbook.tsx).
 //
 // The leaves are moved by hand (classes and styles set on the elements), not by re-rendering, so
 // a riffle through many pages stays smooth; the render only draws what is on each face.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { change, localStorageGet, localStorageSet, post } from '../../core/api';
+import { api, change, localStorageGet, localStorageSet, post } from '../../core/api';
 import { useFileTypes, type FileItem } from '../../core/registry';
 import { Loading, useData } from '../../core/ui';
 import { coverStyle } from './Cover';
 import { layerKey } from './layer-model';
 import { LayerStore } from './layer-store';
 import { LayerOverlay, LeafLayer, Pocket, ToolTray, useScrap, useScrapKeys, type Pane } from './Scrapbook';
-import { leaveBook, reducedMotion, rememberFace, resumeFace, takeFlight, type Book } from './model';
+import { forgetFace, keepRibbon, leaveBook, reducedMotion, rememberFace, resumeFace, ribbonFace, ribbonOf, RIBBON_CONTENTS, sameRibbon, takeFlight, type Book } from './model';
 import { FaceContent, paperOf, type Face } from './Pages';
 import { RollHub, RollsOver, useRolled, type PageCtl } from './Roll';
 import { rollGeometry } from './roll-model';
@@ -25,6 +27,8 @@ const PERSPECTIVE = 2400;
 /** The controls hidden (a dot brings them back), kept on this device. */
 const BARE_KEY = 'ft.nb.bare';
 const SPIN_LIMIT = 12; // a riffle animates at most this many leaves; the rest turn at once
+/** The ribbon is moved about 2 s after a turn settles (a turn takes up to 0.8 s). */
+const RIBBON_AFTER = 2800;
 const reduced = reducedMotion;
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
@@ -81,7 +85,8 @@ export function BookPage({ params }: { params: string[] }) {
 
 type Slot = { face: Face | 'cover'; index: number };
 
-/** `face`: the face to open at (an index of faces: 0 is Contents); null opens from the closed cover. */
+/** `face`: the face to open at (an index of faces: 0 is Contents); null opens from the closed cover,
+ *  at the ribbon. */
 function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: number | null }) {
   const { notebook, pages } = book;
   const types = useFileTypes();
@@ -95,6 +100,8 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   }, [faces, mode.double]);
   const spreadOf = (i: number) => (mode.double ? (i % 2 === 0 ? i / 2 + 1 : (i + 1) / 2) : i + 1);
   const max = spreadOf(faces.length - 1);
+  /** Each face's ribbon key: "<type>:<id>" for a page, "contents" for Contents. */
+  const faceKeys = useMemo(() => faces.map((f) => (f.kind === 'page' ? layerKey(f.file.type, f.file.id) : f.kind === 'contents' ? RIBBON_CONTENTS : null)), [faces]);
   const first = at === null ? 0 : Math.max(1, Math.min(max, spreadOf(Math.max(0, Math.min(faces.length - 1, at)))));
 
   const [spread, setSpread] = useState(first);
@@ -118,16 +125,59 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   const sceneEl = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
 
+  // The ribbon: the page on show (the left one of two), kept on the notebook when the book is left
+  // (closed, gone from, the app hidden) and about 2 s after a turn settles. Not an undo step, and
+  // not sent when it is where it was.
+  const ribbon = useRef({ want: null as string | null, saved: notebook.ribbon ?? null, timer: 0, held: false });
+  useEffect(() => void (ribbon.current.saved = notebook.ribbon ?? null), [notebook.ribbon]);
+  const ribbonAt = (sp: number) => {
+    let i = Math.min(faces.length - 1, mode.double ? 2 * sp - 2 : sp - 1);
+    while (i > 0 && !faceKeys[i]) i--; // New page: the page before it
+    return faceKeys[i] ?? RIBBON_CONTENTS;
+  };
+  const sendRibbon = (keepalive = false) => {
+    const r = ribbon.current;
+    clearTimeout(r.timer);
+    const want = r.want;
+    if (!want || sameRibbon(want, r.saved)) return;
+    const was = r.saved;
+    r.saved = want;
+    api('PATCH', `/notebooks/${notebook.id}`, { ribbon: want }, { keepalive }).catch(() => {
+      if (r.saved === want) r.saved = was;
+    });
+  };
+  const moveRibbon = (sp: number) => {
+    const r = ribbon.current;
+    if (r.held || sp < 1) return;
+    r.want = ribbonAt(sp);
+    keepRibbon(notebook.id, r.want);
+    clearTimeout(r.timer);
+    r.timer = window.setTimeout(() => sendRibbon(), RIBBON_AFTER);
+  };
+  /** The spread the ribbon opens at (read when the cover opens, from the latest data). */
+  const latest = useRef({ keys: faceKeys, server: notebook.ribbon, spreadOf, max });
+  latest.current = { keys: faceKeys, server: notebook.ribbon, spreadOf, max };
+  const ribbonSpread = () => {
+    const l = latest.current;
+    return Math.max(1, Math.min(l.max, l.spreadOf(ribbonFace(l.keys, ribbonOf(notebook.id, l.server)))));
+  };
+
   // The layers: loaded once, saved as they change, and at once when the book closes or the app is hidden.
   useEffect(() => {
     void store.load();
-    const hidden = () => document.visibilityState === 'hidden' && store.flush(true);
+    const hidden = () => {
+      if (document.visibilityState !== 'hidden') return;
+      store.flush(true);
+      sendRibbon(true);
+    };
+    const gone = () => (store.flush(true), sendRibbon(true));
     document.addEventListener('visibilitychange', hidden);
-    addEventListener('pagehide', hidden);
+    addEventListener('pagehide', gone);
     return () => {
       document.removeEventListener('visibilitychange', hidden);
-      removeEventListener('pagehide', hidden);
+      removeEventListener('pagehide', gone);
       store.flush(true);
+      sendRibbon(true);
     };
   }, [store]);
 
@@ -156,6 +206,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     cur.current = s;
     setSpread(s);
     if (s > 0) rememberFace(notebook.id, mode.double ? 2 * s - 2 : s - 1);
+    moveRibbon(s);
   };
   /** Put leaves in place without animation. */
   const place = (from: number, to: number, s: number) => {
@@ -188,6 +239,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
       l.style.zIndex = zOf(i, l.classList.contains('turned'));
     }, t * 1000 + 40);
   };
+  const turnRef = useRef<(target: number, fast?: boolean) => void>(() => {});
   const turnTo = (target: number, fast = false) => {
     const t = Math.max(1, Math.min(max, target));
     const from = cur.current;
@@ -211,8 +263,9 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     }
     show(t);
   };
+  turnRef.current = turnTo;
 
-  // Opening: from the tapped cover (or straight to the page asked for).
+  // Opening: from the tapped cover, then a riffle to the ribbon (or straight to the page asked for).
   useLayoutEffect(() => {
     const b = bookEl.current!;
     if (first > 0) {
@@ -223,9 +276,10 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     place(0, leaves.length, 0);
     b.classList.add('closed');
     if (reduced()) {
+      const at = ribbonSpread();
       b.classList.remove('closed');
-      place(0, 1, 1);
-      show(1);
+      place(0, leaves.length, at);
+      show(at);
       return;
     }
     const from = takeFlight();
@@ -242,18 +296,29 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
       wrap.animate([{ transform: 'translateY(40px) scale(.92)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2,.85,.25,1)' });
     }
     const t1 = window.setTimeout(() => cover?.classList.add('unband'), from ? 600 : 380);
+    let t3 = 0;
     const t2 = window.setTimeout(() => {
+      // The book falls open at the ribbon: once the cover is up, the pages riffle over to it (the
+      // ribbon stays put meanwhile).
+      const at = ribbonSpread();
       b.classList.remove('closed');
       flip(0, true, 1);
+      ribbon.current.held = at > 1;
       show(1);
+      ribbon.current.held = false;
+      if (at > 1) t3 = window.setTimeout(() => turnRef.current(at, true), 420);
     }, from ? 820 : 600);
-    return () => (clearTimeout(t1), clearTimeout(t2));
+    return () => (clearTimeout(t1), clearTimeout(t2), clearTimeout(t3));
   }, []);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   const close = () => {
     if (closing.current) return;
     store.flush();
+    // The ribbon stays where the book was left, not where the closing riffle passes.
+    sendRibbon();
+    ribbon.current.held = true;
+    forgetFace(notebook.id);
     const s = cur.current;
     if (reduced() || s === 0) return leaveBook();
     moving(60_000);
@@ -286,6 +351,9 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     const lift = document.createElement('div');
     lift.className = `nb-lift ${el.className}`;
     lift.innerHTML = el.innerHTML;
+    // What is drawn and stuck on it lies beside the face, in the leaf.
+    const drawn = el.parentElement?.querySelector(`.nb-ll[data-k="${CSS.escape(layerKey(face.file.type, face.file.id))}"] > .nb-layer`);
+    if (drawn) lift.append(drawn.cloneNode(true));
     Object.assign(lift.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, fontSize: getComputedStyle(el).fontSize });
     document.body.append(lift);
     el.classList.add('nb-lifted');
@@ -363,7 +431,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
       bookEl.current?.setPointerCapture(e.pointerId);
       clearTimeout(timers.current[d.leaf]);
       l.classList.remove('flipping');
-      l.classList.add('nb-still');
+      l.classList.add('nb-still', 'nb-swing');
       l.style.zIndex = '9500';
     }
     busy(400);
@@ -421,7 +489,10 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     l.style.removeProperty('transform');
     l.classList.toggle('turned', turned);
     moving(480, true);
-    timers.current[d.leaf] = window.setTimeout(() => (l.style.zIndex = zOf(d.leaf, turned)), 440);
+    timers.current[d.leaf] = window.setTimeout(() => {
+      l.style.zIndex = zOf(d.leaf, turned);
+      l.classList.remove('nb-swing');
+    }, 440);
     if (done) show(cur.current + (d.fwd ? 1 : -1));
   };
 
@@ -491,11 +562,20 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     goTo.current = null;
     turnTo(spreadOf(i + 1));
   }, [pages]);
+  /** Whether things on this face may hang over the gutter onto the facing page: two pages, and
+   *  neither rolled up (a rolled page's paper moves under it; D79). */
+  const reachOf = (i: number, side: 'l' | 'r') => {
+    if (!mode.double) return false;
+    const own = faceKeys[i];
+    const facing = faceKeys[side === 'r' ? i - 1 : i + 1];
+    return !(own && rolled.has(own)) && !(facing && rolled.has(facing));
+  };
   const panes: Pane[] =
     spread > 0
       ? shownFaces.map((i, n) => {
           const f = faces[i];
-          return { key: f?.kind === 'page' ? layerKey(f.file.type, f.file.id) : null, side: mode.double && n === 0 ? 'l' : 'r' };
+          const side = mode.double && n === 0 ? 'l' : 'r';
+          return { key: f?.kind === 'page' ? layerKey(f.file.type, f.file.id) : null, side, reach: reachOf(i, side) };
         })
       : [];
   const geo = rollGeometry(mode.pw, mode.ph, !reduced());
@@ -519,9 +599,13 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
           store={store}
           onOpen={(el) => openFace(el, slot.face as Face)}
         />
-        {slot.face.kind === 'page' && near(slot.index) && <LeafLayer store={store} k={layerKey(slot.face.file.type, slot.face.file.id)} />}
       </div>
     );
+  /** A page's layer in its leaf, beside its face (so a thing can hang over the gutter and turn with it). */
+  const leafLayer = (slot: Slot, side: 'l' | 'r') =>
+    slot.face !== 'cover' && slot.face.kind === 'page' && near(slot.index) ? (
+      <LeafLayer store={store} k={layerKey(slot.face.file.type, slot.face.file.id)} side={side} reach={reachOf(slot.index, side)} on={shownFaces.includes(slot.index)} />
+    ) : null;
 
   return (
     <div class={`nb-scene ${mode.double ? 'two' : 'one'} ${bare ? 'nb-bare' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--turn-edge: ${TURN_EDGE}px`}>
@@ -538,6 +622,8 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
                 }}>
                 {face(front, i, 'r')}
                 {face(back, i, 'l')}
+                {leafLayer(front, 'r')}
+                {leafLayer(back, 'l')}
               </div>
             ))}
             <Ribbon length={mode.ph + 14} kick={kick} />

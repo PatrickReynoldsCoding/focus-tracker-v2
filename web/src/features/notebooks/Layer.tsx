@@ -3,6 +3,11 @@
 // 0.1cqw of the page), so the same layer draws the same on any screen. The layer moves with the
 // page's content as a long page scrolls (the store's `setScroll`, D79 step 5). Drawn twice: inside each page (it turns with the
 // page) and, while the book is at rest, in the overlay above the ribbon (Scrapbook.tsx).
+//
+// On a two-page spread a sticky note or photo may hang over the gutter onto the facing page
+// (`reach`: the layer is clipped to its page and, beyond the gutter, the facing page), unless
+// either page is rolled up: a long page's layer shows only on its flat part, and nothing hangs
+// over a rolled page, whose paper moves under it.
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { pathD, stacked, type Item, type Layer } from './layer-model';
 import type { LayerStore } from './layer-store';
@@ -28,7 +33,7 @@ export function useScrollFollow(el: { current: HTMLElement | null }, store: Laye
 
 export const poseStyle = (it: { x: number; y: number; w: number; rot: number }) => `--x: ${it.x}; --y: ${it.y}; --w: ${it.w}; --rot: ${it.rot}deg`;
 
-export function LayerView({ layer, store, k, overlay, dropId, editing, onText, live }: {
+export function LayerView({ layer, store, k, overlay, dropId, editing, onText, reach }: {
   layer: Layer;
   /** The page's scroll comes from here (long pages roll, D79 step 5). */
   store: LayerStore;
@@ -38,14 +43,14 @@ export function LayerView({ layer, store, k, overlay, dropId, editing, onText, l
   dropId?: string | null;
   editing?: string | null;
   onText?: (id: string, text: string) => void;
-  /** Add an empty <svg> for the stroke being drawn (Scrapbook.tsx draws into it). */
-  live?: boolean;
+  /** The side of the spread the page is on, when things may hang over the gutter onto the facing page. */
+  reach?: 'l' | 'r' | null;
 }) {
   const el = useRef<HTMLDivElement>(null);
   useScrollFollow(el, store, k);
   const clip = clipCss(store.clipOf(k));
   return (
-    <div ref={el} class={`nb-layer ${overlay ? 'nb-layer-over' : ''}`} style={`--sy: ${store.scrollOf(k)}${clip ? `; clip-path: ${clip}` : ''}`} aria-hidden={overlay ? undefined : 'true'}>
+    <div ref={el} class={`nb-layer ${overlay ? 'nb-layer-over' : ''} ${reach ? `reach-${reach}` : ''}`} style={`--sy: ${store.scrollOf(k)}${clip ? `; clip-path: ${clip}` : ''}`} aria-hidden={overlay ? undefined : 'true'}>
       <div class="nb-layer-in">
         {stacked(layer.items).map((it) => (
           <ItemView key={it.id} it={it} drop={it.id === dropId} editing={editing === it.id} onText={onText} />
@@ -55,7 +60,20 @@ export function LayerView({ layer, store, k, overlay, dropId, editing, onText, l
             <path key={s.id} class={s.kind} data-c={s.c} data-sid={s.id} d={pathD(s.pts)} stroke-width={s.w} />
           ))}
         </svg>
-        {live && <svg class="nb-ink nb-live" viewBox="0 0 1000 1000" aria-hidden="true" />}
+      </div>
+    </div>
+  );
+}
+
+/** An empty <svg> for the stroke being drawn (Scrapbook.tsx draws into it): it moves with the
+ *  page's content and is not clipped at the gutter, so a stroke shows as it crosses. */
+export function LiveInk({ store, k }: { store: LayerStore; k: string }) {
+  const el = useRef<HTMLDivElement>(null);
+  useScrollFollow(el, store, k, false);
+  return (
+    <div ref={el} class="nb-layer nb-live-layer" style={`--sy: ${store.scrollOf(k)}`} aria-hidden="true">
+      <div class="nb-layer-in">
+        <svg class="nb-ink nb-live" viewBox="0 0 1000 1000" aria-hidden="true" />
       </div>
     </div>
   );

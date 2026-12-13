@@ -3,7 +3,26 @@
    0.1cqw of the page (the layer is a size container), so a layer draws the same on any screen. */
 
 /* ---------- a page's layer ---------- */
-.nb-layer { position: absolute; inset: 0; overflow: hidden; container-type: inline-size; pointer-events: none; }
+.nb-layer { position: absolute; inset: 0; clip-path: inset(0); container-type: inline-size; pointer-events: none; }
+/* Two pages side by side: a sticky note or photo may hang over the gutter onto the facing page
+   (not past the book's top, bottom or outer edges). A long page's own clip (its flat part) is set
+   on the element and wins. */
+.nb-layer.reach-r { clip-path: inset(0 0 0 -100%); }
+.nb-layer.reach-l { clip-path: inset(0 -100% 0 0); }
+/* the stroke being drawn shows as it crosses the gutter (it is split there when kept) */
+.nb-layer.nb-live-layer { clip-path: inset(0 -100%); }
+
+/* A page's layer in its leaf lies beside the face (whose edges clip), on the same side of the
+   leaf, so it turns with the page and hides with the face when the leaf has turned past edge on.
+   It is clipped to its page, except on a leaf that is turning: there a thing hanging over the
+   gutter swings with its page, whole. On the leaves that stay put it is cut at the gutter, so it
+   does not lie over (or show under) a page it is not stuck to while the turn goes on; at rest the
+   overlay draws it whole again. */
+.nb-ll { position: absolute; inset: 0; pointer-events: none; backface-visibility: hidden; -webkit-backface-visibility: hidden; transform: translateZ(1px); }
+.nb-ll.l { transform: rotateY(180deg) translateZ(1px); }
+.nb-ll > .nb-layer.nb-layer { clip-path: inset(0); }
+.nb-leaf.flipping > .nb-ll > .nb-layer.reach-r, .nb-leaf.nb-swing > .nb-ll > .nb-layer.reach-r { clip-path: inset(0 0 0 -100%); }
+.nb-leaf.flipping > .nb-ll > .nb-layer.reach-l, .nb-leaf.nb-swing > .nb-ll > .nb-layer.reach-l { clip-path: inset(0 -100% 0 0); }
 .nb-layer-in { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform: translateY(calc(var(--sy, 0) * -0.1cqw)); }
 .nb-ink { position: absolute; left: 0; top: 0; width: 100%; height: 100cqw; overflow: visible; pointer-events: none; }
 .nb-ink path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -37,7 +56,7 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 .nb-over { position: absolute; inset: 0; z-index: 9850; pointer-events: none; }
 .nb-scene.nb-moving .nb-over, .nb-book.closed ~ .nb-over { visibility: hidden; }
 /* the copy inside the leaf hides while the overlay draws that page, and shows while it turns */
-.nb-scene:not(.nb-moving) .nb-face.nb-on > .nb-layer { visibility: hidden; }
+.nb-scene:not(.nb-moving) .nb-ll.nb-on { visibility: hidden; }
 .nb-pane { position: absolute; top: 0; height: 100%; left: 0; width: 100%; container-type: inline-size; }
 .nb-over.two .nb-pane.l { width: 50%; }
 .nb-over.two .nb-pane.r { left: 50%; width: 50%; }

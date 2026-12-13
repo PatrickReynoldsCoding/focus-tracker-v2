@@ -19,6 +19,8 @@ export type Notebook = {
   material: string;
   stack_id: string | null;
   order: string[];
+  /** The bookmark ribbon: the page it was last left open at ("<type>:<id>" or "contents"). */
+  ribbon?: string | null;
   pages: number;
   created: string;
   updated_at: string;
@@ -75,6 +77,28 @@ export function resumeFace(id: string, param: string | undefined): number | null
   const n = param === undefined ? NaN : Number(param);
   return Number.isFinite(n) ? n : null;
 }
+/** The book was closed: the next opening starts from the cover, at the ribbon. */
+export function forgetFace(id: string) {
+  lastFace.delete(id);
+}
+
+// ---------- the ribbon: the page a notebook was last left open at, kept on the server ----------
+
+export const RIBBON_CONTENTS = 'contents';
+/** The ribbon as last moved on this device, before the server (or the saved copy) has it. */
+const ribbonHere = new Map<string, string>();
+export const keepRibbon = (id: string, key: string) => ribbonHere.set(id, key);
+/** Where the ribbon lies: as moved here this session, else as the server has it. */
+export const ribbonOf = (id: string, server: string | null | undefined) => ribbonHere.get(id) ?? server ?? null;
+/** The face a ribbon opens at (0 is Contents): its page's face, or Contents when the page is gone. */
+export function ribbonFace(keys: (string | null)[], ribbon: string | null): number {
+  if (!ribbon || ribbon === RIBBON_CONTENTS) return 0;
+  const i = keys.indexOf(ribbon);
+  return i < 0 ? 0 : i;
+}
+/** Two ribbons are the same place: none at all is Contents. */
+export const sameRibbon = (a: string | null | undefined, b: string | null | undefined) => (a || RIBBON_CONTENTS) === (b || RIBBON_CONTENTS);
+
 /** Close the open notebook: back where it was opened from, else the Files tab's Notebooks. */
 export function leaveBook() {
   if (cameFrom !== null) {

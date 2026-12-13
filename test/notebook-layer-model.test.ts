@@ -8,7 +8,12 @@ import {
   fitSide,
   handleTurn,
   itemId,
+  mendMoves,
   normalize,
+  overFacing,
+  reachSpan,
+  rehome,
+  splitStroke,
   onItem,
   pathD,
   roomFor,
@@ -21,6 +26,7 @@ import {
   twoFinger,
   type Layer,
   type Pt,
+  type Stroke,
 } from '../web/src/features/notebooks/layer-model';
 
 const close = (a: number, b: number) => expect(a).toBeCloseTo(b, 6);
@@ -140,5 +146,67 @@ describe('picture sizes', () => {
     expect(t[1]).toEqual({ w: 1600, h: 1200, q: 0.65 });
     for (let i = 2; i < t.length; i++) expect(t[i].w).toBeLessThan(t[i - 1].w);
     expect(t[t.length - 1].w).toBeLessThanOrEqual(240);
+  });
+});
+
+describe('across the gutter of a two-page spread', () => {
+  it('lets a thing’s centre and a stroke reach the facing page only when there is one', () => {
+    expect(reachSpan('r', true)).toEqual([-1000, 1000]);
+    expect(reachSpan('l', true)).toEqual([0, 2000]);
+    expect(reachSpan('r', false)).toEqual([0, 1000]);
+    expect(clampPose('sticky', { x: -1500, y: 10, w: 300, rot: 0 }, reachSpan('r', true)).x).toBe(-1000);
+    expect(clampPose('sticky', { x: 2500, y: 10, w: 300, rot: 0 }, [-5000, 5000]).x).toBe(2000); // never past the server's limit
+    const pts: Pt[] = [];
+    addPoint(pts, [-300, 10], 2.5, reachSpan('r', true));
+    addPoint(pts, [1300, 10], 2.5, reachSpan('r', true));
+    expect(pts).toEqual([[-300, 10], [1000, 10]]);
+  });
+  it('re-homes a thing to the page its centre is over, in that page’s units', () => {
+    expect(overFacing(-1, 'r')).toBe(true);
+    expect(overFacing(0, 'r')).toBe(false);
+    expect(overFacing(1000, 'l')).toBe(false);
+    expect(overFacing(1000.5, 'l')).toBe(true);
+    // From the right page to the left: x gains a page width.
+    expect(rehome({ id: 'a', x: -200, y: 300 }, 'r')).toEqual({ id: 'a', x: 800, y: 300 });
+    // From the left page to the right, which has scrolled 500 down (the left 100).
+    expect(rehome({ x: 1250, y: 300 }, 'l', 100, 500)).toEqual({ x: 250, y: 700 });
+    // Never above the top of the content.
+    expect(rehome({ x: 1250, y: 50 }, 'l', 400, 0).y).toBe(0);
+  });
+  it('splits a stroke where it crosses the gutter, one stroke a page, in each page’s units', () => {
+    let n = 0;
+    const newId = () => `n${++n}`;
+    const st: Stroke = { id: 's1', kind: 'pen', c: 'ink', w: 4.5, pts: [[800, 100], [900, 100], [1100, 300], [1200, 300], [900, 500]] };
+    const { own, facing } = splitStroke(st, 'l', newId, 0, 200);
+    // left page: up to the gutter, then back from it
+    expect(own).toEqual([
+      { ...st, id: 's1', pts: [[800, 100], [900, 100], [1000, 200]] },
+      { ...st, id: 'n2', pts: [[1000, 433.3], [900, 500]] },
+    ]);
+    // right page: shifted a page width left and 200 down (it has scrolled further)
+    expect(facing).toEqual([{ ...st, id: 'n1', pts: [[0, 400], [100, 500], [200, 500], [0, 633.3]] }]);
+    // A stroke that stays on its page is left whole.
+    const flat: Stroke = { ...st, pts: [[10, 10], [500, 20]] };
+    expect(splitStroke(flat, 'r', newId)).toEqual({ own: [flat], facing: [] });
+    // From the right page onto the left.
+    const back = splitStroke({ ...st, pts: [[100, 0], [-100, 100]] }, 'r', newId);
+    expect(back.own[0].pts).toEqual([[100, 0], [0, 50]]);
+    expect(back.facing[0].pts).toEqual([[1000, 50], [900, 100]]);
+  });
+  it('mends a move when either page comes back changed elsewhere (409)', () => {
+    const item = { id: 'i1', kind: 'sticky' as const, x: 300, y: 300, w: 300, rot: 0, text: 'hi' };
+    const moves = [{ item, from: 'note:a', to: 'note:b' }];
+    // The page it went to, saved elsewhere without it: it is put back on.
+    const to: Layer = { v: 1, strokes: [], items: [{ id: 'x', kind: 'sticky', x: 1, y: 1, w: 200, rot: 0, z: 4 }] };
+    expect(mendMoves(to, 'note:b', moves)).toBe(true);
+    expect(to.items.map((i) => [i.id, i.z ?? 0])).toEqual([['x', 4], ['i1', 5]]);
+    expect(mendMoves(to, 'note:b', moves)).toBe(false); // there already
+    // The page it left, saved elsewhere with it still on: it is taken off.
+    const from: Layer = { v: 1, strokes: [], items: [{ ...item, x: 900 }] };
+    expect(mendMoves(from, 'note:a', moves)).toBe(true);
+    expect(from.items).toEqual([]);
+    // Another page is left alone.
+    const other: Layer = { v: 1, strokes: [], items: [] };
+    expect(mendMoves(other, 'note:c', moves)).toBe(false);
   });
 });
