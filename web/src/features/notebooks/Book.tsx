@@ -2,7 +2,8 @@
 // the cover that was tapped, the band slides off and the cover swings open. Two pages side by side
 // on a wide screen, one at a time on a phone. Pages turn by dragging or swiping (touch, pen or
 // mouse), tapping a corner, the arrows, the slider (a quick riffle), the scroll wheel or ← →.
-// Tapping a page lifts it into the file's own page; Back comes back to the same page. Any page can
+// ↗ lifts a page into the file's own page; Back comes back to the same page. A note, list or
+// to-do is written on in place, and rolls up when it is longer than the page (step 5, Roll.tsx). Any page can
 // be written on, with sticky notes and photos stuck on it (step 4, Scrapbook.tsx).
 //
 // The leaves are moved by hand (classes and styles set on the elements), not by re-rendering, so

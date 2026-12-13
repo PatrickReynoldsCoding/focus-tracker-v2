@@ -1,7 +1,7 @@
 // Drawing a page's layer (D79, step 4): photos and sticky notes, with the ink on top of them (so
 // a photo can be circled). Positions are in page units, drawn with container units (1 unit is
 // 0.1cqw of the page), so the same layer draws the same on any screen. The layer moves with the
-// page's content: `scrollY` page units scrolled. Drawn twice: inside each page (it turns with the
+// page's content as a long page scrolls (the store's `setScroll`, D79 step 5). Drawn twice: inside each page (it turns with the
 // page) and, while the book is at rest, in the overlay above the ribbon (Scrapbook.tsx).
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { pathD, stacked, type Item, type Layer } from './layer-model';
