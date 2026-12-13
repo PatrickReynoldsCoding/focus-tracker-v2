@@ -188,13 +188,18 @@ html[data-theme='eink'] .nb-cover, html[data-theme='eink'] .nb-mini { border: 2p
 .nb-turn { position: absolute; z-index: 9900; top: 50%; min-width: 44px; min-height: 72px; padding: 0; border-radius: 12px; font-size: 1.6rem; line-height: 1; transform: translateY(-50%); }
 .nb-turn:disabled { opacity: 0.3; }
 .nb-turn.prev { left: calc(8px + env(safe-area-inset-left)); }
-.nb-turn.next { right: calc(8px + env(safe-area-inset-right)); }
-.nb-scene.one .nb-turn { min-width: 34px; min-height: 60px; font-size: 1.3rem; }
-.nb-scene.one .nb-turn.prev { left: 2px; }
-.nb-scene.one .nb-turn.next { right: 2px; }
+.nb-turn.next { right: calc(8px + env(safe-area-inset-right)); color: var(--nb-on-desk); } /* not the app's muted .next */
+/* One page: ‹ › are slim tabs hugging the screen's edges, inside the page's margins (the text runs
+   from 13% to 92% of the width), and see-through at rest; a swipe that starts on one still turns. */
+.nb-scene.one .nb-turn { width: clamp(22px, calc(8vw - 4px), 34px); min-width: 0; min-height: 72px; font-size: 1.3rem; box-shadow: none; }
+.nb-scene.one .nb-turn.prev { left: env(safe-area-inset-left); border-left: 0; border-radius: 0 12px 12px 0; }
+.nb-scene.one .nb-turn.next { right: env(safe-area-inset-right); border-right: 0; border-radius: 12px 0 0 12px; }
 .nb-chrome-ui { transition: opacity 0.25s; }
 .nb-turn.nb-chrome-ui:disabled { opacity: 0.3; }
 .nb-scene.nb-turning .nb-chrome-ui { opacity: 0.15; }
+.nb-scene.one:not(.nb-turning) .nb-turn:enabled { opacity: 0.6; }
+.nb-scene.one:not(.nb-turning) .nb-turn:enabled:active { opacity: 1; }
+@media (hover: hover) { .nb-scene.one:not(.nb-turning) .nb-turn:enabled:hover { opacity: 1; } }
 .nb-scene.nb-bare .nb-chrome-ui { display: none; }
 .nb-show { position: absolute; z-index: 9900; left: 50%; transform: translateX(-50%); bottom: calc(4px + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; }
 .nb-show span { width: 14px; height: 14px; border: 1px solid var(--nb-glass-line); border-radius: 50%; background: linear-gradient(var(--nb-glass), var(--nb-glass)), var(--nb-dim); box-shadow: 0 2px 6px var(--nb-shade); }
