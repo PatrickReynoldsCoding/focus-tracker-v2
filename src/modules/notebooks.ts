@@ -28,7 +28,12 @@ export const PAGE_TYPES = ['note', 'list', 'todo', 'whiteboard'] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
 const NO_LINKS = 'A notebook holds notes, lists, to-dos and whiteboards, not links';
 
-export type NotebookMeta = { color: string; material: string; stack_id?: string | null; order?: string[] };
+export type NotebookMeta = { color: string; material: string; stack_id?: string | null; order?: string[]; ribbon?: string | null };
+
+/** The bookmark ribbon: the page a notebook was last left open at ("<type>:<id>" of a page, or
+ *  "contents"). Kept in the notebook's meta, set by the web app when the book is left. */
+export const RIBBON_CONTENTS = 'contents';
+const RIBBON_RE = /^(contents|(note|list|todo|whiteboard):[A-Za-z0-9_-]{1,64})$/;
 
 export function parseMeta(m: unknown): Partial<NotebookMeta> {
   if (!m) return {};
@@ -48,6 +53,7 @@ function cleanMeta(m: Partial<NotebookMeta>): NotebookMeta {
   };
   if (m.stack_id) out.stack_id = String(m.stack_id);
   if (Array.isArray(m.order)) out.order = [...new Set(m.order.map(String))].slice(0, MAX_ORDER);
+  if (typeof m.ribbon === 'string' && RIBBON_RE.test(m.ribbon)) out.ribbon = m.ribbon;
   return out;
 }
 
@@ -115,6 +121,8 @@ export interface Notebook {
   material: string;
   stack_id: string | null;
   order: string[];
+  /** The bookmark ribbon: the page it was last left open at ("<type>:<id>", or "contents"); null: never left open. */
+  ribbon: string | null;
   pages: number;
   created: string;
   updated_at: string;
@@ -147,6 +155,7 @@ export async function readNotebooks(ctx: Ctx) {
       material: meta.material,
       stack_id: meta.stack_id ?? null,
       order: meta.order ?? [],
+      ribbon: meta.ribbon ?? null,
       pages: counts.get(r.id) ?? 0,
       created: r.created,
       updated_at: r.updated_at,
@@ -207,6 +216,12 @@ const patchInput = z.object({
   ...coverInput,
 });
 
+/** The web app's PATCH may also move the ribbon (Claude's update_notebook may not: it only reads it). */
+const restPatchInput = patchInput.extend({
+  ribbon: z.string().max(80).nullable().optional().describe('The bookmark ribbon: "<type>:<id>" of a page of this notebook, "contents", or null'),
+});
+type PatchInput = z.infer<typeof restPatchInput>;
+
 async function checkStack(ctx: Ctx, id: string | null | undefined) {
   if (id) await get(ctx, stacksEntity, id);
 }
@@ -220,11 +235,46 @@ export async function createNotebook(ctx: Ctx, input: z.infer<typeof createInput
   return (await readNotebooks(ctx)).notebooks.find((n) => n.id === made.id) ?? null;
 }
 
-export async function patchNotebook(ctx: Ctx, id: string, input: z.infer<typeof patchInput>) {
+/** A ribbon must be "contents" or a page of this notebook (a note, list, to-do or whiteboard in it). One query. */
+async function checkRibbon(ctx: Ctx, notebookId: string, ribbon: string | null) {
+  if (ribbon === null || ribbon === RIBBON_CONTENTS) return;
+  if (!RIBBON_RE.test(ribbon)) throw bad(`ribbon must be "contents" or a page as "<type>:<id>" (type: ${PAGE_TYPES.join(', ')})`);
+  const i = ribbon.indexOf(':');
+  const type = ribbon.slice(0, i);
+  const fileId = ribbon.slice(i + 1);
+  const there =
+    type === 'whiteboard'
+      ? await ctx.db.prepare('SELECT 1 AS x FROM whiteboards WHERE mode = ? AND id = ? AND folder_id = ?').bind(ctx.mode, fileId, notebookId).first()
+      : await ctx.db.prepare('SELECT 1 AS x FROM lists WHERE mode = ? AND id = ? AND folder_id = ? AND kind = ?').bind(ctx.mode, fileId, notebookId, type).first();
+  if (!there) throw bad(`ribbon: “${ribbon}” is not a page of this notebook`);
+}
+
+/**
+ * Move the ribbon. Not an edit the owner makes, so not an undo step (as saving a page layer is
+ * not): written straight, without touching updated_at, and not at all when it is already there.
+ */
+async function setRibbon(ctx: Ctx, row: Row, ribbon: string | null): Promise<boolean> {
+  const meta = parseMeta(row.meta);
+  if ((meta.ribbon ?? null) === ribbon) return false;
+  const next = cleanMeta({ ...meta, ribbon });
+  await ctx.db.prepare('UPDATE folders SET meta = ? WHERE mode = ? AND id = ?').bind(JSON.stringify(next), ctx.mode, row.id).run();
+  return true;
+}
+
+export async function patchNotebook(ctx: Ctx, id: string, input: PatchInput) {
   const row = await get(ctx, foldersEntity, id);
   if (row.kind !== NOTEBOOK) throw bad(`“${row.name}” is a folder, not a notebook`);
+  if (input.ribbon !== undefined) await checkRibbon(ctx, id, input.ribbon);
+  const { ribbon, ...rest } = input;
+  const edits = Object.values(rest).some((v) => v !== undefined);
+  // The ribbon alone: no undo step, and nothing written when it is where it was.
+  if (!edits) {
+    if (ribbon !== undefined) await setRibbon(ctx, row, ribbon);
+    return (await readNotebooks(ctx)).notebooks.find((n) => n.id === id);
+  }
   const meta = parseMeta(row.meta);
   const next = { ...meta };
+  if (ribbon !== undefined) next.ribbon = ribbon;
   if (input.color !== undefined) next.color = input.color;
   if (input.material !== undefined) next.material = input.material;
   if (input.stack_id !== undefined) {
@@ -365,7 +415,7 @@ export const notebooksModule: Module = {
     api.patch('/notebooks/:id', async (c) => {
       const ctx = c.get('ctx');
       await requireFeature(ctx, NOTEBOOKS_FLAG);
-      const input = patchInput.parse(await c.req.json());
+      const input = restPatchInput.parse(await c.req.json());
       ctx.label = input.order ? 'reorder pages' : 'change notebook';
       return c.json(await patchNotebook(ctx, c.req.param('id'), input));
     });
@@ -398,7 +448,7 @@ export const notebooksModule: Module = {
     {
       name: 'list_notebooks',
       description:
-        'List the notebooks (id, name, project_id, cover, stack_id, page count) and the stacks. A notebook is a folder: get_notebook gives its pages in order (and what is drawn on them); move_files with its id as folder_id puts notes, lists, to-dos and whiteboards in it (never links).',
+        'List the notebooks (id, name, project_id, cover, stack_id, page count, ribbon: the page it was last left open at, "<type>:<id>" or "contents", read-only) and the stacks. A notebook is a folder: get_notebook gives its pages in order (and what is drawn on them); move_files with its id as folder_id puts notes, lists, to-dos and whiteboards in it (never links).',
       readOnly: true,
       feature: NOTEBOOKS_FLAG,
       input: z.object({}),

@@ -149,4 +149,59 @@ describe('notebooks', () => {
     const plain = await call('POST', '/folders', { name: 'Plain' }, { mode });
     await call('POST', `/notebooks/${plain.id}/pages`, { type: 'note' }, { mode, expect: 400 });
   });
+
+  it('keep a ribbon: the page last left open at, checked, not an undo step, read-only for Claude', async () => {
+    const { mode } = await fresh();
+    const nb = await call('POST', '/notebooks', { name: 'Journal' }, { mode });
+    expect(nb.ribbon).toBeNull();
+    const a = (await call('POST', `/notebooks/${nb.id}/pages`, { type: 'note' }, { mode, expect: 201 })).file;
+    const b = (await call('POST', `/notebooks/${nb.id}/pages`, { type: 'whiteboard' }, { mode, expect: 201 })).file;
+    await call('PATCH', `/notebooks/${nb.id}`, { name: 'My journal' }, { mode });
+
+    // Round trip through the notebook's meta.
+    const set = await call('PATCH', `/notebooks/${nb.id}`, { ribbon: `whiteboard:${b.id}` }, { mode });
+    expect(set.ribbon).toBe(`whiteboard:${b.id}`);
+    expect((await call('GET', `/notebooks/${nb.id}`, undefined, { mode })).notebook.ribbon).toBe(`whiteboard:${b.id}`);
+    expect((await call('GET', '/notebooks', undefined, { mode })).notebooks[0].ribbon).toBe(`whiteboard:${b.id}`);
+    // Claude reads it.
+    expect((await tool('list_notebooks', { mode })).notebooks[0].ribbon).toBe(`whiteboard:${b.id}`);
+    expect((await tool('get_notebook', { id: nb.id, mode })).notebook.ribbon).toBe(`whiteboard:${b.id}`);
+    // Other changes to the notebook keep it.
+    await call('PATCH', `/notebooks/${nb.id}`, { color: 'plum' }, { mode });
+    expect((await call('GET', `/notebooks/${nb.id}`, undefined, { mode })).notebook.ribbon).toBe(`whiteboard:${b.id}`);
+    await call('POST', '/undo', undefined, { mode }); // the colour
+    // Moving it is not an undo step: Undo takes back the rename, the change made before it.
+    await call('PATCH', `/notebooks/${nb.id}`, { ribbon: `note:${a.id}` }, { mode });
+    const before = await env.DB.prepare('SELECT updated_at, meta FROM folders WHERE id = ?').bind(nb.id).first<{ updated_at: string; meta: string }>();
+    await call('PATCH', `/notebooks/${nb.id}`, { ribbon: `note:${a.id}` }, { mode }); // where it is: nothing written
+    expect(await env.DB.prepare('SELECT updated_at, meta FROM folders WHERE id = ?').bind(nb.id).first()).toEqual(before);
+    const undone = await call('POST', '/undo', undefined, { mode });
+    expect(undone.label).not.toMatch(/ribbon/);
+    expect((await call('GET', `/notebooks/${nb.id}`, undefined, { mode })).notebook.name).toBe('Journal');
+    await call('PATCH', `/notebooks/${nb.id}`, { ribbon: 'contents' }, { mode });
+    expect((await call('GET', `/notebooks/${nb.id}`, undefined, { mode })).notebook.ribbon).toBe('contents');
+    await call('PATCH', `/notebooks/${nb.id}`, { ribbon: null }, { mode });
+    expect((await call('GET', `/notebooks/${nb.id}`, undefined, { mode })).notebook.ribbon).toBeNull();
+
+    // Checked: the shape, and a page of this notebook.
+    const other = await call('POST', '/lists', { name: 'Loose', kind: 'note' }, { mode });
+    for (const [ribbon, why] of [
+      ['page 4', /"contents" or a page/],
+      ['link:abc', /"contents" or a page/],
+      [`note:${other.id}`, /not a page of this notebook/],
+      [`list:${a.id}`, /not a page of this notebook/],
+      [42, /./],
+    ] as const)
+      expect((await call('PATCH', `/notebooks/${nb.id}`, { ribbon }, { mode, expect: 400 })).error).toMatch(why);
+    // Claude cannot move it: update_notebook has no ribbon.
+    await tool('update_notebook', { id: nb.id, ribbon: `note:${a.id}`, mode }).catch(() => null);
+    expect((await call('GET', `/notebooks/${nb.id}`, undefined, { mode })).notebook.ribbon).toBeNull();
+
+    // A ribbon left on a page that is then deleted is still read back: the app opens at Contents.
+    await call('PATCH', `/notebooks/${nb.id}`, { ribbon: `note:${a.id}` }, { mode });
+    await call('DELETE', `/lists/${a.id}`, undefined, { mode });
+    const book = await call('GET', `/notebooks/${nb.id}`, undefined, { mode });
+    expect(book.notebook.ribbon).toBe(`note:${a.id}`);
+    expect(book.pages.map((p: any) => p.id)).toEqual([b.id]);
+  });
 });

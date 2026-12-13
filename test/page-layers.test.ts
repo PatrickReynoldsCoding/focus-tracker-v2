@@ -41,6 +41,11 @@ describe('page layers: checking', () => {
     expect(JSON.parse(layerText({ v: 1 }))).toEqual({ v: 1, strokes: [], items: [] });
   });
 
+  it('lets a sticky note or photo hang over the gutter (x -1000..2000), never a stroke', () => {
+    const back = JSON.parse(layerText(layer([stroke('s1')], [sticky('i1', { x: -400 }), sticky('i2', { x: 1650.555 })])));
+    expect(back.items.map((i: any) => i.x)).toEqual([-400, 1650.56]);
+  });
+
   it('refuses bad shapes with a clear 400', () => {
     const cases: [unknown, RegExp][] = [
       [null, /data must be a page layer/],
@@ -61,6 +66,8 @@ describe('page layers: checking', () => {
       [layer([stroke('a-very-long-stroke-id')]), /1 to 16 characters/],
       [layer([stroke('s1', { colour: 'red' })]), /unknown field “colour”/],
       [layer([], [sticky('i1', { w: 20 })]), /items\[0\]\.w must be from 50 to 1200/],
+      [layer([], [sticky('i1', { x: -1001 })]), /items\[0\]\.x must be from -1000 to 2000/],
+      [layer([], [sticky('i1', { x: 2001 })]), /items\[0\]\.x must be from -1000 to 2000/],
       [layer([], [sticky('i1', { rot: 190 })]), /rot must be from -180 to 180/],
       [layer([], [sticky('i1', { color: 'green' })]), /color must be one of: yellow, pink, mint, blue/],
       [layer([], [sticky('i1', { text: 'x'.repeat(1001) })]), /at most 1000/],

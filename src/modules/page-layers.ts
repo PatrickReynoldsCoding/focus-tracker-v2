@@ -24,6 +24,10 @@ import { NOTEBOOK, NOTEBOOKS_FLAG, readNotebook } from './notebooks';
 
 /** Page width in layer units; y uses the same units from the top of the page's content. */
 export const PAGE_WIDTH = 1000;
+/** A sticky note's or photo's centre may pass its page's edges by a page width either way: on a
+ *  two-page spread it can hang over the gutter onto the facing page (D79). Strokes stay on their page. */
+export const ITEM_MIN_X = -PAGE_WIDTH;
+export const ITEM_MAX_X = 2 * PAGE_WIDTH;
 export const MAX_Y = 20_000;
 export const MAX_STROKES = 3000;
 export const MAX_POINTS = 2000;
@@ -122,7 +126,7 @@ function checkItem(t: unknown, i: number, seen: Set<string>): Item {
   const out: Item = {
     id,
     kind,
-    x: num(t.x, `${where}.x`, 0, PAGE_WIDTH),
+    x: num(t.x, `${where}.x`, ITEM_MIN_X, ITEM_MAX_X),
     y: num(t.y, `${where}.y`, 0, MAX_Y),
     w: num(t.w, `${where}.w`, 50, 1200),
     rot: num(t.rot, `${where}.rot`, -180, 180),
@@ -355,7 +359,7 @@ export const pageLayersModule: Module = {
     {
       name: 'get_notebook',
       description:
-        'A notebook and its pages in order (notes, lists, to-dos and whiteboards; links are never pages). Each page has `drawing`: null, or how many pen strokes, sticky notes and photos the owner put on it, with the sticky notes’ text. Read-only: Claude cannot draw on pages.',
+        'A notebook and its pages in order (notes, lists, to-dos and whiteboards; links are never pages); the notebook’s `ribbon` is the page it was last left open at ("<type>:<id>" or "contents"; read-only, the app moves it). Each page has `drawing`: null, or how many pen strokes, sticky notes and photos the owner put on it, with the sticky notes’ text. Read-only: Claude cannot draw on pages.',
       readOnly: true,
       feature: NOTEBOOKS_FLAG,
       input: z.object({ id: z.string().min(1).describe('The notebook’s id (list_notebooks)') }),
