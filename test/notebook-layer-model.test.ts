@@ -22,6 +22,7 @@ import {
   toScreen,
   toUnits,
   touchesStroke,
+  tuckIn,
   twoFinger,
   type Layer,
   type Pt,
@@ -204,5 +205,32 @@ describe('across the gutter of a two-page spread', () => {
     // Another page is left alone.
     const other: Layer = { v: 1, strokes: [], items: [] };
     expect(mendMoves(other, 'note:c', moves)).toBe(false);
+  });
+
+  describe('tuckIn', () => {
+    const win = { top: 0, bottom: 1400 };
+    const note = { x: 500, y: 500, w: 400, rot: 0 };
+    it('leaves a thing that is wholly on the page', () => {
+      expect(tuckIn(note, 400, 'r', true, win)).toEqual(note);
+    });
+    it('pulls it in from the outer edge, the top and the foot, not further than it has to', () => {
+      expect(tuckIn({ ...note, x: 950 }, 400, 'r', true, win).x).toBe(800);
+      expect(tuckIn({ ...note, x: 30 }, 400, 'l', true, win).x).toBe(200);
+      expect(tuckIn({ ...note, y: 20 }, 400, 'r', true, win).y).toBe(200);
+      expect(tuckIn({ ...note, y: 1390 }, 400, 'r', true, win).y).toBe(1200);
+    });
+    it('lets it hang over the gutter when a page lies against it', () => {
+      expect(tuckIn({ ...note, x: -100 }, 400, 'r', true, win).x).toBe(-100);
+      expect(tuckIn({ ...note, x: 1100 }, 400, 'l', true, win).x).toBe(1100);
+      expect(tuckIn({ ...note, x: -100 }, 400, 'r', false, win).x).toBe(200);
+    });
+    it('counts the turn: a note on its corner is wider than it is', () => {
+      const r = tuckIn({ x: 950, y: 500, w: 400, rot: 45 }, 400, 'r', true, win);
+      expect(r.x).toBeCloseTo(1000 - 400 * Math.SQRT1_2 * 1, 0);
+    });
+    it('keeps the top and the near edge of one too big for the room', () => {
+      const r = tuckIn({ x: 500, y: 700, w: 1100, rot: 0 }, 1500, 'l', false, { top: 0, bottom: 1000 });
+      expect(r.y).toBe(750);
+    });
   });
 });

@@ -155,6 +155,24 @@ export function clampPose(kind: Item['kind'], p: Pose, span: Span = PAGE): Pose 
   const hi = Math.min(LIMITS.itemMaxX, span[1]);
   return { x: r1(Math.max(lo, Math.min(hi, p.x))), y: r1(Math.max(0, Math.min(LIMITS.maxY, p.y))), w: r1(Math.max(s.min, Math.min(s.max, p.w))), rot: snapAngle(p.rot) };
 }
+/** What shows of a page, in its own units: `top`..`bottom` (the scroll to the foot of what is on screen). */
+export type Window = { top: number; bottom: number };
+/**
+ * Nudge a thing back so it lies wholly on the page where the layer clips it: the top, the foot of
+ * what shows and the outer edge (`side`: the page's side; `facing`: whether a page lies against its
+ * gutter, which lets things hang over it, so that side is left alone; with one page the gutter side
+ * clips too). `h`: the thing's height before it is turned. It moves as little as it can, and a
+ * thing too big for the room keeps its top-left in.
+ */
+export function tuckIn(it: Pose, h: number, side: Side, facing: boolean, win: Window): Pose {
+  const a = (it.rot * Math.PI) / 180;
+  const hx = (Math.abs(it.w * Math.cos(a)) + Math.abs(h * Math.sin(a))) / 2;
+  const hy = (Math.abs(it.w * Math.sin(a)) + Math.abs(h * Math.cos(a))) / 2;
+  const fit = (v: number, lo: number, hi: number) => (lo > hi ? lo : Math.max(lo, Math.min(hi, v)));
+  const lo = facing && side === 'r' ? -Infinity : hx;
+  const hi = facing && side === 'l' ? Infinity : UNITS - hx;
+  return { ...it, x: r1(fit(it.x, lo, hi)), y: r1(fit(it.y, win.top + hy, win.bottom - hy)) };
+}
 /** Two fingers: the thing moves with their midpoint, grows as they spread and turns as they twist.
  *  `a1`, `a2`: where the fingers started; `b1`, `b2`: where they are now (all in page units). */
 export function twoFinger(start: Pose, a1: Pt, a2: Pt, b1: Pt, b2: Pt): Pose {

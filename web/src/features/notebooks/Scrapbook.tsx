@@ -18,7 +18,9 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { say } from '../../core/api';
 import {
   addPoint,
+  UNITS,
   clampPose,
+  tuckIn,
   clippings,
   handleTurn,
   HIGHLIGHTS,
@@ -215,6 +217,17 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
     Object.assign(it, clampPose(it.kind, p, spanOf(key)));
     poseDom(it);
   };
+  /** When a move, pinch or turn ends: nudge the thing back wholly onto its page where the layer clips it (not over the gutter). */
+  const tuck = (key: string, it: Item) => {
+    const pane = s.paneEl(key);
+    const el = pane?.querySelector<HTMLElement>(`[data-id="${it.id}"]`);
+    if (!pane || !el || !el.offsetWidth) return;
+    const box = boxOf(pane);
+    const top = s.store.scrollOf(key);
+    const h = (el.offsetHeight / el.offsetWidth) * it.w;
+    Object.assign(it, tuckIn(it, h, sideOf(key), !!facingOf(key), { top, bottom: top + (box.height / box.width) * UNITS }));
+    poseDom(it);
+  };
   /** A thing whose centre has gone over the facing page goes over to it, in the same change. The page it is on now. */
   const settle = (key: string, it: Item, step: Step): string => {
     const to = facingOf(key);
@@ -334,7 +347,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
       }
       if (a.kind === 'two') {
         if (!a.at.has(e.pointerId)) return;
-        settle(a.key, a.item, a.step);
+        tuck(settle(a.key, a.item, a.step), a.item);
         store.end(a.step);
         // The finger still down does nothing until it lifts too.
         act.current = { kind: 'idle', pids: new Set(a.pids.filter((p) => p !== e.pointerId)) };
@@ -347,9 +360,14 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
         const path = a.path;
         if (e.type === 'pointerup') keepStroke(a.key, a.stroke);
         requestAnimationFrame(() => requestAnimationFrame(() => path.remove()));
-      } else if (a.kind === 'erase' || a.kind === 'turn') store.end(a.step);
-      else if (a.kind === 'move') {
-        if (a.moved) return void store.end(a.step);
+      } else if (a.kind === 'erase' || a.kind === 'turn') {
+        if (a.kind === 'turn') tuck(a.key, a.item);
+        store.end(a.step);
+      } else if (a.kind === 'move') {
+        if (a.moved) {
+          tuck(a.key, a.item);
+          return void store.end(a.step);
+        }
         // A tap: selected already; a second tap soon after writes on a sticky note.
         const now = performance.now();
         if (a.item.kind === 'sticky' && lastTap.current.id === a.item.id && now - lastTap.current.t < 350) {
