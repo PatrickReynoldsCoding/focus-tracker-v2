@@ -110,8 +110,6 @@ export function addPoint(pts: Pt[], p: Pt, min = 2.5, span: Span = PAGE): boolea
   pts.push([r1(Math.max(span[0], Math.min(span[1], p[0]))), r1(Math.max(0, Math.min(LIMITS.maxY, p[1])))]);
   return true;
 }
-/** A highlighter keeps close to the line it started on (a quarter of the way to the pointer). */
-export const steadyHighlight = (first: Pt, p: Pt): Pt => [p[0], first[1] + (p[1] - first[1]) * 0.25];
 
 /** A smooth SVG path through the points: quadratic curves through the midpoints. */
 export function pathD(pts: Pt[]): string {

@@ -34,7 +34,6 @@ import {
   PEN_W,
   PENS,
   startWidth,
-  steadyHighlight,
   STICKIES,
   tilt,
   toUnits,
@@ -290,7 +289,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
         let grew = false;
         for (const ce of evs.length ? evs : [e]) {
           const p = unitsAt(s, a.key, ce.clientX, ce.clientY);
-          if (p) grew = addPoint(a.stroke.pts, a.stroke.kind === 'hl' ? steadyHighlight(a.stroke.pts[0], p) : p, 2.5, spanOf(a.key)) || grew;
+          if (p) grew = addPoint(a.stroke.pts, p, 2.5, spanOf(a.key)) || grew;
         }
         if (grew) a.path.setAttribute('d', pathD(a.stroke.pts));
         // A very long stroke is kept as several (the server takes up to 2000 points in one).

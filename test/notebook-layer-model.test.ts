@@ -19,7 +19,6 @@ import {
   roomFor,
   shrinkTries,
   snapAngle,
-  steadyHighlight,
   toScreen,
   toUnits,
   touchesStroke,
@@ -61,9 +60,6 @@ describe('ink', () => {
     expect(pathD([[0, 0]])).toBe('M0 0l0.1 0');
     expect(pathD([[0, 0], [10, 0]])).toBe('M0 0L10 0');
     expect(pathD([[0, 0], [10, 10], [20, 0]])).toBe('M0 0Q10 10 15 5L20 0');
-  });
-  it('keeps a highlighter near the line it started on', () => {
-    expect(steadyHighlight([0, 100], [300, 200])).toEqual([300, 125]);
   });
   it('rubs out a stroke the eraser touches, and not one it misses', () => {
     const s = { id: 'a', kind: 'pen' as const, c: 'ink' as const, w: 4, pts: [[0, 0], [100, 0]] as Pt[] };
