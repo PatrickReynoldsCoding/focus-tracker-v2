@@ -5,6 +5,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { useFileTypes, type FileItem } from '../../core/registry';
 import type { Section } from './model';
+import type { Face } from './Pages';
 import { SectionChip } from './Sections';
 
 export type TocEntry =
@@ -12,20 +13,16 @@ export type TocEntry =
   | { kind: 'section'; face: number; section: Section }
   | { kind: 'page'; face: number; file: FileItem; num: number; inSection: boolean };
 
-/** The rows in book order; `face` is the face's index in the book (0 is Contents). A section's
- *  heading goes to the face `faceOf` gives it. */
-export function tocEntries(pages: FileItem[], sections: Section[], faceOf: (s: Section) => number): TocEntry[] {
-  const out: TocEntry[] = [{ kind: 'contents', face: 0 }];
-  let si = 0;
-  const headings = (i: number) => {
-    while (si < sections.length && sections[si].first === i) out.push({ kind: 'section', face: faceOf(sections[si]), section: sections[si++] });
-  };
-  pages.forEach((file, i) => {
-    headings(i);
-    out.push({ kind: 'page', face: i + 1, file, num: i + 1, inSection: si > 0 });
+/** The rows in book order, one for each face but the New page; `face` is the face's index in the
+ *  book (0 is Contents). A section's heading is its divider. */
+export function tocEntries(faces: Face[]): TocEntry[] {
+  let inSection = false;
+  return faces.flatMap((f, face): TocEntry[] => {
+    if (f.kind === 'contents') return [{ kind: 'contents', face }];
+    if (f.kind === 'divider') return (inSection = true), [{ kind: 'section', face, section: f.section }];
+    if (f.kind === 'page') return [{ kind: 'page', face, file: f.file, num: f.num, inSection }];
+    return [];
   });
-  headings(pages.length);
-  return out;
 }
 
 export function TocPopup({ name, entries, shown, onPick, onClose, onSection, onMove, onNewSection }: {
