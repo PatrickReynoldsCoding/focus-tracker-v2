@@ -8,7 +8,7 @@
 // The leaves are moved by hand (classes and styles set on the elements), not by re-rendering, so
 // a riffle through many pages stays smooth; the render only draws what is on each face.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { change, post } from '../../core/api';
+import { change, localStorageGet, localStorageSet, post } from '../../core/api';
 import { useFileTypes, type FileItem } from '../../core/registry';
 import { Loading, useData } from '../../core/ui';
 import { coverStyle } from './Cover';
@@ -21,53 +21,43 @@ import { RollHub, RollsOver, useRolled, type PageCtl } from './Roll';
 import { rollGeometry } from './roll-model';
 
 const PERSPECTIVE = 2400;
+/** The controls hidden (a dot brings them back), kept on this device. */
+const BARE_KEY = 'ft.nb.bare';
 const SPIN_LIMIT = 12; // a riffle animates at most this many leaves; the rest turn at once
 const reduced = reducedMotion;
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
-// Fitting the book to the screen (D79). Pages keep an A5 shape (1 : 1.41) when there is room; on
-// tall phones they grow taller (to 1 : 1.75), on short screens squarer (to 1 : 1.15). Two pages
-// show when the screen is wider than tall and each can be 280px wide; then the book fills the
-// height and the controls float at the sides (`float`), with a slim slider strip below (`strip`).
+// Fitting the book to the screen (D79). The book reaches the window's top and bottom edges, and
+// the controls float over it (owner, step 5). Two pages show when the screen is wider than tall and
+// each can be 280px wide: they keep an A5 shape (1 : 1.41) with the full height, squarer on short
+// screens (to 1 : 1.15), narrower when the width runs out. Otherwise one page fills the window,
+// edge to edge: as wide as the screen and as tall (a long note rolls, so any shape will do).
 const HOME = 1.41;
-const TALL = 1.75;
 const SQUARE = 1.15;
 const COMFY = 360;
 const MIN_TWO = 280;
-/** Room kept under the book for the tool tray (Scrapbook.tsx). */
-const TRAY = 62;
+/** Paper margin above and below two pages (the cover board shows 7px of it). */
+const MARGIN = 8;
+/** Room beside two pages for their edges and the cover. */
+const SIDE = 24;
 /** With a drawing tool, a page turns only from this strip along its outer edge. */
 export const TURN_EDGE = 40;
-type Mode = { double: boolean; pw: number; ph: number; float: boolean; strip: number; short: boolean };
-function measure(): Mode {
-  const W = innerWidth;
-  const H = innerHeight;
-  const short = H < 520;
-  const fit = (two: boolean): Mode => {
-    const c = two || short ? { top: 0, bottom: two && !short ? TRAY + 4 : TRAY, side: 68, vgap: 30 } : { top: 64, bottom: 72 + TRAY, side: 14, vgap: 30 };
-    const n = two ? 2 : 1;
-    const wmax = (W - 2 * c.side - (two ? 20 : 12)) / n;
-    const ah = H - c.top - c.bottom - c.vgap;
-    const cap = two ? Infinity : 700;
-    let pw = Math.min(cap, wmax, ah / HOME);
-    let ph: number;
-    if (pw >= COMFY) ph = pw * HOME;
-    else {
-      pw = Math.min(cap, wmax, Math.max(pw, Math.min(COMFY, ah / SQUARE)));
-      ph = Math.min(ah, pw * HOME);
-    }
-    if (pw >= wmax - 1) ph = Math.min(ah, pw * TALL);
-    return { double: two, pw: Math.max(140, Math.floor(pw)), ph: Math.max(190, Math.floor(ph)), float: two || short, strip: c.bottom, short };
-  };
-  const two = W > H ? fit(true) : null;
-  return two && two.pw >= MIN_TWO ? two : fit(false);
+type Mode = { double: boolean; pw: number; ph: number };
+export function fitBook(W: number, H: number): Mode {
+  if (W > H) {
+    const ph = H - 2 * MARGIN;
+    const pw = Math.min((W - 2 * SIDE - 20) / 2, Math.max(ph / HOME, Math.min(COMFY, ph / SQUARE)));
+    if (pw >= MIN_TWO) return { double: true, pw: Math.floor(pw), ph: Math.floor(ph) };
+  }
+  return { double: false, pw: Math.floor(W), ph: Math.floor(H) };
 }
+const measure = () => fitBook(innerWidth, innerHeight);
 function useMode(): Mode {
   const [m, setM] = useState(measure);
   useEffect(() => {
     const on = () => setM((old) => {
       const n = measure();
-      return n.double === old.double && n.pw === old.pw && n.ph === old.ph && n.float === old.float ? old : n;
+      return n.double === old.double && n.pw === old.pw && n.ph === old.ph ? old : n;
     });
     addEventListener('resize', on);
     return () => removeEventListener('resize', on);
@@ -110,6 +100,12 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   const store = useMemo(() => new LayerStore(notebook.id), [notebook.id]);
   const scrap = useScrap(store);
   useScrapKeys(scrap);
+  const [bare, setBareState] = useState(() => localStorageGet(BARE_KEY) === '1');
+  const setBare = (on: boolean) => {
+    setBareState(on);
+    localStorageSet(BARE_KEY, on ? '1' : '0');
+    if (on) scrap.setPocket(false);
+  };
   const hub = useMemo(() => new RollHub(), []);
   hub.putDownAt = scrap.putDownAt;
   const rolled = useRolled(hub);
@@ -428,6 +424,8 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     if (done) show(cur.current + (d.fwd ? 1 : -1));
   };
 
+  // The ‹ › buttons lie over the pages' edges: a swipe that starts on one turns the page too.
+  const swipeFrom = { onPointerDown: onDown, onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: onUp, onClickCapture: (e: MouseEvent) => swallowClick(e) };
   // A drag that began on a button is a page turn, not a press.
   const swallowClick = (e: MouseEvent) => {
     if (performance.now() - dragEnded.current < 400) (e.stopPropagation(), e.preventDefault());
@@ -527,15 +525,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     );
 
   return (
-    <div class={`nb-scene ${mode.float ? 'float' : ''} ${mode.short ? 'short' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--strip: ${mode.strip}px; --turn-edge: ${TURN_EDGE}px`}>
-      <header class="nb-bar">
-        <button type="button" class="nb-close" onClick={close} aria-label={`Close ${notebook.name}`}>
-          ← <span class="nb-close-name">{notebook.name}</span>
-        </button>
-        <span class="nb-where" aria-live="polite">
-          {where}
-        </span>
-      </header>
+    <div class={`nb-scene ${mode.double ? 'two' : 'one'} ${bare ? 'nb-bare' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--turn-edge: ${TURN_EDGE}px`}>
       <div class="nb-stage">
         <div class={`nb-wrap ${mode.double ? 'two' : 'one'}`} ref={wrapEl} style={`--pw: ${mode.pw}px; --ph: ${mode.ph}px; --roll-r: ${geo.R}px; --roll-zone: ${geo.zone}px; ${coverStyle(notebook)}`}>
           <div class="nb-book" ref={bookEl} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={swallowClick}>
@@ -557,17 +547,36 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
           <LayerOverlay s={scrap} panes={panes} double={mode.double} rolled={rolled} />
         </div>
       </div>
-      <footer class="nb-ctl">
-        <button type="button" class="nb-turn prev" onClick={() => turnTo(cur.current - 1)} disabled={spread <= 1} aria-label="Previous page">
-          ‹
+      {/* The controls float over the book; ◌ hides them all but a dot that brings them back. */}
+      <header class="nb-bar nb-chrome-ui">
+        <button type="button" class="nb-close nb-glass" onClick={close} aria-label={`Close ${notebook.name}`}>
+          ← <span class="nb-close-name">{notebook.name}</span>
         </button>
-        <input type="range" min={1} max={Math.max(1, max)} value={Math.max(1, spread)} aria-label="Riffle through the pages" onInput={(e) => turnTo(Number((e.target as HTMLInputElement).value), true)} />
-        <button type="button" class="nb-turn next" onClick={() => turnTo(cur.current + 1)} disabled={spread >= max} aria-label="Next page">
-          ›
+        <span class="nb-riffle nb-glass">
+          <input type="range" min={1} max={Math.max(1, max)} value={Math.max(1, spread)} aria-label="Riffle through the pages" onInput={(e) => turnTo(Number((e.target as HTMLInputElement).value), true)} />
+        </span>
+        <span class="nb-where nb-glass" aria-live="polite">
+          {where}
+        </span>
+        <button type="button" class="nb-hide nb-glass" onClick={() => setBare(true)} aria-label="Hide the controls" title="Hide the controls">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7-.4 1-1.2 2.3-2.4 3.5M6.6 6.6C4.4 8 2.8 10.1 2 12c1 2.5 5 7 10 7 1.8 0 3.4-.6 4.8-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+          </svg>
         </button>
-      </footer>
-      {spread > 0 && <ToolTray s={scrap} />}
+      </header>
+      <button type="button" class="nb-turn prev nb-glass nb-chrome-ui" {...swipeFrom} onClick={() => turnTo(cur.current - 1)} disabled={spread <= 1} aria-label="Previous page">
+        ‹
+      </button>
+      <button type="button" class="nb-turn next nb-glass nb-chrome-ui" {...swipeFrom} onClick={() => turnTo(cur.current + 1)} disabled={spread >= max} aria-label="Next page">
+        ›
+      </button>
+      {spread > 0 && !bare && <ToolTray s={scrap} />}
       <Pocket s={scrap} />
+      {bare && (
+        <button type="button" class="nb-show" onClick={() => setBare(false)} aria-label="Show the controls" title="Show the controls">
+          <span />
+        </button>
+      )}
     </div>
   );
 }

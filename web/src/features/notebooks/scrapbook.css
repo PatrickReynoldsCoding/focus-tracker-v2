@@ -62,9 +62,9 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 .nb-sw::before { content: ''; display: block; width: 24px; height: 24px; margin: auto; border-radius: 50%; border: 2px solid var(--nb-photo); background: var(--sticky); box-shadow: 0 1px 4px var(--nb-shade-deep); }
 .nb-sw.on::before { outline: 2px solid var(--nb-handle); outline-offset: 1px; }
 
-/* ---------- the tool tray: slim, at the bottom ---------- */
+/* ---------- the tool tray: slim, floating over the foot of the book ---------- */
 .nb-tray-wrap { position: absolute; z-index: 9900; left: 50%; bottom: calc(4px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 6px; transform: translateX(-50%); }
-.nb-tray, .nb-inks { display: flex; align-items: center; gap: 2px; padding: 6px; border-radius: 18px; background: var(--nb-tray); color: var(--nb-tray-ink); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 10px 30px var(--nb-shade); }
+.nb-tray, .nb-inks { display: flex; align-items: center; gap: 2px; padding: 6px; border: 1px solid var(--nb-glass-line); border-radius: 18px; background: linear-gradient(var(--nb-glass), var(--nb-glass)), var(--nb-dim); color: var(--nb-tray-ink); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 10px 30px var(--nb-shade); }
 .nb-inks { position: absolute; bottom: calc(100% + 6px); padding: 4px; border-radius: 14px; }
 .nb-tray button, .nb-inks button { display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; cursor: pointer; }
 .nb-tray button.on { background: var(--nb-tray-on); color: var(--nb-tray-on-ink); }
@@ -88,7 +88,7 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 }
 
 /* ---------- the pocket: pictures and sticky-note pads, sliding out from the left ---------- */
-.nb-pocket { position: absolute; z-index: 9880; left: 0; top: 0; bottom: 0; width: min(240px, 70vw); padding: calc(12px + env(safe-area-inset-top)) 14px 96px calc(14px + env(safe-area-inset-left)); overflow-y: auto; overscroll-behavior: contain; color: var(--nb-pocket-ink); background: linear-gradient(90deg, var(--nb-pocket), var(--nb-pocket-hi)); box-shadow: 8px 0 24px var(--nb-shade); transform: translateX(-105%); transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.nb-pocket { position: absolute; z-index: 9880; left: 0; top: 0; bottom: 0; width: min(240px, 70vw); padding: calc(12px + env(safe-area-inset-top)) 14px 96px calc(14px + env(safe-area-inset-left)); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; color: var(--nb-pocket-ink); background: linear-gradient(90deg, var(--nb-pocket), var(--nb-pocket-hi)); box-shadow: 8px 0 24px var(--nb-shade); transform: translateX(-105%); transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.25, 1); }
 .nb-pocket.open { transform: none; }
 .nb-pocket-head { display: flex; align-items: center; justify-content: space-between; }
 .nb-pocket h4 { margin: 4px 0 8px; font: 700 13px system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.8; }
@@ -112,15 +112,9 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 @keyframes nb-peel { from { transform: translate(-50%, -50%) perspective(400px) rotateX(-35deg); } }
 .nb-ghost-sticky { aspect-ratio: 1; background: linear-gradient(180deg, var(--nb-shine), transparent 22%), var(--sticky); }
 
-/* the layout: the tray sits under the book */
-.nb-scene:not(.float) .nb-ctl { padding-bottom: calc(14px + 62px); }
-.nb-scene.float .nb-ctl input { width: max(0px, min(320px, 38vw, calc(50vw - 305px))); }
-.nb-scene.short .nb-ctl input { display: none; }
-
 @media (prefers-reduced-motion: reduce) {
   .nb-item.drop, .nb-ghost.peel { animation: none; }
   .nb-pocket, .nb-ghost.back { transition: none; }
 }
 textarea.nb-sticky-txt:focus-visible { outline: none; }
-/* one page (a phone): the ink colours sit over the slider while drawing */
-.nb-scene.drawing:not(.float) .nb-ctl input { visibility: hidden; }
+
