@@ -55,8 +55,9 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 /* ---------- the overlay: the open pages' layers above the ribbon (z 9800), while the book is at rest ---------- */
 .nb-over { position: absolute; inset: 0; z-index: 9850; pointer-events: none; }
 .nb-scene.nb-moving .nb-over, .nb-book.closed ~ .nb-over { visibility: hidden; }
-/* the copy inside the leaf hides while the overlay draws that page, and shows while it turns */
-.nb-scene:not(.nb-moving) .nb-ll.nb-on { visibility: hidden; }
+/* the copy inside the leaf hides while the overlay draws that page, and shows while it turns
+   (nb-leafy comes two frames before nb-moving and goes two frames after it: Book.tsx) */
+.nb-scene:not(.nb-leafy) .nb-ll.nb-on { visibility: hidden; }
 .nb-pane { position: absolute; top: 0; height: 100%; left: 0; width: 100%; container-type: inline-size; }
 .nb-over.two .nb-pane.l { width: 50%; }
 .nb-over.two .nb-pane.r { left: 50%; width: 50%; }

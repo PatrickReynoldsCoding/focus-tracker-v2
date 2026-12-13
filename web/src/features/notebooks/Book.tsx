@@ -204,15 +204,31 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   }, [store]);
 
   // While leaves move, the open pages' layers turn with their pages (drawn in the leaves); at rest
-  // they are drawn in the overlay above the ribbon (nb-moving: CSS swaps the two).
+  // they are drawn in the overlay above the ribbon. CSS swaps the two: nb-leafy shows the copies in
+  // the leaves, nb-moving hides the overlay. The copy that comes in shows two frames before the
+  // other goes, so an Android WebView that paints it late never shows a frame with neither
+  // (stickies, ink and rolls blinked out as a turn started and ended).
   const restAt = useRef(0);
   const restTimer = useRef(0);
+  const turningLayers = useRef(false);
+  const twoFrames = (f: () => void) => requestAnimationFrame(() => requestAnimationFrame(f));
+  const layersTurn = () => {
+    if (turningLayers.current) return;
+    turningLayers.current = true;
+    sceneEl.current?.classList.add('nb-leafy');
+    twoFrames(() => turningLayers.current && sceneEl.current?.classList.add('nb-moving'));
+  };
+  const layersRest = () => {
+    turningLayers.current = false;
+    sceneEl.current?.classList.remove('nb-moving');
+    twoFrames(() => !turningLayers.current && sceneEl.current?.classList.remove('nb-leafy'));
+  };
   const moving = (ms: number, fresh = false) => {
     const until = performance.now() + ms;
     restAt.current = fresh ? until : Math.max(restAt.current, until);
-    sceneEl.current?.classList.add('nb-moving');
+    layersTurn();
     clearTimeout(restTimer.current);
-    restTimer.current = window.setTimeout(() => sceneEl.current?.classList.remove('nb-moving'), restAt.current - performance.now());
+    restTimer.current = window.setTimeout(layersRest, restAt.current - performance.now());
   };
 
   const kick = useRef<(dir: number) => void>(() => {});

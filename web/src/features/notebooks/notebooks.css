@@ -162,7 +162,7 @@ html[data-theme='eink'] .nb-cover, html[data-theme='eink'] .nb-mini { border: 2p
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: radial-gradient(ellipse at 50% 42%, var(--nb-desk-hi), var(--nb-desk));
+  background: radial-gradient(ellipse at 50% 42%, var(--nb-desk-hi), var(--nb-desk)), var(--nb-desk);
   color: var(--nb-on-desk);
   overflow: hidden;
   animation: nb-in 0.35s ease-out;
@@ -171,6 +171,12 @@ html[data-theme='eink'] .nb-cover, html[data-theme='eink'] .nb-mini { border: 2p
   overscroll-behavior: none;
 }
 .nb-scene.leaving { opacity: 0; transition: opacity 0.25s; }
+/* An Android WebView can drop the desk's layer for a frame as a page turn starts or ends: the
+   page behind it is the desk colour while the book is open, so that frame is not a white flash.
+   The floating controls keep layers of their own, so they do not blink out when turning starts
+   or stops either. */
+html:has(.nb-scene:not(.leaving)), html:has(.nb-scene:not(.leaving)) body { background: var(--nb-desk); }
+.nb-bar, .nb-turn, .nb-show, .nb-tray-wrap { will-change: transform; }
 @keyframes nb-in { from { opacity: 0; } }
 .nb-stage { display: grid; place-items: center; min-height: 0; }
 /* The controls float over the book (owner, step 5) on smoky glass, readable over paper and desk;
