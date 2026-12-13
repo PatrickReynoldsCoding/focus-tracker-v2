@@ -12,15 +12,17 @@ const UNDO_LIMIT = 100;
 
 type Entry = { layer: Layer; base: string | null | undefined; rev: number; saved: number; timer?: number; sending?: boolean };
 type Step = { before: Map<string, string> };
-/** Where a page's content has scrolled to, in page units (long pages, D79): the layer moves with it.
- *  Nothing scrolls yet; the page's scroll style will set it with `setScroll`. */
-type Scrolls = Map<string, number>;
+/** Where a page's content has scrolled to, in page units (long pages rolled up, D79 step 5): the
+ *  layer moves with it, and shows only in `clip` (page px from the top: the flat part of the paper). */
+type Scroll = { y: number; clip: [number, number] | null };
+type ScrollFn = (y: number, clip: [number, number] | null) => void;
 
 export class LayerStore {
   private entries = new Map<string, Entry>();
   private subs = new Set<(key: string | null) => void>();
   private undoSteps: Step[] = [];
-  private scrolls: Scrolls = new Map();
+  private scrolls = new Map<string, Scroll>();
+  private scrollFns = new Map<string, Set<ScrollFn>>();
   private warned = false;
   loaded = false;
 
@@ -55,12 +57,23 @@ export class LayerStore {
   }
 
   scrollOf(key: string): number {
-    return this.scrolls.get(key) ?? 0;
+    return this.scrolls.get(key)?.y ?? 0;
   }
-  /** The seam for long pages: the page's content scrolled to `y` (page units). */
-  setScroll(key: string, y: number) {
-    this.scrolls.set(key, y);
-    this.notify(key);
+  clipOf(key: string): [number, number] | null {
+    return this.scrolls.get(key)?.clip ?? null;
+  }
+  /** A long page's content scrolled to `y` (page units), showing only within `clip`. Called every
+   *  frame while the paper moves, so the layers drawn for the page are moved straight in the page
+   *  (`onScroll`), not re-rendered. */
+  setScroll(key: string, y: number, clip: [number, number] | null = null) {
+    this.scrolls.set(key, { y, clip });
+    for (const fn of this.scrollFns.get(key) ?? []) fn(y, clip);
+  }
+  onScroll(key: string, fn: ScrollFn): () => void {
+    let set = this.scrollFns.get(key);
+    if (!set) this.scrollFns.set(key, (set = new Set()));
+    set.add(fn);
+    return () => set!.delete(fn);
   }
 
   /** Start a change of these pages (more can join with `join`); `end` keeps it as one undo step. */
