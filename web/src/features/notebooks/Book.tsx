@@ -21,6 +21,7 @@ import { LayerOverlay, LeafLayer, Pocket, ToolTray, useScrap, useScrapKeys, type
 import { forgetFace, keepRibbon, leaveBook, reducedMotion, rememberFace, resumeFace, ribbonFace, ribbonOf, RIBBON_CONTENTS, sameRibbon, takeFlight, type Book } from './model';
 import { FaceContent, paperOf, type Face } from './Pages';
 import { RollHub, RollsOver, useRolled, type PageCtl } from './Roll';
+import { TocPopup, tocEntries } from './Toc';
 import { rollGeometry } from './roll-model';
 
 const PERSPECTIVE = 2400;
@@ -259,6 +260,13 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
       l.classList.remove('flipping');
       l.style.zIndex = zOf(i, l.classList.contains('turned'));
     }, t * 1000 + 40);
+  };
+  // The Contents button's list of pages; Esc, a tap outside or the button again close it.
+  const [toc, setToc] = useState(false);
+  const tocBtn = useRef<HTMLButtonElement>(null);
+  const closeToc = () => {
+    setToc(false);
+    tocBtn.current?.focus();
   };
   const turnRef = useRef<(target: number, fast?: boolean) => void>(() => {});
   const turnTo = (target: number, fast = false) => {
@@ -530,6 +538,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     let acc = 0;
     let last = 0;
     const wheel = (e: WheelEvent) => {
+      if (toc) return;
       e.preventDefault();
       // Up and down over a long page scrolls its paper.
       if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
@@ -546,6 +555,12 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
       }
     };
     const key = (e: KeyboardEvent) => {
+      // With the list of pages open, Esc closes it (not the book) and the list has the other keys.
+      if (toc) {
+        if (e.key !== 'Escape') return;
+        closeToc();
+        return e.preventDefault();
+      }
       if ((e.target as HTMLElement).closest('input, textarea, select, dialog')) return;
       const go = ({ ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 } as Record<string, number>)[e.key];
       if (go) turnTo(cur.current + go);
@@ -684,12 +699,24 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
         <span class="nb-riffle nb-glass">
           <input type="range" min={1} max={Math.max(1, max)} value={Math.max(1, spread)} aria-label="Riffle through the pages" onInput={(e) => turnTo(Number((e.target as HTMLInputElement).value), true)} />
         </span>
-        <button type="button" class="nb-contents-btn nb-glass" onClick={() => turnTo(1)} disabled={spread === 1} aria-label="Contents" title="Contents">
+        <button type="button" class="nb-contents-btn nb-glass" ref={tocBtn} onClick={() => (toc ? closeToc() : setToc(true))} aria-label="Contents" title="Contents" aria-haspopup="dialog" aria-expanded={toc}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
           </svg>
         </button>
       </header>
+      {toc && (
+        <TocPopup
+          name={notebook.name}
+          entries={tocEntries(pages)}
+          shown={shownFaces}
+          onPick={(f) => {
+            setToc(false);
+            turnTo(spreadOf(f), true);
+          }}
+          onClose={closeToc}
+        />
+      )}
       <button type="button" class="nb-turn prev nb-glass nb-chrome-ui" {...swipeFrom} onClick={() => turnTo(cur.current - 1)} disabled={spread <= 1} aria-label="Previous page">
         ‹
       </button>
