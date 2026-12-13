@@ -10,11 +10,25 @@ type CoverLook = { name: string; color: string; material: string; pages?: number
 
 export const coverStyle = (c: { color: string }) => `--cover: var(--nb-${c.color}, var(--nb-green))`;
 
+const LABEL_CHARS = 8;
+const LABEL_FLOOR = 0.6;
+const LABEL_MAX_WORD = 14;
+
+/** A cover label breaks only between words: a long word shrinks the label's writing, and a very long one is cut with an ellipsis. */
+export const labelText = (name: string) =>
+  name.replace(/\S+/g, (w) => (w.length > LABEL_MAX_WORD ? `${w.slice(0, LABEL_MAX_WORD - 1)}…` : w));
+export const labelFit = (name: string) => {
+  const longest = Math.min(LABEL_MAX_WORD, Math.max(1, ...name.split(/\s+/).map((w) => w.length)));
+  return Math.max(LABEL_FLOOR, Math.min(1, LABEL_CHARS / longest)).toFixed(2);
+};
+
 /** A notebook's cover. `size`: s (a phone's shelf), m (shelves and the desk), l (the dialog's preview). */
 export function Cover({ nb, size = 'm', onOpen, label, hidden }: { nb: CoverLook; size?: 's' | 'm' | 'l'; onOpen?: (cover: HTMLElement) => void; label?: string; hidden?: boolean }) {
   const inner = (
     <>
-      <span class="nb-label">{nb.name}</span>
+      <span class="nb-label" style={`--fit: ${labelFit(nb.name)}`}>
+        {labelText(nb.name)}
+      </span>
       <span class="nb-band" aria-hidden="true" />
       {nb.pages !== undefined && <span class="nb-count">{pagesLabel(nb.pages)}</span>}
     </>
