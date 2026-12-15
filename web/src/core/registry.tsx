@@ -297,12 +297,13 @@ const editors: EditorDef[] = [];
 export const registerMarkdownEditor = (e: EditorDef) => add(editors, e);
 export const useMarkdownEditor = (): EditorDef | undefined => visible(editors, useFlags())[0];
 
-/** Panels by place: 'today', 'project', 'projects' (the Projects tab), 'card' (sections of the card dialog), 'card-tile' (marks on a board card), 'focus' / 'focus-head' (inside Today's focus card), 'settings', 'habits' (top of the Habits tab). */
+/** Panels by place: 'today', 'project', 'projects' (the Projects tab), 'card' (sections of the card dialog), 'card-tile' (marks on a board card), 'card-under' (a line under an item's text everywhere items are drawn), 'focus' / 'focus-head' (inside Today's focus card), 'settings', 'habits' (top of the Habits tab). */
 export function registerPanel(place: 'today', p: PanelDef<TodayPanelProps>): void;
 export function registerPanel(place: 'project', p: PanelDef<ProjectPanelProps>): void;
 export function registerPanel(place: 'projects', p: PanelDef<ProjectsPanelProps>): void;
 export function registerPanel(place: 'card', p: PanelDef<CardSectionProps>): void;
 export function registerPanel(place: 'card-tile', p: PanelDef<CardTileProps>): void;
+export function registerPanel(place: 'card-under', p: PanelDef<CardTileProps>): void;
 export function registerPanel(place: 'focus' | 'focus-head', p: PanelDef<FocusBarProps>): void;
 export function registerPanel(place: 'settings', p: PanelDef<SettingsSectionProps>): void;
 export function registerPanel(place: 'habits', p: PanelDef<HabitsSectionProps>): void;
@@ -529,6 +530,23 @@ export interface FileAddonDef {
   /** A filter of the Files tab: a query parameter of GET /api/files and its control, drawn under the type chips. */
   filter?: { param: string; component: ComponentType<{ value: string; onChange: (v: string) => void }> };
 }
+/** A line in an item's ⋯ menu (a plain list's items have one), with the dialog it opens: given the
+ *  item, `update` to show what changed on screen at once, and `onClose`. */
+export interface CardMenuItemDef {
+  id: string;
+  order: number;
+  feature?: string;
+  label: string;
+  icon: ComponentChildren;
+  dialog: ComponentType<{ card: any; update: (fields: Record<string, unknown>) => void; onClose: () => void }>;
+}
+const cardMenuItems: CardMenuItemDef[] = [];
+export const registerCardMenuItem = (d: CardMenuItemDef) => add(cardMenuItems, d);
+/** The item menu lines whose flag is on, in order. */
+export function useCardMenuItems(): CardMenuItemDef[] {
+  return visible(cardMenuItems, useFlags()).sort((a, b) => a.order - b.order);
+}
+
 const fileAddons: FileAddonDef[] = [];
 export const registerFileAddon = (d: FileAddonDef) => add(fileAddons, d);
 /** The file addons whose flag is on, in order. */

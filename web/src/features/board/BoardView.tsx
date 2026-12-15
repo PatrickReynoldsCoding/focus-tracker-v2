@@ -57,6 +57,7 @@ function CardTile({ b, c, onOpen }: { b: BoardCtx; c: Card; onOpen: (c: Card) =>
           <Linkify text={c.title} />
         </span>
         {preview && <span class="kcard-note">{preview}</span>}
+        <Panels<CardTileProps> place="card-under" props={{ card: c }} />
       </span>
       {c.note && !preview && (
         <span class="note-dot" aria-label="Has a note">

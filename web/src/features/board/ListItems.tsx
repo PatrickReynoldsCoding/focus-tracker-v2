@@ -8,9 +8,9 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Menu, MenuItem } from '../../core/menu';
 import { tidyLinks } from '../../core/links';
-import { Panels } from '../../core/registry';
+import { Panels, useCardMenuItems, type CardMenuItemDef, type CardTileProps } from '../../core/registry';
 import { plainPreview } from '../../core/ui';
-import { deleteCard, moveCard, type BoardCtx } from './actions';
+import { cardChanged, deleteCard, moveCard, type BoardCtx } from './actions';
 import { justDragged } from './drag';
 import { useGroupFold } from './memory';
 import './list-look.css';
@@ -63,7 +63,10 @@ function Clamped({ children, watch }: { children: ComponentChildren; watch: stri
 
 function ItemMenu({ b, c, groups, onOpen }: { b: BoardCtx; c: Card; groups: Column[]; onOpen: (c: Card) => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [opened, setOpened] = useState<CardMenuItemDef | null>(null);
+  const added = useCardMenuItems();
   const others = groups.filter((g) => g.id !== c.column_id);
+  const Opened = opened?.dialog;
   return (
     <>
       <button class="icon small ll-menu-btn" aria-label={`More for ${c.title}`} aria-haspopup="menu" aria-expanded={!!anchor} onClick={(e) => setAnchor(anchor ? null : (e.currentTarget as HTMLElement))}>
@@ -74,6 +77,11 @@ function ItemMenu({ b, c, groups, onOpen }: { b: BoardCtx; c: Card; groups: Colu
           <MenuItem icon="✎" onClick={() => onOpen(c)}>
             Edit
           </MenuItem>
+          {added.map((line) => (
+            <MenuItem key={line.id} icon={line.icon} onClick={() => setOpened(line)}>
+              {line.label}
+            </MenuItem>
+          ))}
           {others.map((g) => (
             <MenuItem key={g.id} icon="➜" onClick={() => moveCard(b, c.id, g.id, g.cards.length)}>
               Move to {g.name}
@@ -84,6 +92,7 @@ function ItemMenu({ b, c, groups, onOpen }: { b: BoardCtx; c: Card; groups: Colu
           </MenuItem>
         </Menu>
       )}
+      {Opened && <Opened card={c} update={(fields) => cardChanged(b, c, fields)} onClose={() => setOpened(null)} />}
     </>
   );
 }
@@ -103,6 +112,7 @@ export function ListItem({ b, c, groups, onOpen, menu = true, extra }: { b: Boar
           </Clamped>
         )}
         <Chips links={links} />
+        <Panels<CardTileProps> place="card-under" props={{ card: c }} />
       </div>
       {extra}
       {menu && <Panels place="card-extra" props={{ card: c, b, view: 'list' }} />}

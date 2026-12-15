@@ -23,6 +23,7 @@ import { currentSession } from './sessions';
 import { notBlockedSql } from './relations';
 import { buildTodayList } from '../core/today-list';
 import { cardsForDay, notTodayKeys, TODAY_LIST_FLAG, todoListNames, todoListProjects, withListNames } from './today-list';
+import { cardTagsById, withCardTags } from './tags';
 
 export const logEntity: Entity = {
   name: 'log',
@@ -207,7 +208,7 @@ export async function logSession(ctx: Ctx, input: { project_id?: string; date?: 
 export async function today(ctx: Ctx) {
   const day = await ctx.today();
   const withList = await ctx.feature(TODAY_LIST_FLAG);
-  const [focus, rot, session, todos, habits, lists, nudge, cards, todoLists, todoListProject, now] = await Promise.all([
+  const [focus, rot, session, todos, habits, lists, nudge, cards, todoLists, todoListProject, now, tagsByCard] = await Promise.all([
     focusOf(ctx, day),
     rotation(ctx, day),
     currentSession(ctx),
@@ -219,6 +220,7 @@ export async function today(ctx: Ctx) {
     withList ? todoListNames(ctx) : {},
     withList ? todoListProjects(ctx) : {},
     focusNow(ctx),
+    cardTagsById(ctx),
   ]);
   // Subtasks follow their to-do or card here (D57): only a count, they are never rows of their own.
   const subtasks = withList ? await subtaskCounts(ctx, [...todos.map((t) => t.id), ...cards.map((c) => c.id)]) : {};
@@ -234,12 +236,12 @@ export async function today(ctx: Ctx) {
     suggestions: focus ? [] : await suggestions(ctx, day, rot.today.category),
     session,
     pomodoro: await currentPomodoro(ctx),
-    todos,
+    todos: withCardTags(todos, tagsByCard),
     habits,
     lists,
     neglected: nudge,
     // The Today list (flag today-panel) also needs the cards for today and, with several to-do lists, their names.
-    cards,
+    cards: withCardTags(cards, tagsByCard),
     todo_lists: todoLists,
     // A to-do list's project (list id → project id), so a to-do from a project's list says which.
     todo_list_projects: todoListProject,

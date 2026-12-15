@@ -40,6 +40,15 @@ export interface TodayItem {
   project_id?: string | null;
   /** To-dos and cards with subtasks (D57): [done, total]. They follow it here; they are never listed on their own. */
   subtasks?: [number, number];
+  /** To-dos and cards: their own tags (D88), when the data has them. */
+  tags?: TodayTagIn[];
+}
+
+/** A tag on a to-do or card, as /api/today gives it. */
+export interface TodayTagIn {
+  id: string;
+  name: string;
+  color: string | null;
 }
 
 export interface TodayList {
@@ -73,6 +82,7 @@ export interface TodayTodoIn {
   list_id?: string | null;
   list_name?: string | null;
   project_id?: string | null;
+  tags?: TodayTagIn[];
 }
 export interface TodayCardIn {
   id: string;
@@ -85,6 +95,7 @@ export interface TodayCardIn {
   from?: string | null;
   /** A project card in its board's Done column (done there, even if not ticked in the list; D34). */
   in_last?: boolean;
+  tags?: TodayTagIn[];
 }
 
 export function habitItem(h: TodayHabitIn): TodayItem | null {
@@ -123,6 +134,7 @@ export function buildTodayList(day: string, input: { habits?: TodayHabitIn[]; to
       from: t.list_name ?? null,
       list_id: t.list_id ?? null,
       project_id: t.project_id ?? null,
+      ...(t.tags && { tags: t.tags }),
       at: i,
     });
   });
@@ -141,6 +153,7 @@ export function buildTodayList(day: string, input: { habits?: TodayHabitIn[]; to
       from: c.from ?? null,
       list_id: c.list_id ?? null,
       project_id: c.project_id ?? null,
+      ...(c.tags && { tags: c.tags }),
       at: 10000 + i,
     });
   });

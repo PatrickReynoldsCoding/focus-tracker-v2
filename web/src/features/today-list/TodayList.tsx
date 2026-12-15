@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { newId, optimistic, post } from '../../core/api';
-import { ProjectLabel, type TodayPanelProps } from '../../core/registry';
+import { Panels, ProjectLabel, type CardTileProps, type TodayPanelProps } from '../../core/registry';
 import { useFlag } from '../../core/features';
 import { AddInput, fmtDay, go, Linkify, useData } from '../../core/ui';
 import { buildTodayList, type TodayItem, type TodayList as List } from '../../../../src/core/today-list';
@@ -230,6 +230,7 @@ function Name({ x, open }: { x: TodayItem; open: (x: TodayItem) => void }) {
       <span class="tl-title">
         <Linkify text={x.title} />
       </span>
+      <Panels<CardTileProps> place="card-under" props={{ card: x }} />
     </span>
   );
 }

@@ -33,6 +33,7 @@ function Row({ b, c, done, onOpen }: { b: BoardCtx; c: Card; done: boolean; onOp
           <Linkify text={c.title} />
         </span>
         {preview && <span class="ub-note">{preview}</span>}
+        <Panels<CardTileProps> place="card-under" props={{ card: c }} />
       </span>
       <Panels<CardTileProps> place="card-tile" props={{ card: c }} />
       <Panels place="card-extra" props={{ card: c, b, view: 'list' }} />

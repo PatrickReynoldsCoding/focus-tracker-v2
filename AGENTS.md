@@ -45,6 +45,8 @@ Modular first: a feature lives in its own files on the server and in the browser
   - `registerHeaderItem` puts something at the left edge of the header (gets `{ route }`), such as the Back button.
   - `registerPanel('focus', …)` is drawn in Today's focus card under the project's name, `registerPanel('focus-head', …)` in its heading (a small button); both get `{ today, setToday, compact }` (`compact` the phone's short version). The focus queue's Now card and its ⋯ menu use them (D67).
   - `registerPanel('card-tile', …)` is a small mark on a board card, gets `{ card }` (render a component, keep it tiny),
+  - `registerPanel('card-under', …)` is a line under an item's text wherever items are drawn (a board's tiles and rows, a plain list's items, a to-do or list in a panel, the Today list), gets `{ card }` (a Today list row's item there). Tags on items use it (D88).
+  - `registerCardMenuItem` adds a line to an item's ⋯ menu (a plain list's items) with the dialog it opens (gets `{ card, update, onClose }`). Tags… uses it (D88).
   - `registerPanel('card-extra', …)` is something drawn with a board card, inside its row (List view) or tile (Board view), gets `{ card, b, view: 'list' | 'board' }` (`b` the board's `BoardCtx`; inline items sit on the card's first line, a block with `flex: 1 0 100%` wraps under it). Subtasks use it (D57).
   - `registerPanel('list', …)` is a section of a list's page (under its heading), gets `{ list, setList }` (GET /api/lists/:id/full),
   - `tabBadges` (a signal) sets a small count beside a tab's name in the side bar and phone bar.

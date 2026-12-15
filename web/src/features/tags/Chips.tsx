@@ -59,7 +59,22 @@ export function TagChip({ tag, link, onRemove }: { tag: TagOnFile; link?: boolea
  *  out while project labels are on (the label already names the project there). */
 export function FileTagChips({ file, link = true }: { file: FileItem; link?: boolean }) {
   const labels = useFlag('project-labels');
-  const tags = (file.tags ?? []).filter((t: TagOnFile) => !(t.auto && labels));
+  return <TagChipRow tags={(file.tags ?? []).filter((t: TagOnFile) => !(t.auto && labels))} link={link} />;
+}
+
+/** An item's own tags (D88) on a line under its text: chips that are not links (Files does not list
+ *  items). Hidden on a touch screen (CSS), so phones look as before. */
+export function ItemTagChips({ card }: { card: { tags?: TagOnFile[] } }) {
+  if (!card.tags?.length) return null;
+  return (
+    <span class="item-tags">
+      <TagChipRow tags={card.tags} link={false} />
+    </span>
+  );
+}
+
+/** The first two chips, then "+n". */
+function TagChipRow({ tags, link }: { tags: TagOnFile[]; link: boolean }) {
   if (!tags.length) return null;
   const rest = tags.length - SHOWN;
   return (
