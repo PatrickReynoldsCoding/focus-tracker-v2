@@ -1,6 +1,7 @@
 /* Sticky notes over a project page. The page is their frame. */
 .stack.project { position: relative; padding-bottom: 56px; } /* room for + Note under the last panel */
-.sticky-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+/* Above the page header (5) and Today's pill bar (4) on every page, so a note's strip is never hidden under them. */
+.sticky-layer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
 .sticky-wrap { position: absolute; pointer-events: auto; touch-action: pan-x pan-y; }
 .sticky-wrap.moving { z-index: 1; }
 .sticky-wrap.moving .sticky { box-shadow: 0 14px 30px rgb(0 0 0 / 0.25); }
@@ -37,4 +38,3 @@
 /* On Today the frame is the page (Today's pills page); room for ＋ Sticky under the last panel. */
 .pl-page, .lg-page { position: relative; }
 .sticky-fab.today { z-index: 36; }
-.pl-page .sticky-layer, .lg-page .sticky-layer { z-index: 5; } /* above the sticky pill bar (4) */

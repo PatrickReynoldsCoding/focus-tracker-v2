@@ -13,6 +13,8 @@ type Note = { id: string; project_id: string | null; text: string | null; color:
 type Place = { left: number; top: number; w: number; h: number };
 
 const SAVE_MS = 800;
+// How much of a dragged note stays above the window's bottom edge: its strip clears the phone's tab bar, so it can be grabbed again.
+const GRAB_ROOM_PX = 120;
 // Hide / show is per device, and separate for Today and for the project pages.
 const hiddenKey = (projectId: string | null) => (projectId ? 'ft.stickies.hidden' : 'ft.stickies.hidden.today');
 export const stickiesUrl = (projectId: string | null) => `/stickies?project_id=${projectId ? encodeURIComponent(projectId) : 'null'}`;
@@ -199,6 +201,12 @@ export function StickyLayer({ projectId }: { projectId: string | null }) {
     edit(id, { x: round2(clamp((p.left / W) * 100, 0, 100)), y: Math.round(clamp(p.top, 0, LIMITS.y[1])), w: Math.round(p.w), h: Math.round(p.h) }, 0);
   }
 
+  /** The tops (layer pixels) a dragged note may have so it stays in the window: its strip never goes off screen. */
+  function onScreenTops() {
+    const layerTop = layer.current?.getBoundingClientRect().top ?? 0;
+    return { highest: Math.max(0, -layerTop), lowest: Math.max(0, window.innerHeight - layerTop - GRAB_ROOM_PX) };
+  }
+
   function placeOf(el: HTMLElement): Place {
     return { left: el.offsetLeft, top: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
   }
@@ -211,6 +219,7 @@ export function StickyLayer({ projectId }: { projectId: string | null }) {
     const sx = e.clientX;
     const sy = e.clientY;
     const W = width();
+    const tops = onScreenTops();
     let p = start;
     let moved = false;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -222,7 +231,7 @@ export function StickyLayer({ projectId }: { projectId: string | null }) {
       moved = true;
       p =
         how === 'move'
-          ? { ...start, left: clamp(start.left + dx, 0, Math.max(0, W - start.w)), top: Math.max(0, start.top + dy) }
+          ? { ...start, left: clamp(start.left + dx, 0, Math.max(0, W - start.w)), top: clamp(start.top + dy, tops.highest, tops.lowest) }
           : { ...start, w: clamp(start.w + dx, LIMITS.w[0], Math.min(LIMITS.w[1], W - start.left)), h: clamp(start.h + dy, LIMITS.h[0], LIMITS.h[1]) };
       setLive({ id: n.id, ...p });
     };
