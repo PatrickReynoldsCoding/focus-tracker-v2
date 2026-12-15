@@ -14,6 +14,7 @@ import { bad } from '../core/errors';
 import type { Module } from '../core/registry';
 import { create, get, list, move, update } from '../core/store';
 import { addSubtasks, attachSubtasks, needSubtasks, subtasksArg } from './subtasks';
+import { cardTagsById, withCardTags } from './tags';
 
 /** A new project's columns; the last is its fixed Done column (D34). */
 export const DEFAULT_COLUMNS = ['To do', 'Doing', 'Done'];
@@ -204,13 +205,14 @@ export async function columnByName(ctx: Ctx, owner: Owner, name: string): Promis
 /** A board's columns (statuses or groups) with their cards; each card says its status (its column's name). The Done column is last. */
 export async function board(ctx: Ctx, where: { project_id?: string; list_id?: string }) {
   const owner = ownerOf(where);
-  const [cols, cards, sortDone] = await Promise.all([
+  const [cols, cards, sortDone, tagsByCard] = await Promise.all([
     list(ctx, columnsEntity, { where }),
     list(ctx, tasksEntity, { where, limit: 2000 }),
     owner ? hasDoneColumn(ctx, owner) : false,
+    cardTagsById(ctx),
   ]);
   if (sortDone) cols.sort((a, b) => Number(!!a.is_done) - Number(!!b.is_done));
-  const withSubs = await attachSubtasks(ctx, where, cards);
+  const withSubs = withCardTags(await attachSubtasks(ctx, where, cards), tagsByCard);
   return cols.map((c) => ({ ...c, cards: withSubs.filter((t) => t.column_id === c.id).map((t) => ({ ...t, status: c.name })) }));
 }
 

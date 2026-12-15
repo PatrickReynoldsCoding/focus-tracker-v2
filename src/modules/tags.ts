@@ -7,6 +7,10 @@
 // a `tag` filter and tag names in its search through `fileAddons`. Everything goes through the
 // store, so Undo covers it; deleting a file or a tag removes its links in the same step.
 //
+// Items (D82): a list's item, a to-do's item and a project's card are rows of `tasks` and take
+// tags too (type `card`). Boards and Today give each card its own tags (attached on read); a card
+// does not show its project's automatic tag, which every card of a project's board would have.
+//
 // Automatic project tags (D53): every file of a project (and the project and its notes) also has
 // a tag with the project's name, id `project:<project id>`. It is worked out when read (from the
 // file's project_id), never stored, so it follows renames and deletion with no rows to keep; it
@@ -32,6 +36,10 @@ export const NO_TAG = 'none';
 export const AUTO_PREFIX = 'project:';
 /** The kind of row a project's notes are in tag_links (target id: the project's). */
 export const PROJECT_NOTES = 'project-notes';
+/** The kind of row an item of a list or to-do, or a project's card, is in tag_links. */
+export const CARDS = 'tasks';
+/** How callers name an item when tagging it. */
+const CARD_TYPE = 'card';
 const isAuto = (v: unknown) => typeof v === 'string' && v.startsWith(AUTO_PREFIX);
 const autoTag = (p: { id: string; name: string }): TagRow => ({ id: AUTO_PREFIX + p.id, name: p.name, color: null, auto: true, project_id: p.id });
 
@@ -119,15 +127,15 @@ export const tagLinksEntity: Entity = {
 
 // ---------- which files can be tagged ----------
 
-/** Kinds of rows that can carry tags: every file source's row kind, and projects themselves. */
-const taggableKinds = (): Set<string> => new Set([...fileSources().map(rowKindOf), 'projects']);
+/** Kinds of rows that can carry tags: every file source's row kind, projects themselves and items (cards). */
+const taggableKinds = (): Set<string> => new Set([...fileSources().map(rowKindOf), 'projects', CARDS]);
 
-/** A file as callers name it, a file type (note, todo, whiteboard, link, project-note ...) or a kind of row (lists, projects ...), as the kind of row it is. */
+/** A file as callers name it, a file type (note, todo, whiteboard, link, project-note ...), project, card, or a kind of row (lists, projects ...), as the kind of row it is. */
 export function refOf(type: string, id: string): TaggedRef {
   const t = String(type ?? '').trim().toLowerCase();
   const s = fileSources().find((x) => x.type === t);
-  const kind = s ? rowKindOf(s) : t === 'project' ? 'projects' : t;
-  if (!taggableKinds().has(kind)) throw bad(`Cannot tag "${type}". Types: ${fileSources().map((x) => x.type).join(', ')}, project`);
+  const kind = s ? rowKindOf(s) : t === 'project' ? 'projects' : t === CARD_TYPE ? CARDS : t;
+  if (!taggableKinds().has(kind)) throw bad(`Cannot tag "${type}". Types: ${fileSources().map((x) => x.type).join(', ')}, project, ${CARD_TYPE}`);
   if (!id) throw bad('Which file? Give its id');
   return { kind, id };
 }
@@ -164,13 +172,13 @@ async function projectOfTarget(ctx: Ctx, r: TaggedRef): Promise<string | null> {
   return row?.project_id ?? null;
 }
 
-/** The tags on one file: its project's automatic tag first, then its own by name. */
+/** The tags on one file: its project's automatic tag first (not for an item), then its own by name. */
 export async function tagsOf(ctx: Ctx, r: TaggedRef): Promise<TagRow[]> {
   const res = await ctx.db
     .prepare('SELECT t.id, t.name, t.color FROM tag_links l JOIN tags t ON t.id = l.tag_id WHERE l.mode = ? AND l.kind = ? AND l.target_id = ? ORDER BY t.name COLLATE NOCASE')
     .bind(ctx.mode, r.kind, r.id)
     .all<TagRow>();
-  const pid = await projectOfTarget(ctx, r);
+  const pid = r.kind === CARDS ? null : await projectOfTarget(ctx, r);
   const p = pid ? await ctx.db.prepare('SELECT id, name FROM projects WHERE mode = ? AND id = ?').bind(ctx.mode, pid).first<{ id: string; name: string }>() : null;
   return p ? [autoTag(p), ...res.results] : res.results;
 }
@@ -188,6 +196,24 @@ async function allTagged(ctx: Ctx): Promise<Map<string, TagRow[]>> {
     out.get(k)!.push({ id: r.id, name: r.name, color: r.color });
   }
   return out;
+}
+
+/** Every tagged item's own tags, by the item's id (one query); null while tags are off. */
+export async function cardTagsById(ctx: Ctx): Promise<Map<string, TagRow[]> | null> {
+  if (!(await ctx.feature(FLAG))) return null;
+  const res = await ctx.db
+    .prepare('SELECT l.target_id, t.id, t.name, t.color FROM tag_links l JOIN tags t ON t.id = l.tag_id WHERE l.mode = ? AND l.kind = ? ORDER BY t.name COLLATE NOCASE')
+    .bind(ctx.mode, CARDS)
+    .all<TagRow & { target_id: string }>();
+  const tagsByCard = new Map<string, TagRow[]>();
+  for (const { target_id, ...tag } of res.results) tagsByCard.set(target_id, [...(tagsByCard.get(target_id) ?? []), tag]);
+  return tagsByCard;
+}
+
+/** The cards with their own tags (`tags`, empty for none); unchanged while tags are off (null). */
+export function withCardTags<C extends { id: unknown }>(cards: C[], tagsByCard: Map<string, TagRow[]> | null): (C & { tags?: TagRow[] })[] {
+  if (!tagsByCard) return cards;
+  return cards.map((card) => ({ ...card, tags: tagsByCard.get(String(card.id)) ?? [] }));
 }
 
 /** A tag by id or by name (any case). `make`: a name that is not a tag yet becomes one. */
@@ -297,7 +323,7 @@ const filesAddon: FileAddon = {
 // ---------- the module ----------
 
 const setBody = z.object({
-  type: z.string().min(1).describe('The file’s type as list_files gives it (note, todo, list, whiteboard, link, project-note) or project'),
+  type: z.string().min(1).describe('The file’s type as list_files gives it (note, todo, list, whiteboard, link, project-note), project, or card (an item of a list or to-do, or a project’s card)'),
   id: z.string().min(1),
   add: z.array(z.string()).max(50).optional(),
   remove: z.array(z.string()).max(50).optional(),
@@ -305,7 +331,7 @@ const setBody = z.object({
 });
 const tagInput = z.object({ name: z.string().min(1), color: z.enum(TAG_COLOURS).nullable().optional() });
 const fileArgs = {
-  type: z.string().min(1).describe('The file’s type from list_files (note, todo, list, whiteboard, link, project-note), or project'),
+  type: z.string().min(1).describe('The file’s type from list_files (note, todo, list, whiteboard, link, project-note), project, or card (an item of a list or to-do, or a project’s card: its id)'),
   id: z.string().min(1),
   tags: z.array(z.string().min(1)).min(1).max(50).describe('Tag names or ids'),
 };
@@ -318,7 +344,7 @@ export const tagsModule: Module = {
     {
       id: FLAG,
       label: 'Tags',
-      description: 'Free tags on any file (note, list, to-do, whiteboard, link, a project’s notes): chips on Files and Add file, a Tags filter in Files, a tag editor on a file’s page and in its ⋯ menu, and Manage tags. Off: tags are hidden (kept, not deleted).',
+      description: 'Free tags on any file (note, list, to-do, whiteboard, link, a project’s notes) and on items (a list’s or to-do’s items, a project’s cards): chips on Files, Add file and under items, a Tags filter in Files, a tag editor on a file’s page, in its ⋯ menu and in an item’s dialog, and Manage tags. Off: tags are hidden (kept, not deleted).',
       default: true,
     },
   ],
@@ -420,14 +446,14 @@ export const tagsModule: Module = {
     {
       name: 'tag_file',
       description:
-        'Put tags on a file (type and id as list_files gives them; a project’s notes, type project-note, have their own tags). A name that is not a tag yet becomes one. Any file can have several. A project’s automatic tag cannot be added or removed. Answers with the file’s tags.',
+        'Put tags on a file (type and id as list_files gives them; a project’s notes, type project-note, have their own tags) or on an item (type card: an item of a list or to-do, or a project’s card). A name that is not a tag yet becomes one. Any file can have several. A project’s automatic tag cannot be added or removed. Answers with the file’s tags.',
       feature: FLAG,
       input: z.object(fileArgs),
       run: (ctx, a) => setTags(ctx, refOf(a.type, a.id), { add: a.tags }),
     },
     {
       name: 'untag_file',
-      description: 'Take tags off a file (type and id as list_files gives them). Answers with the file’s tags.',
+      description: 'Take tags off a file (type and id as list_files gives them) or an item (type card). Answers with its tags.',
       feature: FLAG,
       input: z.object(fileArgs),
       run: (ctx, a) => setTags(ctx, refOf(a.type, a.id), { remove: a.tags }),

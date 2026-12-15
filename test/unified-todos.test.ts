@@ -168,7 +168,7 @@ describe('the old to-do API over cards', () => {
     const t2 = await call('POST', '/todos', { title: 'Mow', list_id: other.id, day }, m);
     const today = await call('GET', '/today', undefined, m);
     expect(today.todos.map((x: any) => x.title)).toEqual(['Ring the vet', 'Mow']);
-    expect(Object.keys(today.todos[0])).toEqual(TODO_KEYS);
+    expect(Object.keys(today.todos[0])).toEqual([...TODO_KEYS, 'tags']); // Today adds each item's tags (D82)
     expect(today.cards).toEqual([]);
     expect(today.todo_lists).toEqual({ [other.id]: 'Garden' });
     const list = await call('GET', '/today/list', undefined, m);
