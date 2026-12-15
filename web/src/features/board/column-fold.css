@@ -1,9 +1,12 @@
 /* Folded columns in Board view (D89): slim strips at the board's left edge, pinned there while the columns scroll under them. */
+.board.horizontal { --fold-strip-w: 52px; }
+/* A column snaps to just right of the strips, not under them (BoardView sets --folded-count; 12px is the board's gap). */
+.board.horizontal:has(> .fold-left) { scroll-padding-left: calc(var(--folded-count) * var(--fold-strip-w) + 12px); }
 .board.horizontal .fold-left {
   display: flex; flex: none; align-self: stretch; position: sticky; left: 0; z-index: 2;
   border-radius: var(--radius); overflow: hidden; box-shadow: 6px 0 8px -6px var(--line);
 }
-.board.horizontal .column.fold-strip { width: 52px; min-height: 140px; padding: 6px; gap: 0; border-radius: 0; scroll-snap-align: none; }
+.board.horizontal .column.fold-strip { width: var(--fold-strip-w); min-height: 140px; padding: 6px; gap: 0; border-radius: 0; scroll-snap-align: none; }
 .board.horizontal .column.fold-strip + .column.fold-strip { border-left: 1px solid var(--line); }
 .fold-strip-btn {
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: 100%;
