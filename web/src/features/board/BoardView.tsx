@@ -103,14 +103,15 @@ function ColumnView({ b, cols, col, group, onOpen, folded, onUnfold, onFold }: {
 export function BoardView({ b, board, cols, group, onOpen, folded, onUnfold }: { b: BoardCtx; board: string; cols: Column[]; group: string; onOpen: (c: Card) => void; folded: boolean; onUnfold: () => void }) {
   const [foldedIds, setFolded] = useFoldedColumns(board);
   const isFoldedLeft = (c: Column) => c !== b.done && foldedIds.has(c.id);
+  const foldedLeft = cols.filter(isFoldedLeft);
   const add = (
     <div class="column add-column" key="add-column">
       <AddInput placeholder="Add a column" onAdd={(name) => addColumn(b, name)} />
     </div>
   );
   return (
-    <div class="board horizontal">
-      <FoldedColumns b={b} cols={cols.filter(isFoldedLeft)} group={group} onOpen={(c) => setFolded(c.id, false)} />
+    <div class="board horizontal" style={{ '--folded-count': foldedLeft.length }}>
+      <FoldedColumns b={b} cols={foldedLeft} group={group} onOpen={(c) => setFolded(c.id, false)} />
       {cols.filter((c) => !isFoldedLeft(c)).map((c) => [
         // New columns go before the Done column, so the box to add one sits there.
         c === b.done ? add : null,
