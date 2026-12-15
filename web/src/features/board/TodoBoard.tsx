@@ -94,7 +94,7 @@ export function TodoBoard({
         )}
       </div>
       {view === 'board' ? (
-        <BoardView b={b} cols={cols} group={group} onOpen={(c) => setOpen(c.id)} folded={folded} onUnfold={() => fold(false)} />
+        <BoardView b={b} board={boardId} cols={cols} group={group} onOpen={(c) => setOpen(c.id)} folded={folded} onUnfold={() => fold(false)} />
       ) : (
         <ListView b={b} cols={cols} group={group} onOpen={(c) => setOpen(c.id)} folded={folded} onFold={fold} />
       )}
