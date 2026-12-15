@@ -8,6 +8,7 @@
 
 import { useRef, useState } from 'preact/hooks';
 import { change, post } from '../../core/api';
+import { Panels, type CardTileProps } from '../../core/registry';
 import { AddInput, Linkify, todayLocal } from '../../core/ui';
 import { addCard, cardChanged, deleteCard, moveCard, tickCard, type BoardCtx } from './actions';
 import { CardDialog } from './CardDialog';
@@ -38,6 +39,7 @@ function Item({ b, c, done, onOpen, del = true }: { b: BoardCtx; c: Card; done: 
       >
         <Linkify text={c.title} />
         {!b.done && c.note && <span class="muted small tp-note-hint"> · {c.note.split('\n')[0]}</span>}
+        <Panels<CardTileProps> place="card-under" props={{ card: c }} />
       </span>
       {del && (
         <button class="icon small" aria-label={`Delete ${c.title}`} onClick={() => deleteCard(b, c)}>

@@ -296,12 +296,13 @@ const editors: EditorDef[] = [];
 export const registerMarkdownEditor = (e: EditorDef) => add(editors, e);
 export const useMarkdownEditor = (): EditorDef | undefined => visible(editors, useFlags())[0];
 
-/** Panels by place: 'today', 'project', 'projects' (the Projects tab), 'card' (sections of the card dialog), 'card-tile' (marks on a board card), 'focus' / 'focus-head' (inside Today's focus card), 'settings', 'habits' (top of the Habits tab). */
+/** Panels by place: 'today', 'project', 'projects' (the Projects tab), 'card' (sections of the card dialog), 'card-tile' (marks on a board card), 'card-under' (a line under an item's text everywhere items are drawn), 'focus' / 'focus-head' (inside Today's focus card), 'settings', 'habits' (top of the Habits tab). */
 export function registerPanel(place: 'today', p: PanelDef<TodayPanelProps>): void;
 export function registerPanel(place: 'project', p: PanelDef<ProjectPanelProps>): void;
 export function registerPanel(place: 'projects', p: PanelDef<ProjectsPanelProps>): void;
 export function registerPanel(place: 'card', p: PanelDef<CardSectionProps>): void;
 export function registerPanel(place: 'card-tile', p: PanelDef<CardTileProps>): void;
+export function registerPanel(place: 'card-under', p: PanelDef<CardTileProps>): void;
 export function registerPanel(place: 'focus' | 'focus-head', p: PanelDef<FocusBarProps>): void;
 export function registerPanel(place: 'settings', p: PanelDef<SettingsSectionProps>): void;
 export function registerPanel(place: 'habits', p: PanelDef<HabitsSectionProps>): void;

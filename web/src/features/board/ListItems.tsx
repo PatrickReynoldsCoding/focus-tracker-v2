@@ -8,7 +8,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Menu, MenuItem } from '../../core/menu';
 import { tidyLinks } from '../../core/links';
-import { Panels } from '../../core/registry';
+import { Panels, type CardTileProps } from '../../core/registry';
 import { plainPreview } from '../../core/ui';
 import { deleteCard, moveCard, type BoardCtx } from './actions';
 import { justDragged } from './drag';
@@ -103,6 +103,7 @@ export function ListItem({ b, c, groups, onOpen, menu = true, extra }: { b: Boar
           </Clamped>
         )}
         <Chips links={links} />
+        <Panels<CardTileProps> place="card-under" props={{ card: c }} />
       </div>
       {extra}
       {menu && <Panels place="card-extra" props={{ card: c, b, view: 'list' }} />}
