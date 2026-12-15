@@ -999,3 +999,15 @@ Code: web `features/today-list/HabitStrip.tsx` (`HabitMenu`), `features/habits/H
 - **A long press (a right click on a computer)** on a habit in the Today list's strip still picks it without logging (D78), and now also opens a small menu: Log a session (Log another session once done), Not today (Back on today when put off; none once done), and ⚙ Settings.
 - **Settings** opens what ⋯ on the Habits tab opens: on a computer (900 px and wider) the same side panel (D77), fixed at the window's right over the page; on a phone the habit dialog.
 - The menu and the panel are drawn into the page's body, so no panel or pop-out window clips them.
+
+## D82. Tags on items (owner, 2026-12-15: "items on a list should get custom tags too. These tags should show under the card, list entry etc on panels in desktop")
+
+Code: server `src/modules/tags.ts` (`CARDS`, type `card`, `cardTagsById`, `withCardTags`), `boards.ts` (`board()`), `today.ts`, `src/core/today-list.ts` (`TodayItem.tags`); web `features/tags/Chips.tsx` (`ItemTagChips`), `features/tags/ItemTags.tsx`, `features/tags/index.tsx`, the plug-in points `registerPanel('card-under', …)` and `registerCardMenuItem` in `core/registry.tsx`, drawn by `features/board/` (`PanelItems`, `ListItems`, `BoardView`, `ListView`) and `features/today-list/TodayList.tsx`. Test `test/card-tags.test.ts`, browser check `scripts/ui/card-tags.mjs`. Flag **`tags`** (D43). No migration.
+
+- **Which items** (owner's choice): every item: a plain list's items, a to-do's items and a project's cards (all rows of `tasks`, kind `tasks` in `tag_links`). The same tags as files (one list per profile, Manage tags); a tag's count counts items too.
+- **Where they show**: chips on a line under the item's text, wherever items are drawn: a list's or to-do's panel on Today (and the Desktop page and pop-outs), the Today list, a plain list's page, a to-do's and a project's board (Board and List view). Two, then "+n", as on Files. Not links (Files does not list items).
+- **Computers only** (owner's ask: "on panels in desktop"): hidden on a touch screen (`(hover: none) and (pointer: coarse)`), so phones look as before; a narrow window on a computer (the Desktop page at 500–700 px) still shows them. The item's dialog keeps its Tags section on a phone too.
+- **No project tag on an item**: an item does not show its project's automatic tag (D53), which every card of a project's board would have.
+- **Changing them**: the item's dialog has a Tags section (chips, + Tag / ✎ Tags opening the tag editor); a plain list item's ⋯ menu has Tags…. Each change shows on the item at once and is its own Undo step (`POST /api/tags/set {type: 'card'}`).
+- **Data**: `board()` (so `/api/lists/:id/full`, `/api/projects/:id/full`, `get_board`) and `/api/today` (`todos`, `cards`) give each item `tags` (empty for none; absent while the flag is off), one query each. Deleting an item removes its tags in the same step; Undo brings them back.
+- **Claude**: `tag_file` / `untag_file` take type `card` with the item's id.

@@ -90,3 +90,11 @@ html[data-theme='eink'] .manage-tag + .manage-tag { border-top: 2px solid #000; 
 .tag-auto-note { margin: 0; }
 html[data-theme='eink'] .tag-chip.tag-auto, html[data-theme='eink'] .tag-filter-chip.tag-auto { border: 2px dashed #000; }
 html[data-theme='eink'] .tag-auto-dot { color: #000; }
+
+/* An item's tags (D82): a line of their own under its text, on a computer only (phones look as
+   before). In the Today list's name row they wrap onto that line. */
+.item-tags { display: flex; flex: 1 0 100%; min-width: 0; margin-top: 2px; }
+.tl-name:has(> .item-tags) { flex-wrap: wrap; }
+@media (hover: none) and (pointer: coarse) {
+  .item-tags { display: none; }
+}
