@@ -24,6 +24,7 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
 const anyOverlap = (cells) => Object.entries(cells).some(([i, a]) => Object.entries(cells).some(([j, b]) => i < j && overlaps(a, b)));
 
 await api.put('/features/free-panels', { enabled: true });
+await api.put('/features/stickies', { enabled: false }); // the seeded ones lie over the panels pressed here
 const project = (await api.get('/projects')).find((p) => p.name === 'Focus Tracker v2');
 ok(!!project, 'the seeded project is there');
 const reset = async () => {
@@ -52,7 +53,7 @@ async function hold(page, id, ms = 650, dy = 5) {
 
 async function run(page, name, key, phone) {
   await page.goto(`${B}/#/p/${project.id}`);
-  await page.waitForSelector('.fr-board .fr-item');
+  await page.waitForSelector('.fr-board .fr-item:not(.fr-empty)');
   await page.waitForTimeout(800);
   ok(!(await page.$('.lg-grid, .lg-stack')), `${name}: the free board draws the panels (no older grid)`);
   const ids = await page.$$eval('.fr-item', (els) => els.map((e) => e.dataset.panel));
@@ -61,7 +62,7 @@ async function run(page, name, key, phone) {
   const b0 = await boxes(page);
   ok(!Object.entries(b0).some(([i, a]) => Object.entries(b0).some(([j, c]) => i < j && a.x < c.x + c.w - 1 && c.x < a.x + a.w - 1 && a.y < c.y + c.h - 1 && c.y < a.y + a.h - 1)), `${name}: no panels overlap`);
   ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `${name}: no sideways scroll`);
-  const a = ids.find((id) => id !== 'board') ?? ids[0];
+  const a = ids.find((id) => id !== 'board' && id !== 'notes' && b0[id].h > 70) ?? ids[0]; // one with something in it, not the top two
   let b, c;
 
   // A short press, and a press that moves, do nothing.
@@ -125,7 +126,7 @@ async function run(page, name, key, phone) {
   await page.evaluate(() => scrollTo(0, 0));
   await page.waitForTimeout(300);
   // The two top panels (both on screen).
-  [b, c] = Object.entries(saved).filter(([id]) => id !== a).sort(([, p], [, q]) => p.y - q.y || p.x - q.x).map(([id]) => id);
+  [b, c] = Object.entries(saved).filter(([id]) => id !== a && b0[id].h > 70).sort(([, p], [, q]) => p.y - q.y || p.x - q.x).map(([id]) => id);
   const cBefore = saved[c];
   const bt = await page.locator(`.fr-item[data-panel="${b}"]`).boundingBox();
   const ct = await page.locator(`.fr-item[data-panel="${c}"]`).boundingBox();
@@ -150,11 +151,14 @@ async function run(page, name, key, phone) {
     await page.waitForTimeout(400);
     return (await cellsOf('project', key))[id];
   };
-  const p0 = (await cellsOf('project', key))[b];
+  // A panel is drawn as tall as its content, at most its saved height (D83): its sides start from there.
+  const rowsDrawn = async () => Math.round(((await boxes(page))[b].h + 12) / 44);
+  const h0 = await rowsDrawn();
   const p1 = await side(b, 'bottom', 0, 2 * 44 + 10);
-  ok(p1.h === p0.h + 2, `${name}: the bottom grabber makes it taller (${p0.h} → ${p1.h} rows)`);
+  ok(p1.h === h0 + 2, `${name}: the bottom grabber makes it taller (${h0} → ${p1.h} rows)`);
+  const h1 = await rowsDrawn();
   const p2 = await side(b, 'top', 0, 44 + 10);
-  ok(p2.h === p1.h - 1 && p2.y === p1.y + 1, `${name}: the top grabber moves its top edge (y ${p1.y} → ${p2.y})`);
+  ok(p2.h === h1 - 1 && p2.y === p1.y + 1, `${name}: the top grabber moves its top edge (y ${p1.y} → ${p2.y})`);
   if (!phone) {
     const col = (await page.locator('.fr-board').boundingBox()).width / 12;
     const p3 = await side(b, 'left', col * 2 + 4, 0);
@@ -204,7 +208,7 @@ async function run(page, name, key, phone) {
   // A reload keeps the places.
   const kept = await boxes(page);
   await page.reload();
-  await page.waitForSelector('.fr-board .fr-item');
+  await page.waitForSelector('.fr-board .fr-item:not(.fr-empty)');
   await page.waitForTimeout(800);
   const again = await boxes(page);
   ok(Object.keys(kept).every((id) => again[id] && again[id].x === kept[id].x && again[id].y === kept[id].y && again[id].h === kept[id].h), `${name}: the same after a reload`);
@@ -230,7 +234,7 @@ for (const theme of ['light', 'eink']) {
 {
   const { page, ctx } = await open(browser, { width: 600, height: 1000 }, errors, { name: 'desktop-600' });
   await page.goto(`${B}/#/desktop`);
-  await page.waitForSelector('.fr-board .fr-item');
+  await page.waitForSelector('.fr-board .fr-item:not(.fr-empty)');
   ok((await page.getAttribute('.fr-board', 'data-kind')) === 'phone', 'desktop-600: the Desktop page in a narrow window uses 4 columns');
   const first = await page.$eval('.fr-item', (e) => e.dataset.panel);
   await hold(page, first);
@@ -245,11 +249,12 @@ await api.put('/features/free-panels', { enabled: false });
 {
   const { page, ctx } = await open(browser, { width: 1280, height: 900 }, errors, { name: 'off' });
   await page.goto(`${B}/#/p/${project.id}`);
-  await page.waitForSelector('.lg-grid .lg-item');
+  await page.waitForSelector('.lg-grid .lg-item[data-panel="board"]');
   ok(!(await page.$('.fr-board')), 'flag off: the older grid is back');
   await ctx.close();
 }
 await api.put('/features/free-panels', { enabled: true });
+await api.put('/features/stickies', { enabled: true });
 await reset();
 for (const id of linkedIds) await api.call('DELETE', `/lists/${id}`);
 await browser.close();

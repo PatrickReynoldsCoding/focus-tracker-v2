@@ -7,6 +7,8 @@
 // stays a gap; a panel it lands on moves straight down, and so on (`settle`), so nothing ever moves up.
 // Done, Esc or a tap on an empty spot finishes. The places are saved in the grid's `cells` (computer)
 // or `phone` (phone); a panel with no saved place yet goes below the others, as tall as its content.
+// A saved height is the most a panel takes: with less to show it is drawn shorter and the panels below
+// move up (fit.ts, reflow.ts, D83). Everything here works on the places as drawn; `save` turns them back.
 
 import type { VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -16,7 +18,9 @@ import { isEink } from '../../core/theme';
 import { AddFeature } from './AddFeature';
 import { AddPanelButton } from './adding';
 import { onEdge } from './edge';
+import { contentHeights, savedRows, saveRows, type Rows } from './fit';
 import { places, sortedIds } from './grid';
+import { reflow } from './reflow';
 import type { GridStore } from './scope';
 import { COLS, PHONE, titleOf, useMedia, type Cell, type Grid } from './store';
 
@@ -31,6 +35,11 @@ const SLOP = 10;
 /** A panel with no saved place: as tall as its content, at most this many rows. */
 const MAX_AUTO_ROWS = 16;
 const DEFAULT_ROWS = 6;
+/** The rows of a panel that fills any height (a quote): always the height it was given. */
+const FILLS = 999;
+/** How long shorter content must last before its panel shrinks, and how long a page may take to load first (ms). */
+const SETTLE_MS = 120;
+const LOADING_MS = 1000;
 
 type Kind = 'cells' | 'phone';
 type Places = Record<string, Cell>;
@@ -129,10 +138,10 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
   const [menu, setMenu] = useState<{ anchor: HTMLElement; p: PanelDef<any> } | null>(null);
   const [width, setWidth] = useState(0);
   const [act, setAct] = useState<Act | null>(null);
-  /** Content heights in rows of panels with no saved place yet. */
-  const [rowsOf, setRowsOf] = useState<Record<string, number>>({});
+  /** Content heights in rows, as last measured (project pages share a layout, not their content). */
+  const page = `${store.key}|${kind}|${place === 'project' ? location.hash : ''}`;
+  const [rowsOf, setRowsOf] = useState<Rows>(() => savedRows(page));
   const box = useRef<HTMLDivElement>(null);
-  const [, setContentChanges] = useState(0);
 
   const top = panels.filter((p) => p.fixed === 'top');
   const bottomFixed = panels.filter((p) => p.fixed === 'bottom');
@@ -143,13 +152,16 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
   const ids = drawn.map((x) => x.p.id);
   const saved = store.saved;
   const own = (phone ? saved?.phone : saved?.cells) ?? {};
-  const base = placesFor(
+  /** While arranging, a panel with nothing in it shows as an empty box. */
+  const needs = (id: string) => (arranging && rowsOf[id] !== undefined ? Math.max(MIN[kind].h, rowsOf[id]) : rowsOf[id]);
+  const most = placesFor(
     ids,
     drawn.map((x) => x.p),
     saved,
     kind,
-    (id) => rowsOf[id] ?? DEFAULT_ROWS,
+    (id) => Math.min(MAX_AUTO_ROWS, needs(id) ?? DEFAULT_ROWS),
   );
+  const base = reflow(most, (id) => Math.min(most[id].h, needs(id) ?? most[id].h));
   const shown = act?.next ?? base;
   const colW = width / cols;
   const now = useRef({ base, shown, act, arranging });
@@ -165,32 +177,59 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     return () => ro.disconnect();
   }, []);
 
-  // A panel may load its own content after the board is drawn: draw again, so it is measured again.
+  // ---------- as tall as the content (fit.ts, D83) ----------
+
+  const rowsRef = useRef(rowsOf);
+  const settling = useRef(0);
+  const opened = useRef(Date.now());
+  /** The panels whose last height is known: they keep it while the page loads. */
+  const known = useRef(new Set(Object.keys(rowsOf)));
+  /** Measure the panels. A panel that needs more gets it at once; one that needs less waits a moment
+   *  (`settled`), so the page does not jump while its content is still loading. */
+  const measure = (settled = false) => {
+    const el = box.current;
+    if (!el || !el.clientWidth || now.current.act) return;
+    const items = Array.from(el.querySelectorAll<HTMLElement>(':scope > .fr-item'));
+    const next = { ...rowsRef.current };
+    let waiting = false;
+    const loading = !settled && Date.now() < opened.current + LOADING_MS;
+    for (const [item, px] of contentHeights(items)) {
+      const id = item.dataset.panel!;
+      const rows = px === null ? FILLS : px ? Math.ceil((px + GAP - 1) / ROW) : 0;
+      const keeps = loading && known.current.has(id);
+      if (!keeps && (settled || item.classList.contains('fr-auto') || rows >= (next[id] ?? Infinity))) next[id] = rows;
+      else waiting ||= rows !== next[id];
+    }
+    if (items.some((i) => next[i.dataset.panel!] !== rowsRef.current[i.dataset.panel!])) {
+      rowsRef.current = next;
+      setRowsOf(next);
+      saveRows(page, next);
+    }
+    clearTimeout(settling.current);
+    if (waiting) settling.current = window.setTimeout(() => measureNow.current(true), Math.max(SETTLE_MS, opened.current + LOADING_MS - Date.now()));
+  };
+  const measureNow = useRef(measure);
+  measureNow.current = measure;
+  useLayoutEffect(() => measure());
+  useEffect(() => () => clearTimeout(settling.current), []);
+  // Content that changes by itself (it loads, a group folds, typing).
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const mo = new MutationObserver(() => setContentChanges((n) => n + 1));
-    el.querySelectorAll(':scope > .fr-auto > .fr-body').forEach((body) => mo.observe(body, { childList: true, subtree: true }));
-    return () => mo.disconnect();
-  });
-
-  // Panels with no saved place are as tall as their content (measured once drawn).
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el || !width) return;
-    const next: Record<string, number> = {};
-    let changed = false;
-    for (const id of ids) {
-      if (own[id]) continue;
-      const body = el.querySelector<HTMLElement>(`:scope > .fr-item[data-panel="${CSS.escape(id)}"] > .fr-body`);
-      if (!body) continue;
-      const content = Array.from(body.children).reduce((h, c) => h + (c as HTMLElement).scrollHeight, 0);
-      const rows = Math.max(2, Math.min(MAX_AUTO_ROWS, Math.ceil((content + GAP) / ROW)));
-      next[id] = rows;
-      if (rowsOf[id] !== rows) changed = true;
-    }
-    if (changed) setRowsOf((r) => ({ ...r, ...next }));
-  });
+    let frame = 0;
+    const soon = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => measureNow.current());
+    };
+    const mo = new MutationObserver(soon);
+    el.querySelectorAll(':scope > .fr-item > .fr-body').forEach((body) => mo.observe(body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'open', 'hidden', 'style'] }));
+    el.addEventListener('load', soon, true); // a picture
+    return () => {
+      cancelAnimationFrame(frame);
+      mo.disconnect();
+      el.removeEventListener('load', soon, true);
+    };
+  }, [ids.join(' '), width > 0]);
 
   const finish = () => {
     setArranging(false);
@@ -204,12 +243,16 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     return () => removeEventListener('keydown', key);
   }, [arranging]);
 
-  /** Save every drawn panel's place (a panel placed for the first time keeps where it showed). */
-  const save = (next: Places) => {
+  /** Save every drawn panel's place (a panel placed for the first time keeps where it showed), with the
+   *  most each may take: its own as before, or the height just given to `sized`. */
+  const save = (drawnAt: Places, sized?: string) => {
+    const next = reflow(drawnAt, (id) => Math.max(1, own[id] && id !== sized ? most[id].h : drawnAt[id].h));
     const g: Grid = { ...(store.read() ?? { items: {}, removed: [] }) };
     g[kind] = { ...((kind === 'phone' ? g.phone : g.cells) ?? {}), ...next };
     store.save(g);
   };
+  const saveNow = useRef(save);
+  saveNow.current = save;
 
   // ---------- the press: hold an edge to arrange, then move ----------
   const press = useRef<{ id: string; x: number; y: number; pointer: number; timer: number; ready: boolean; el: HTMLElement } | null>(null);
@@ -335,7 +378,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     const up = (e: PointerEvent) => {
       if (e.pointerId !== act.pointer) return;
       const a = now.current.act;
-      if (a) save(a.next);
+      if (a) saveNow.current(a.next, a.next[a.id].h !== a.base[a.id].h ? a.id : undefined);
       setAct(null);
     };
     const block = (e: TouchEvent) => e.preventDefault();
@@ -408,7 +451,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     else if (k === 'ArrowUp') t.y = Math.max(0, me.y - 1);
     else return;
     e.preventDefault();
-    save(settle(base, id, t));
+    save(settle(base, id, t), t.h !== me.h ? id : undefined);
   };
 
   const remove = (p: PanelDef<any>) => {
@@ -417,7 +460,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
   };
   const addPanels = () => (Adder && store.target ? setAdding(true) : store.add());
 
-  const px = (c: Cell) => ({ left: c.x * colW + GAP / 2, top: c.y * ROW + GAP / 2, width: c.w * colW - GAP, height: c.h * ROW - GAP });
+  const px = (c: Cell) => ({ left: c.x * colW + GAP / 2, top: c.y * ROW + GAP / 2, width: c.w * colW - GAP, height: Math.max(0, c.h * ROW - GAP) });
   // Room to drop below the last panel while arranging (the panel being moved does not count, so the
   // page does not grow under the finger).
   const settled = act?.kind === 'move' ? Object.entries(act.next).filter(([k]) => k !== act.id).map(([, c]) => c) : Object.values(shown);
@@ -463,7 +506,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
             return (
               <div
                 key={p.id}
-                class={`fr-item ${moving ? 'fr-moving' : ''} ${act?.kind === 'size' && act.id === p.id ? 'fr-sizing' : ''} ${own[p.id] ? '' : 'fr-auto'}`}
+                class={`fr-item ${moving ? 'fr-moving' : ''} ${act?.kind === 'size' && act.id === p.id ? 'fr-sizing' : ''} ${own[p.id] ? '' : 'fr-auto'} ${c.h ? '' : 'fr-empty'}`}
                 data-panel={p.id}
                 style={style}
                 tabIndex={arranging ? 0 : undefined}
@@ -504,7 +547,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
       ))}
       {arranging && (
         <div class="fr-bar" role="toolbar" aria-label="Arranging panels">
-          <span class="fr-bar-text muted small">Drag a panel anywhere; drag a side to size it.</span>
+          <span class="fr-bar-text muted small">Drag a panel anywhere; drag a side to size it. A panel shrinks to fit its content, up to the height you give it.</span>
           <button class="ghost small" onClick={addPanels}>
             + {store.addLabel.replace(/…$/, '')}
           </button>

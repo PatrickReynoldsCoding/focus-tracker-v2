@@ -88,7 +88,7 @@ export function OneAtATime({ list, setList, items, onRemove }: { list: ListSetti
     e.preventDefault();
   };
   return (
-    <section class="card tp-quote" style={{ '--rot-c': color ? `var(--c-${color})` : 'var(--accent)' }}>
+    <section class="card tp-quote" data-fills style={{ '--rot-c': color ? `var(--c-${color})` : 'var(--accent)' }}>
       <div class="card-head">
         <h2>
           <ListTitle list={list} setList={setList} prefix="✦ " quote />

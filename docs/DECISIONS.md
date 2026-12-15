@@ -1008,3 +1008,15 @@ Code: web `features/layout/edge.ts` (`onEdge`), used by `free.tsx` and `stack.ts
 - **The edge** is a strip along all four sides of a panel: 24 px for a finger, 12 px for a mouse, and the gap between panels. On a button, link, field or an item that drags, only the outermost 8 px count.
 - **Inside a panel** a hold never arranges. Once arranging, nothing changed: drag a panel anywhere on it, size it from its sides.
 - The older desktop grid (flag `free-panels` off) never used a hold: it still moves by the title.
+
+## D83. Panels as tall as their content (owner, 2026-12-15: "Many of them take up invisable space"; chose "fit to content" over stretching the card or a Fit height button)
+
+Code: web `features/layout/reflow.ts` (the places, unit test `test/panel-fit.test.ts`), `fit.ts` (measuring), used by `free.tsx`; styles in `layout.css`, `today-panels.css`, `editor-always.css`. Browser check `scripts/ui/panel-fit.mjs`. Changes D65 ("a panel is as tall as its cells"). No flag, no migration: the saved places keep their shape.
+
+- **A panel's saved height is the most it takes.** With less to show (a folded habit group, ticked to-dos) it is drawn shorter; with more it grows back to that height and then scrolls.
+- **What is below moves up**, keeping its distance to the lowest panel above it, so a gap left on purpose stays. Panels in other columns do not move. The saved places never change by themselves; the sum works both ways, so arranging what is on screen saves the same heights and gaps as before.
+- **Arranging**: dragging the top or bottom side sets the new most; pulled past its content, a panel goes back to its content's height when let go. Changing only its width or place keeps its height.
+- **The card fills its box** (heights are whole rows, so up to 43 px is rounding, now inside the card). Before, the Pop out wrapper stopped the card stretching, which left the box's rest blank.
+- **Not shrunk**: a panel that fills any height (Keep in mind's quote, `data-fills`). A panel with nothing in it takes no room, and shows as an empty box while arranging.
+- **No jumping while loading**: more content shows at once, less only after 120 ms. In a page's first second the panels keep their last heights, kept on the device (`ft.fit.<profile>`, 30 pages).
+- A small note (a phone, a narrow panel) now uses the whole height it was given, as lists did, not 14 lines at most.

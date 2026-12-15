@@ -220,9 +220,12 @@ html[data-theme='eink'] .pl-switch input[type='checkbox'] { width: 52px; height:
 .fr-board { position: relative; min-height: 40px; }
 .fr-item { position: absolute; min-width: 0; touch-action: pan-y; -webkit-touch-callout: none; transition: left 0.16s ease, top 0.16s ease, width 0.16s ease, height 0.16s ease; }
 .fr-body { height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 14px; border-radius: var(--radius); }
-.fr-body > .card { flex: 1 0 auto; margin: 0; }
-/* A panel with no saved place yet keeps its content's own height, so it can be measured. */
-.fr-auto > .fr-body > .card { flex: 0 0 auto; }
+/* The card fills its box, whatever it is wrapped in (the box is the content's height to the next row, D83). */
+.fr-body > :is(.card, .po-slot, .panel-adaptive), .fr-body :is(.po-slot, .panel-adaptive) > :is(.card, .panel-adaptive) { flex: 1 0 auto; margin: 0; }
+.fr-body .panel-adaptive { display: flex; flex-direction: column; min-width: 0; }
+/* For a moment, to measure the content's own height (fit.ts). */
+.fr-measure > .fr-body > *, .fr-measure :is(.po-slot, .panel-adaptive) > *, .fr-measure .tp-list-scroll, .fr-measure .tp-note.panel-small :is(.tp-note-scroll, .ed-wrap, .ed, .ed-scroll) { flex: 0 0 auto !important; }
+.fr-empty { visibility: hidden; pointer-events: none; }
 .fr-item.fr-pressing { scale: 0.985; transition: scale 0.45s linear; }
 .fr-arranging { border-radius: 10px; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to bottom, var(--line) 1px, transparent 1px); background-size: var(--fr-col) var(--fr-row); }
 .fr-arranging .fr-item { cursor: grab; -webkit-user-select: none; user-select: none; }

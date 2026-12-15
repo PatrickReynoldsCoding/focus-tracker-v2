@@ -4,7 +4,7 @@
 //   layout.<page>        { items: { <panel id>: { x, y, w, h?, ph? } }, removed: [<panel id>],   (desktop grid; Today's "All" pill;
 //                          cells?: { <panel id>: { x, y, w, h } }, phone?: { … } }          h: fixed height on a computer, ph: on a phone; y also sets the phone's order.
 //                        cells / phone: free arranging (flag free-panels, D65): places in cells, 12 columns on a computer and 4
-//                        on a phone, y and h in rows; a gap stays a gap)
+//                        on a phone, y and h in rows; a gap stays a gap; h is the most a panel takes, D83)
 //   layout.<page>.pills  [{ id, name, icon, panels: [<panel id>] }]                       (pills, undoable)
 //   layout.<page>.grids  { <pill id>: { items, removed: [] } }                              (each pill's own desktop grid)
 //   layout.<page>.view   { focusCard, pillCounts, pillSwipe, pillLast, pillAll }           (switches)
@@ -303,7 +303,7 @@ export const layoutModule: Module = {
       id: 'free-panels',
       label: 'Arrange panels freely',
       description:
-        'One way to arrange, on a phone and a computer: hold the edge of a panel (a long mouse press on a computer) and every panel can be moved anywhere and sized from any side. A gap stays a gap, and a panel you drop onto another pushes it down. A phone (4 columns) and a computer (12 columns) each keep their own arrangement. Off: the older way (drag by the title on a computer, a long press on a panel’s edge to arrange a list on a phone). Needs “Move and resize panels”.',
+        'One way to arrange, on a phone and a computer: hold the edge of a panel (a long mouse press on a computer) and every panel can be moved anywhere and sized from any side. A gap stays a gap, and a panel you drop onto another pushes it down. A panel with less to show than the height you gave it shrinks, and the ones below move up. A phone (4 columns) and a computer (12 columns) each keep their own arrangement. Off: the older way (drag by the title on a computer, a long press on a panel’s edge to arrange a list on a phone). Needs “Move and resize panels”.',
       default: true,
     },
     {
@@ -432,7 +432,7 @@ export const layoutModule: Module = {
         'Where panels sit on Today, on project pages (one layout for every project page) or on the Desktop page (page "desktop", a bare page for a window behind the others on a computer): each panel id with its column x (0–11), width w in columns (1–12), order y, and optional fixed heights h (computer) and ph (phone), in pixels; and removed (panels taken off the page). ' +
         'With pill (a pill id from get_today_pills), the layout inside that pill of Today. grid null means the usual layout. The phone shows panels in y order. ' +
         'The Desktop also gives panels: the panel ids on it, in order (null = the usual ones, listed in usual); the same panel ids as get_today_pills. ' +
-        'With free arranging (the usual, switch free-panels) the app places panels by cells and phone instead: panel id → { x, y, w, h } in cells (cells: 12 columns on a computer; phone: 4 columns), y and h in rows of about 44 px; a gap stays a gap. A panel missing from them goes below the others.',
+        'With free arranging (the usual, switch free-panels) the app places panels by cells and phone instead: panel id → { x, y, w, h } in cells (cells: 12 columns on a computer; phone: 4 columns), y and h in rows of about 44 px; a gap stays a gap; h is the most a panel takes: with less to show it is drawn shorter and the panels below move up. A panel missing from them goes below the others.',
       readOnly: true,
       feature: 'movable-panels',
       input: z.object({ page: z.enum(['today', 'project', 'desktop']), pill: z.string().optional() }),
