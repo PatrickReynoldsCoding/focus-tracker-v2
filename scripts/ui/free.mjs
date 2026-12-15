@@ -1,6 +1,6 @@
 // Browser check for free arranging (D65, flag free-panels): on a project page at 1280 px with a mouse
 // and at 390 px with touch, and the Desktop page at 600 px: a short press or a press that moves does
-// nothing, nor does a hold inside a panel; a hold on a panel's edge, or in the gap beside it (D82),
+// nothing, nor does a hold inside a panel; a hold on a panel's edge or header, or in the gap beside it (D82),
 // arranges every panel (grabbers on four sides, ✕); a panel dragged to an empty spot
 // leaves its gap and nothing else moves; a panel dropped on another pushes it down with no overlaps;
 // each side resizes; ✕ removes and Undo brings it back; Esc, Done and a tap on an empty spot finish;
@@ -77,7 +77,8 @@ async function run(page, name, key, phone) {
   ok(!(await page.$('.fr-arranging')), `${name}: a press that moves first does not arrange`);
 
   // A hold inside the panel belongs to what is under it (D82).
-  const inside = await hold(page, a, 650, 40);
+  const headEnd = await page.$eval(`.fr-item[data-panel="${a}"]`, (e) => e.querySelector('.card > .card-head, .card > h2').getBoundingClientRect().bottom - e.getBoundingClientRect().top);
+  const inside = await hold(page, a, 650, headEnd + 12);
   const arranged = !!(await page.$('.fr-arranging'));
   await page.mouse.move(inside.x + 2, inside.y - 60, { steps: 3 }); // let go elsewhere: no tap on what is there
   await page.mouse.up();
@@ -100,6 +101,33 @@ async function run(page, name, key, phone) {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(700);
   }
+
+  // The header (D82): a title that is a link arranges and does not open; the ⚙ beside it keeps its press.
+  const list = `.fr-item[data-panel="list-${linkedIds[0]}"]`;
+  const holdAt = async (sel) => {
+    await page.$eval(list, (e) => e.scrollIntoView({ block: 'center' }));
+    await page.waitForTimeout(250);
+    const r = await page.locator(`${list} ${sel}`).first().boundingBox();
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(650);
+    const on = !!(await page.$('.fr-arranging'));
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    return on;
+  };
+  const at0 = page.url();
+  ok(await holdAt('.card-head a.list-title'), `${name}: a hold on a panel's title arranges`);
+  ok(page.url() === at0, `${name}: and does not open the list`);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(700);
+  ok(!(await holdAt('.card-head .list-gear')), `${name}: a hold on the header's ⚙ does not arrange`);
+  await page.evaluate(() => document.querySelector('dialog[open]')?.close());
+  await page.reload();
+  await page.waitForSelector('.fr-board .fr-item:not(.fr-empty)');
+  await page.waitForTimeout(1500);
+  await page.$eval(`.fr-item[data-panel="${a}"]`, (e) => e.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(250);
 
   // A hold on the top edge arranges everything, and carries on into moving the panel.
   await hold(page, a);

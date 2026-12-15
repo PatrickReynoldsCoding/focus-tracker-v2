@@ -1002,11 +1002,12 @@ Code: web `features/today-list/HabitStrip.tsx` (`HabitMenu`), `features/habits/H
 
 ## D82. Only a panel's edge arranges the panels (owner, 2026-12-15: "Update it to panel resize for all panels is only triggered by long press on the edge")
 
-Code: web `features/layout/edge.ts` (`onEdge`), used by `free.tsx` and `stack.tsx`. Browser checks `scripts/ui/free.mjs`, `layout.mjs`, `today-habit-menu.mjs`. Changes D32 and D65, which let a hold anywhere on a panel arrange.
+Code: web `features/layout/edge.ts` (`onHandle`), used by `free.tsx` and `stack.tsx`. Browser checks `scripts/ui/free.mjs`, `layout.mjs`, `today-habit-menu.mjs`. Changes D32 and D65, which let a hold anywhere on a panel arrange.
 
 - **Why**: a long press on a habit opens its menu (D81), and the same press also started arranging the panels.
 - **The edge** is a strip along all four sides of a panel: 24 px for a finger, 12 px for a mouse, and the gap between panels. On a button, link, field or an item that drags, only the outermost 8 px count.
-- **Inside a panel** a hold never arranges. Once arranging, nothing changed: drag a panel anywhere on it, size it from its sides.
+- **The header too** (owner, 2026-12-15: "make this header part also a place you can long press to resize", v0.83.1): the title row across the panel's whole width, from its top edge down, when a panel has one. A title that is a link still opens on a tap. The header's other controls (✕, ⚙) keep their own press.
+- **Inside a panel**, below the header, a hold never arranges. Once arranging, nothing changed: drag a panel anywhere on it, size it from its sides.
 - The older desktop grid (flag `free-panels` off) never used a hold: it still moves by the title.
 
 ## D83. Panels as tall as their content (owner, 2026-12-15: "Many of them take up invisable space"; chose "fit to content" over stretching the card or a Fit height button)

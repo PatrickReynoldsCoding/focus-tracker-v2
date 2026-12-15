@@ -1,7 +1,7 @@
 // Free arranging (DECISIONS D65, flag `free-panels`; mockup docs/mockups/arrange-free.html): one way
 // to arrange panels on a phone and on a computer. Panels sit on cells (12 columns on a computer, 4 on
-// a phone; rows of ROW px), each with its own place and size. Hold a panel's edge (a finger, or a long
-// mouse press; edge.ts, D82) and every panel can be arranged: drag one anywhere (a dashed outline shows
+// a phone; rows of ROW px), each with its own place and size. Hold a panel's edge or header (a finger,
+// or a long mouse press; edge.ts, D82) and every panel can be arranged: drag one anywhere (a dashed outline shows
 // where it lands),
 // drag a side to size it, ✕ to remove it, ⋯ for its other actions (Pop out). The gap a panel leaves
 // stays a gap; a panel it lands on moves straight down, and so on (`settle`), so nothing ever moves up.
@@ -17,7 +17,7 @@ import { usePanelAdder, type PanelDef } from '../../core/registry';
 import { isEink } from '../../core/theme';
 import { AddFeature } from './AddFeature';
 import { AddPanelButton } from './adding';
-import { onEdge } from './edge';
+import { onHandle } from './edge';
 import { contentHeights, savedRows, saveRows, type Rows } from './fit';
 import { places, sortedIds } from './grid';
 import { reflow } from './reflow';
@@ -254,7 +254,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
   const saveNow = useRef(save);
   saveNow.current = save;
 
-  // ---------- the press: hold an edge to arrange, then move ----------
+  // ---------- the press: hold an edge or a header to arrange, then move ----------
   const press = useRef<{ id: string; x: number; y: number; pointer: number; timer: number; ready: boolean; el: HTMLElement } | null>(null);
 
   const swallowClick = () => {
@@ -273,22 +273,32 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     const side = t.closest<HTMLElement>('.fr-grab')?.dataset.side as Act['side'] | undefined;
     if (arranging && side) return startSize(e, id, side);
     if (t.closest('.fr-x, .fr-more')) return;
-    if (!arranging && !onEdge(e, el.getBoundingClientRect())) return;
+    if (!arranging && !onHandle(e, el)) return;
     const p = { id, x: e.clientX, y: e.clientY, pointer: e.pointerId, timer: 0, ready: arranging, el };
     press.current = p;
     if (arranging) return;
     el.classList.add('fr-pressing');
-    p.timer = window.setTimeout(() => {
-      el.classList.remove('fr-pressing');
-      // A list item picked up by its own drag keeps the press.
-      if (press.current !== p || el.querySelector('.sortable-chosen')) return;
-      (document.activeElement as HTMLElement | null)?.blur?.();
-      window.getSelection()?.removeAllRanges();
-      navigator.vibrate?.(12);
-      p.ready = true;
-      setArranging(true);
-      swallowClick();
-    }, HOLD_MS);
+    p.timer = window.setTimeout(() => startArranging(p), HOLD_MS);
+  };
+
+  const startArranging = (p: NonNullable<typeof press.current>) => {
+    clearTimeout(p.timer);
+    p.el.classList.remove('fr-pressing');
+    // A list item picked up by its own drag keeps the press.
+    if (press.current !== p || p.el.querySelector('.sortable-chosen')) return;
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    window.getSelection()?.removeAllRanges();
+    navigator.vibrate?.(12);
+    p.ready = true;
+    setArranging(true);
+    swallowClick();
+  };
+  /** A phone's own long press (a title that is a link) can come a little before ours: it arranges too. */
+  const onContextMenu = (e: Event) => {
+    const p = press.current;
+    if (!p || p.ready) return;
+    e.preventDefault();
+    startArranging(p);
   };
 
   /** A press in the gap beside a panel is on that panel's edge. */
@@ -492,6 +502,8 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
         data-place={place}
         data-kind={kind}
         style={{ height: `${rows * ROW}px`, '--fr-col': `${colW}px`, '--fr-row': `${ROW}px` }}
+        onContextMenu={onContextMenu}
+        onDragStart={(e) => (arranging || press.current?.ready) && e.preventDefault()}
         onPointerDown={(e) => e.target === e.currentTarget && (arranging ? finish() : onGapDown(e as unknown as PointerEvent))}
       >
         {ghost && <div class="fr-ghost" style={{ left: `${ghost.left}px`, top: `${ghost.top}px`, width: `${ghost.width}px`, height: `${ghost.height}px` }} aria-hidden="true" />}

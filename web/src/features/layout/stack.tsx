@@ -1,11 +1,11 @@
 // The panels on a narrower screen (under 900 px; a phone): one under the other, in the desktop
-// grid's reading order. Press and hold a panel's edge (about half a second; D82) to arrange them: every panel
+// grid's reading order. Press and hold a panel's edge or header (about half a second; D82) to arrange them: every panel
 // gets a bar to drag it up or down (the page scrolls near the edges), a handle at its bottom to
 // set its height (`ph`, the phone's own; "Auto height" goes back to following the content) and
 // Remove. Done, a tap outside the panels, Back or Escape ends it. The order is the grid's order
 // (y), so the phone and the computer show the panels in the same order; saved like a desktop move.
 //
-// Only the edge starts it (edge.ts): inside a panel a hold belongs to what is under it (a habit's
+// Only the edge and the header start it (edge.ts): inside a panel a hold belongs to what is under it (a habit's
 // menu, selecting text, an item that drags). Moving the finger (scrolling) cancels it.
 
 import type { VNode } from 'preact';
@@ -16,7 +16,7 @@ import { isEink } from '../../core/theme';
 import { route } from '../../core/ui';
 import { AddFeature } from './AddFeature';
 import { AddPanelButton } from './adding';
-import { onEdge } from './edge';
+import { onHandle } from './edge';
 import { pack, places, sortedIds, type Placed } from './grid';
 import type { GridStore } from './scope';
 import { titleOf, type Grid as GridData, type Pos } from './store';
@@ -102,7 +102,7 @@ export function Stack({ place, props, panels, all, store, own }: { place: string
   };
   const save = (order: string[], change: Record<string, Partial<Pos>> = {}) => store.save(gridFor(order, change));
 
-  // ---------- starting: a long press on an edge ----------
+  // ---------- starting: a long press on an edge or a header ----------
 
   useEffect(() => {
     const el = root.current;
@@ -138,7 +138,7 @@ export function Stack({ place, props, panels, all, store, own }: { place: string
       if (!row || t.closest('[popover]') || document.querySelector('dialog[open]')) return;
       // A row without a height of its own draws no box (display: contents): its panel is the box.
       const panel = row.classList.contains('lg-fixed-h') ? row : Array.from(row.children).find((c) => c.contains(t));
-      if (!panel || !onEdge(e, panel.getBoundingClientRect())) return;
+      if (!panel || !onHandle(e, panel)) return;
       hold = { timer: window.setTimeout(fire, HOLD_MS), x: e.clientX, y: e.clientY, target: t, pointer: e.pointerId };
     };
     const move = (e: PointerEvent) => hold && e.pointerId === hold.pointer && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > SLOP && cancel();

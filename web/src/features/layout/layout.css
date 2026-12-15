@@ -43,7 +43,7 @@ body.lg-dragging, body.lg-dragging * { user-select: none !important; cursor: gra
 .lg-stack, .lg-row { display: contents; }
 .lg-row.lg-fixed-h { display: flex; flex-direction: column; gap: 12px; overflow: auto; min-width: 0; }
 .lg-row.lg-fixed-h > .card { flex: 1 0 auto; }
-@media (hover: none) { .lg-row :is(h2, .card-head) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
+@media (hover: none) { :is(.lg-row, .fr-item) :is(h2, .card-head) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
 .lg-arranging { display: flex; flex-direction: column; gap: 12px; grid-column: 1 / -1; min-width: 0; }
 .lg-arranging > .lg-row { display: flex; flex-direction: column; gap: 12px; position: relative; min-height: 112px; overflow: hidden; border-radius: var(--radius); }
 .lg-arranging > .lg-row > :not(.lg-arr) { pointer-events: none; user-select: none; }
