@@ -1007,6 +1007,7 @@ Code: web `features/layout/edge.ts` (`onHandle`), used by `free.tsx` and `stack.
 - **Why**: a long press on a habit opens its menu (D81), and the same press also started arranging the panels.
 - **The edge** is a strip along all four sides of a panel: 24 px for a finger, 12 px for a mouse, and the gap between panels. On a button, link, field or an item that drags, only the outermost 8 px count.
 - **The header too** (owner, 2026-12-15: "make this header part also a place you can long press to resize", v0.83.1): the title row across the panel's whole width, from its top edge down, when a panel has one. A title that is a link still opens on a tap. The header's other controls (✕, ⚙) keep their own press.
+- **A tap anywhere outside the panels finishes** (owner, 2026-12-15, v0.83.2), not only on an empty spot of the board: the page's margins, its heading, the side bar (which also does what was tapped). A swipe there still scrolls.
 - **Inside a panel**, below the header, a hold never arranges. Once arranging, nothing changed: drag a panel anywhere on it, size it from its sides.
 - The older desktop grid (flag `free-panels` off) never used a hold: it still moves by the title.
 

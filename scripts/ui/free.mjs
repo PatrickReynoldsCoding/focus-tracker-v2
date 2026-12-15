@@ -229,6 +229,23 @@ async function run(page, name, key, phone) {
   await page.$eval(`.fr-item[data-panel="${other}"]`, (e) => e.scrollIntoView({ block: 'center' }));
   await hold(page, other);
   await page.mouse.up();
+  // A tap outside the board finishes too; a press there that moves does not.
+  const away = await page.evaluate(() => {
+    for (let y = 60; y < innerHeight - 120; y += 10) for (let x = innerWidth - 6; x > 0; x -= 12) if (!document.elementFromPoint(x, y)?.closest('.fr-board, .fr-bar, button, a, input, select, textarea, .toast')) return { x, y };
+    return null;
+  });
+  ok(!!away, `${name}: there is a spot outside the board`);
+  await page.mouse.move(away.x, away.y);
+  await page.mouse.down();
+  await page.mouse.move(away.x, away.y + 60, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  ok(!!(await page.$('.fr-arranging')), `${name}: a press outside that moves does not finish`);
+  await page.mouse.click(away.x, away.y);
+  await page.waitForTimeout(700);
+  ok(!(await page.$('.fr-arranging')), `${name}: a tap outside the board finishes`);
+  await hold(page, other);
+  await page.mouse.up();
   await page.click('.fr-done');
   await page.waitForTimeout(300);
   ok(!(await page.$('.fr-arranging')), `${name}: Done finishes`);

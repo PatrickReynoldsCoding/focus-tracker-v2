@@ -5,7 +5,7 @@
 // where it lands),
 // drag a side to size it, ✕ to remove it, ⋯ for its other actions (Pop out). The gap a panel leaves
 // stays a gap; a panel it lands on moves straight down, and so on (`settle`), so nothing ever moves up.
-// Done, Esc or a tap on an empty spot finishes. The places are saved in the grid's `cells` (computer)
+// Done, Esc or a tap anywhere outside the panels finishes. The places are saved in the grid's `cells` (computer)
 // or `phone` (phone); a panel with no saved place yet goes below the others, as tall as its content.
 // A saved height is the most a panel takes: with less to show it is drawn shorter and the panels below
 // move up (fit.ts, reflow.ts, D83). Everything here works on the places as drawn; `save` turns them back.
@@ -32,6 +32,8 @@ const MIN = { cells: { w: 2, h: 2 }, phone: { w: 1, h: 2 } };
 /** How long a press waits, and how far it may wander and still be a hold (px). */
 const HOLD_MS = 450;
 const SLOP = 10;
+/** While arranging, a tap on anything but these finishes. */
+const ARRANGING_UI = '.fr-item, .fr-bar, dialog, .toast, .files-menu';
 /** A panel with no saved place: as tall as its content, at most this many rows. */
 const MAX_AUTO_ROWS = 16;
 const DEFAULT_ROWS = 6;
@@ -235,12 +237,30 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     setArranging(false);
     setMenu(null);
   };
-  // Esc finishes; so does a tap on an empty spot (handled on the board).
+  // Esc finishes; so does a tap outside the panels (not a swipe there, which scrolls the page).
   useEffect(() => {
     if (!arranging) return;
     const key = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('dialog[open]') && finish();
+    let tap: { pointer: number; x: number; y: number } | null = null;
+    const down = (e: PointerEvent) => {
+      const outside = e.isPrimary && e.button === 0 && !(e.target as Element).closest(ARRANGING_UI);
+      tap = outside ? { pointer: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    };
+    const up = (e: PointerEvent) => {
+      if (tap?.pointer === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= SLOP) finish();
+      tap = null;
+    };
+    const cancel = () => (tap = null);
     addEventListener('keydown', key);
-    return () => removeEventListener('keydown', key);
+    addEventListener('pointerdown', down, true);
+    addEventListener('pointerup', up, true);
+    addEventListener('pointercancel', cancel, true);
+    return () => {
+      removeEventListener('keydown', key);
+      removeEventListener('pointerdown', down, true);
+      removeEventListener('pointerup', up, true);
+      removeEventListener('pointercancel', cancel, true);
+    };
   }, [arranging]);
 
   /** Save every drawn panel's place (a panel placed for the first time keeps where it showed), with the
@@ -504,7 +524,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
         style={{ height: `${rows * ROW}px`, '--fr-col': `${colW}px`, '--fr-row': `${ROW}px` }}
         onContextMenu={onContextMenu}
         onDragStart={(e) => (arranging || press.current?.ready) && e.preventDefault()}
-        onPointerDown={(e) => e.target === e.currentTarget && (arranging ? finish() : onGapDown(e as unknown as PointerEvent))}
+        onPointerDown={(e) => !arranging && e.target === e.currentTarget && onGapDown(e as unknown as PointerEvent)}
       >
         {ghost && <div class="fr-ghost" style={{ left: `${ghost.left}px`, top: `${ghost.top}px`, width: `${ghost.width}px`, height: `${ghost.height}px` }} aria-hidden="true" />}
         {width > 0 &&
