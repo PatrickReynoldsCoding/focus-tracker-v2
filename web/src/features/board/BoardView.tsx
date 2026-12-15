@@ -1,24 +1,27 @@
 // Board view: the columns side by side (a project's statuses, a to-do's groups, a plain list's
 // columns), the Done column last and, with Hide done, folded into a slim strip that still takes
-// a dropped card.
+// a dropped card. Any other column can be folded too, into a strip at the board's left edge (D89).
 
 import { useRef } from 'preact/hooks';
 import { Panels, type CardTileProps } from '../../core/registry';
 import { AddInput, InlineEdit, Linkify, plainPreview } from '../../core/ui';
 import { addCard, addColumn, columnPlace, deleteColumn, moveCard, moveColumn, renameColumn, type BoardCtx } from './actions';
+import { FoldColumnButton, FoldedColumns } from './column-fold';
 import { DoneStripLabel } from './done';
 import { useCardDrag } from './drag';
 import { Tick } from './ListView';
+import { useFoldedColumns } from './memory';
 import type { Card, Column } from './model';
 
-/** A column's heading: its name (click to rename), count, ‹ › to reorder and ✕; the Done column has neither. */
-export function ColumnHead({ b, cols, col, count, what, earlier = '‹', later = '›' }: { b: BoardCtx; cols: Column[]; col: Column; count: number; what: string; earlier?: string; later?: string }) {
+/** A column's heading: its name (click to rename), count, ‹ › to reorder and ✕; the Done column has neither. `onFold` adds ⇤ (Board view). */
+export function ColumnHead({ b, cols, col, count, what, earlier = '‹', later = '›', onFold }: { b: BoardCtx; cols: Column[]; col: Column; count: number; what: string; earlier?: string; later?: string; onFold?: () => void }) {
   const fixedDone = col === b.done;
   const { at, count: n } = columnPlace(b, cols, col);
   return (
     <header class="column-head">
       <InlineEdit value={col.name} class="column-name" onSave={(name) => renameColumn(b, col, name)} />
       <span class="muted">{count}</span>
+      {onFold && <FoldColumnButton name={col.name} onFold={onFold} />}
       {!fixedDone && at > 0 && (
         <button class="icon small column-move" aria-label={`Move ${col.name} earlier`} title="Move earlier" onClick={() => moveColumn(col, at - 1)}>
           {earlier}
@@ -73,7 +76,7 @@ function CardTile({ b, c, onOpen }: { b: BoardCtx; c: Card; onOpen: (c: Card) =>
 
 const ADD = { project: 'Add a card', todo: 'Add a to-do', list: 'Add an item' };
 
-function ColumnView({ b, cols, col, group, onOpen, folded, onUnfold }: { b: BoardCtx; cols: Column[]; col: Column; group: string; onOpen: (c: Card) => void; folded: boolean; onUnfold: () => void }) {
+function ColumnView({ b, cols, col, group, onOpen, folded, onUnfold, onFold }: { b: BoardCtx; cols: Column[]; col: Column; group: string; onOpen: (c: Card) => void; folded: boolean; onUnfold: () => void; onFold?: () => void }) {
   const list = useRef<HTMLUListElement>(null);
   useCardDrag(list, group, (id, to, index) => moveCard(b, id, to, index));
   if (folded) {
@@ -86,7 +89,7 @@ function ColumnView({ b, cols, col, group, onOpen, folded, onUnfold }: { b: Boar
   }
   return (
     <section class={`column${col === b.done ? ' done-col' : ''}`}>
-      <ColumnHead b={b} cols={cols} col={col} count={col.cards.length} what="cards" />
+      <ColumnHead b={b} cols={cols} col={col} count={col.cards.length} what="cards" onFold={onFold} />
       <ul class="cards ub-drag" ref={list} data-col={col.id}>
         {col.cards.map((c) => (
           <CardTile key={c.id} b={b} c={c} onOpen={onOpen} />
@@ -97,7 +100,9 @@ function ColumnView({ b, cols, col, group, onOpen, folded, onUnfold }: { b: Boar
   );
 }
 
-export function BoardView({ b, cols, group, onOpen, folded, onUnfold }: { b: BoardCtx; cols: Column[]; group: string; onOpen: (c: Card) => void; folded: boolean; onUnfold: () => void }) {
+export function BoardView({ b, board, cols, group, onOpen, folded, onUnfold }: { b: BoardCtx; board: string; cols: Column[]; group: string; onOpen: (c: Card) => void; folded: boolean; onUnfold: () => void }) {
+  const [foldedIds, setFolded] = useFoldedColumns(board);
+  const isFoldedLeft = (c: Column) => c !== b.done && foldedIds.has(c.id);
   const add = (
     <div class="column add-column" key="add-column">
       <AddInput placeholder="Add a column" onAdd={(name) => addColumn(b, name)} />
@@ -105,10 +110,11 @@ export function BoardView({ b, cols, group, onOpen, folded, onUnfold }: { b: Boa
   );
   return (
     <div class="board horizontal">
-      {cols.map((c) => [
+      <FoldedColumns b={b} cols={cols.filter(isFoldedLeft)} group={group} onOpen={(c) => setFolded(c.id, false)} />
+      {cols.filter((c) => !isFoldedLeft(c)).map((c) => [
         // New columns go before the Done column, so the box to add one sits there.
         c === b.done ? add : null,
-        <ColumnView key={`${c.id}${c === b.done && folded ? '-folded' : ''}`} b={b} cols={cols} col={c} group={group} onOpen={onOpen} folded={c === b.done && folded} onUnfold={onUnfold} />,
+        <ColumnView key={`${c.id}${c === b.done && folded ? '-folded' : ''}`} b={b} cols={cols} col={c} group={group} onOpen={onOpen} folded={c === b.done && folded} onUnfold={onUnfold} onFold={c === b.done ? undefined : () => setFolded(c.id, true)} />,
       ])}
       {!b.done && add}
     </div>

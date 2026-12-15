@@ -1069,3 +1069,13 @@ Code: server `src/modules/tags.ts` (`CARDS`, type `card`, `cardTagsById`, `withC
 - **Changing them**: the item's dialog has a Tags section (chips, + Tag / ✎ Tags opening the tag editor); a plain list item's ⋯ menu has Tags…. Each change shows on the item at once and is its own Undo step (`POST /api/tags/set {type: 'card'}`).
 - **Data**: `board()` (so `/api/lists/:id/full`, `/api/projects/:id/full`, `get_board`) and `/api/today` (`todos`, `cards`) give each item `tags` (empty for none; absent while the flag is off), one query each. Deleting an item removes its tags in the same step; Undo brings them back.
 - **Claude**: `tag_file` / `untag_file` take type `card` with the item's id.
+
+## D89. Board columns fold to the left (owner, 2026-12-15: "board lists can be collapsed like done. They collapse to the left and show how many pending cards are on it")
+
+Code: web `features/board/column-fold.tsx` and `column-fold.css` (`FoldColumnButton`, `FoldedColumns`), `memory.ts` (`useFoldedColumns`), `BoardView.tsx` (`ColumnHead`'s `onFold`, `BoardView`'s `board`). No flag, no server change, no migration.
+
+- **Which columns**: every column in Board view (a project's statuses, a to-do's groups) except Done, which folds with Hide done (D34). List view is unchanged.
+- **Folding**: ⇤ in a column's heading folds it into a slim strip: ⇥, its name written downwards and the number of its cards that are not done. Tapping the strip opens the column again.
+- **Where** (owner's choice): folded columns gather at the board's left edge, in board order, pinned there while the other columns scroll (as the folded Done strip is pinned on the right). Their place in the board's order does not change.
+- **Drops**: a card dropped on a strip goes to the top of that column.
+- **Remembered** on this device, for each board (`ft.cfold.<board>`: the folded column ids), as a to-do's Hide done is.

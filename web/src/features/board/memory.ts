@@ -34,6 +34,19 @@ export function useLocalHideDone(listId: string): [boolean, (hide: boolean) => v
   return [v === '1', (hide) => set(hide ? '1' : '0')];
 }
 
+/** The columns folded in a board's Board view on this device (`ft.cfold.<board>`, D89): a column's id is in it while folded. */
+export function useFoldedColumns(board: string): [Set<string>, (columnId: string, fold: boolean) => void] {
+  const [savedIds, save] = useRemembered<string>(`ft.cfold.${board}`, '', (v) => v);
+  const foldedIds = new Set(savedIds.split(',').filter(Boolean));
+  const setFolded = (columnId: string, fold: boolean) => {
+    const nextIds = new Set(foldedIds);
+    if (fold) nextIds.add(columnId);
+    else nextIds.delete(columnId);
+    save([...nextIds].join(','));
+  };
+  return [foldedIds, setFolded];
+}
+
 /** A list's group folded on this device (`ft.gfold.<column id>`, D58); open until folded. */
 export function useGroupFold(columnId: string): [boolean, (fold: boolean) => void] {
   const [v, set] = useRemembered<'1' | '0'>(`ft.gfold.${columnId}`, '0', (x) => (x === '1' || x === '0' ? x : null));
