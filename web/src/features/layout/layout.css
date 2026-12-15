@@ -178,6 +178,9 @@ html[data-theme='eink'] .pl-notice button { min-height: 44px; background: #000; 
 .po-title { font-weight: 600; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .po-tools { display: flex; flex: none; }
 .po-tools .icon { cursor: pointer; }
+.po-tools .po-snap.on { background: var(--accent-soft); color: var(--accent); }
+.po-win.po-snapped { border-radius: 0; }
+.po-win.po-at-max { border: 0; box-shadow: none; }
 .po-body { flex: 1; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .po-body > .card, .po-body > .po-slot > .card { border: 0; box-shadow: none; padding: 4px; }
 .po-size { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, var(--line) 50%); }
@@ -251,13 +254,21 @@ html[data-theme='eink'] .pl-switch input[type='checkbox'] { width: 52px; height:
 .fr-x, .fr-more { position: absolute; z-index: 4; top: 6px; width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid var(--surface); font-weight: 700; line-height: 1; display: grid; place-items: center; }
 .fr-x { right: 6px; background: var(--danger); color: var(--danger-fg); }
 .fr-more { right: 40px; background: var(--surface-2); color: var(--fg); }
+/* ⚙ Panel settings (D84): on the top border beside Pop out on a computer (on hover); while arranging, a round button beside ⋯. */
+.fr-gear { position: absolute; z-index: 3; top: -11px; right: 54px; min-height: 0; height: 22px; padding: 0 9px; font-size: 0.8rem; line-height: 1; border-radius: 999px; background: var(--surface); color: var(--muted); opacity: 0; }
+.fr-item:hover > .fr-gear, .fr-gear:focus-visible { opacity: 1; }
+@media (hover: none) { .fr-gear { display: none; } }
+.fr-arranging .fr-gear { display: grid; place-items: center; opacity: 1; z-index: 4; top: 6px; right: 74px; width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--surface-2); color: var(--fg); font-size: 0.9rem; }
+/* A panel that grows (D84) shows all its content: no box inside it keeps its own height limit. */
+.fr-grow :is(.ed:not(.is-full) .ed-scroll, .tp-note-scroll, .ed-always-wait) { max-height: none; }
+.panel-own-settings { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 .fr-tip { position: absolute; z-index: 5; left: 50%; top: 50%; translate: -50% -50%; background: var(--fg); color: var(--bg); font-size: 0.75rem; font-weight: 600; border-radius: 6px; padding: 3px 7px; pointer-events: none; font-variant-numeric: tabular-nums; }
 .fr-bar { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); box-shadow: var(--shadow-pop); }
 .fr-bar-text { flex: 1 1 200px; max-width: 420px; }
 @media (max-width: 759px) { .fr-bar-text { display: none; } }
 /* Sticky notes and their button step aside while arranging. */
 body:has(.fr-arranging) :is(.sticky-layer, .sticky-fab) { display: none; }
-html[data-theme='eink'] .fr-grab, html[data-theme='eink'] .fr-x, html[data-theme='eink'] .fr-more { border: 2px solid #000; box-shadow: none; }
+html[data-theme='eink'] .fr-grab, html[data-theme='eink'] .fr-x, html[data-theme='eink'] .fr-more, html[data-theme='eink'] .fr-gear { border: 2px solid #000; box-shadow: none; }
 html[data-theme='eink'] .fr-arranging .fr-body { outline: 2px solid #000; }
 html[data-theme='eink'] .fr-ghost { background: none; border: 3px dashed #000; }
 

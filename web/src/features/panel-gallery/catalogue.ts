@@ -126,7 +126,6 @@ export const CONCEPTS: Group[] = [
   { id: 'board', label: 'Board', about: 'A project’s cards in their columns.' },
   { id: 'whiteboards', label: 'Whiteboards', about: 'Sketch boards: one on Today, or a project’s list of them.' },
   { id: 'resources', label: 'Resources & links', about: 'Links, files and linked items of a project.' },
-  { id: 'criteria', label: 'Acceptance criteria', about: 'What has to be true for a project to be done.' },
   { id: 'notebooks', label: 'Notebooks', about: 'A project’s shelf of notebooks, stacks fanning out (D79).' },
   { id: 'widgets', label: 'Widgets', about: 'The Android widgets are drawn by the phone, not the web app: these are HTML copies of their layouts, filled from the same example data. The GNOME desktop app shows the Desktop page, whose panels are Today’s.' },
   { id: 'other', label: 'Other', about: 'Panels no concept claims yet. Give one a concept in features/panel-gallery/catalogue.ts (CONCEPT_OF_ID).' },
@@ -148,7 +147,6 @@ const CONCEPT_OF_ID: Record<string, string> = {
   whiteboards: 'whiteboards',
   resources: 'resources',
   links: 'resources',
-  criteria: 'criteria',
   notebooks: 'notebooks',
 };
 /** ... else from where it lives; else Other. */

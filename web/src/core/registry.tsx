@@ -6,10 +6,11 @@
 // Every entry may name a `feature` flag (server-declared, src/core/features.ts): while
 // the flag is off the entry is not shown.
 
-import type { ComponentChildren, ComponentType, VNode } from 'preact';
+import { createContext, type ComponentChildren, type ComponentType, type VNode } from 'preact';
+import { useContext, useLayoutEffect, useRef } from 'preact/hooks';
 import { Adaptive } from './adaptive';
 import { useFlags } from './features';
-import { signal } from './signal';
+import { signal, type Signal } from './signal';
 
 type Render<P> = (props: P) => VNode | null;
 
@@ -546,9 +547,9 @@ export function FileChips({ file, link }: { file: FileItem; link?: boolean }) {
     </>
   );
 }
-/** Every addon's piece of a file's page header. */
-export function FileHeaderAddons({ file }: { file: FileRef }) {
-  const list = useFileAddons().filter((a) => a.header);
+/** Every addon's piece of a file's page header (`only`: just these addons, by id). */
+export function FileHeaderAddons({ file, only }: { file: FileRef; only?: string[] }) {
+  const list = useFileAddons().filter((a) => a.header && (!only || only.includes(a.id)));
   return (
     <>
       {list.map((a) => {
@@ -750,4 +751,30 @@ function PlainPanels<P>({ list, props, wrap }: { list: PanelDef<P>[]; props: P; 
 
 function PanelSlot({ children }: { children: ComponentChildren }) {
   return <>{children}</>;
+}
+
+// ---------- a panel's own settings, in its ⚙ Panel settings (D84) ----------
+
+/** What a panel puts in its ⚙ Panel settings: drawn there below the settings every panel has. */
+export type OwnSettings = { render: () => VNode | null };
+/** Given by the layout around each panel it draws; a panel inside one tells it its own settings. */
+export const PanelFrame = createContext<Signal<OwnSettings | null> | null>(null);
+
+/** Put this panel's own settings in its ⚙ Panel settings. Says whether the panel is in a frame that
+ *  shows them (so the panel can leave out its own ⚙); elsewhere (a window, a page) it is not. */
+export function useOwnSettings(render: () => VNode | null): boolean {
+  const frame = useContext(PanelFrame);
+  const mine = useRef<OwnSettings | null>(null);
+  useLayoutEffect(() => {
+    if (!frame) return;
+    mine.current = { render };
+    frame.value = mine.current;
+  });
+  useLayoutEffect(
+    () => () => {
+      if (frame && frame.value === mine.current) frame.value = null;
+    },
+    [frame],
+  );
+  return !!frame;
 }

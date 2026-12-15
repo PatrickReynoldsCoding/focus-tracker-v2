@@ -1,17 +1,19 @@
 // Pop-out windows (V1-GAPS 41, flag `popout-windows`; from 760 px, never on a phone): any panel of
 // a page that registered a place (Today, a project's page) can be popped out into a window that
 // stays on screen on every tab: a free window (drag by its title, resize from its corner, minimise
-// to a chip in the dock at the bottom) or docked in a pane on the right. Its page shows a
+// to a chip in the dock at the bottom; double-click its title to maximise, or snap it to a half of the
+// browser window) or docked in a pane on the right. Its page shows a
 // placeholder meanwhile, as does any other panel editing the same note (oneCopy), so a note is
 // never in two editors at once. Kept per device and mode in localStorage (`ft.popout.<mode>`).
 
 import type { VNode } from 'preact';
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'preact/hooks';
 import { mode } from '../../core/api';
-import { useFlags } from '../../core/features';
+import { useFlag, useFlags } from '../../core/features';
 import { lookupPanel, placeDef, type PanelDef, type PanelLayoutProps, type PlaceDef } from '../../core/registry';
 import { signal, useSignal } from '../../core/signal';
 import { Loading } from '../../core/ui';
+import { snapRect, type Snap } from './snap';
 import { titleOf, useMedia, WINDOWS } from './store';
 
 export type Win = {
@@ -30,6 +32,8 @@ export type Win = {
   h: number;
   min: boolean;
   z: number;
+  /** Maximised or snapped to a half of the browser window; x, y, w and h are then the size it goes back to. */
+  snap?: Snap | null;
 };
 type State = { wins: Win[]; paneW: number; tab: string | null };
 
@@ -132,6 +136,32 @@ export function closeBoardWindow(boardId: string) {
   if (open) putBack(open.uid);
 }
 
+/** Whether windows can open here: the flag is on and the screen is wide enough. */
+export function useWindows(): boolean {
+  const on = useFlag('popout-windows');
+  const wide = useMedia(WINDOWS);
+  return on && wide;
+}
+
+/** A small ⧉ that opens something in a window; nothing where windows cannot open. */
+export function WindowButton({ name, open, class: cls = '' }: { name: string; open: () => void; class?: string }) {
+  if (!useWindows()) return null;
+  return (
+    <button
+      class={`icon small po-open ${cls}`}
+      aria-label={`Open ${name} in a window`}
+      title="Open in a window"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        open();
+      }}
+    >
+      ⧉
+    </button>
+  );
+}
+
 /** The window a panel of a page is in (itself, or another panel editing the same note). */
 function windowFor(wins: Win[], place: string, key: string, p: PanelDef<any>, props: any): Win | undefined {
   const one = p.oneCopy?.(props) ?? null;
@@ -222,7 +252,30 @@ function Gone({ text, win }: { text: string; win: Win }) {
   );
 }
 
-type Grab = { uid: string; kind: 'move' | 'size'; sx: number; sy: number; x: number; y: number; w: number; h: number; el: HTMLElement; pointer: number };
+type Grab = { uid: string; kind: 'move' | 'size'; sx: number; sy: number; x: number; y: number; w: number; h: number; el: HTMLElement; pointer: number; loose?: Win | null };
+/** How far a snapped window must be dragged before it comes loose (px), so a double-click does not. */
+const LOOSEN_PX = 5;
+
+/** A snapped window comes loose once dragged: back to its own size under the pointer. Sized, what is on screen becomes its size. */
+function loosen(w: Win, g: Grab, e: PointerEvent) {
+  g.loose = null;
+  if (g.kind === 'size') return update(w.uid, { snap: null, x: Math.round(g.x), y: Math.round(g.y), w: Math.round(g.w), h: Math.round(g.h) });
+  const width = Math.min(w.w, innerWidth - 16);
+  const x = Math.max(0, Math.min(innerWidth - width, Math.round(e.clientX - width * ((g.sx - g.x) / g.w))));
+  const y = Math.max(0, Math.round(g.y + e.clientY - g.sy));
+  Object.assign(g, { sx: e.clientX, sy: e.clientY, x, y, w: width, h: w.h });
+  Object.assign(g.el.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${w.h}px` });
+  update(w.uid, { snap: null, x, y });
+}
+
+const SNAPS: { snap: Snap; icon: string; label: string }[] = [
+  { snap: 'left', icon: '◧', label: 'Left half' },
+  { snap: 'right', icon: '◨', label: 'Right half' },
+  { snap: 'top', icon: '⬒', label: 'Top half' },
+  { snap: 'bottom', icon: '⬓', label: 'Bottom half' },
+];
+/** Maximise or snap a window, or (asked again for the same) put it back to its own size. */
+const toggleSnap = (w: Win, snap: Snap) => update(w.uid, { snap: w.snap === snap ? null : snap, min: false, z: topZ() });
 
 const clampWin = (w: Win): Win => {
   const ww = Math.max(MIN_W, Math.min(w.w, innerWidth - 16));
@@ -262,6 +315,10 @@ export function PopoutWindows() {
       const g = grab.current;
       if (!g || e.pointerId !== g.pointer) return;
       e.preventDefault();
+      if (g.loose) {
+        if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < LOOSEN_PX) return;
+        loosen(g.loose, g, e);
+      }
       const dx = e.clientX - g.sx;
       const dy = e.clientY - g.sy;
       if (g.kind === 'move') {
@@ -280,6 +337,7 @@ export function PopoutWindows() {
       if (!g || e.pointerId !== g.pointer) return;
       grab.current = null;
       document.body.classList.remove('po-grabbing');
+      if (g.loose) return; // a click on a snapped window's title: it stays where it is
       const r = g.el.getBoundingClientRect();
       if (g.uid === 'pane') write({ ...popState.value, paneW: Math.round(r.width) });
       else update(g.uid, g.kind === 'move' ? { x: Math.round(r.left), y: Math.round(r.top) } : { w: Math.round(r.width), h: Math.round(r.height) });
@@ -301,6 +359,7 @@ export function PopoutWindows() {
     e.preventDefault();
     const r = el.getBoundingClientRect();
     grab.current = { uid, kind, sx: e.clientX, sy: e.clientY, x: r.left, y: r.top, w: r.width, h: r.height, el, pointer: e.pointerId };
+    grab.current.loose = popState.value.wins.find((x) => x.uid === uid && x.snap) ?? null;
     document.body.classList.add('po-grabbing');
     if (uid !== 'pane') raise(uid);
   };
@@ -312,6 +371,17 @@ export function PopoutWindows() {
   };
   const tools = (w: Win) => (
     <span class="po-tools">
+      {w.style === 'float' &&
+        SNAPS.map((o) => (
+          <button key={o.snap} class={`icon small po-snap ${w.snap === o.snap ? 'on' : ''}`} aria-label={`${o.label}: ${w.title}`} aria-pressed={w.snap === o.snap} title={w.snap === o.snap ? 'Back to its own size' : o.label} onClick={() => toggleSnap(w, o.snap)}>
+            {o.icon}
+          </button>
+        ))}
+      {w.style === 'float' && (
+        <button class="icon small po-max" aria-label={`${w.snap === 'max' ? 'Restore' : 'Maximise'} ${w.title}`} title={w.snap === 'max' ? 'Back to its own size (or double-click the title)' : 'Maximise (or double-click the title)'} onClick={() => toggleSnap(w, 'max')}>
+          {w.snap === 'max' ? '❐' : '□'}
+        </button>
+      )}
       {w.style === 'float' ? (
         <button class="icon small" aria-label={`Dock ${w.title} on the right`} title="Dock on the right" onClick={() => write({ ...popState.value, tab: w.uid, wins: popState.value.wins.map((x) => (x.uid === w.uid ? { ...x, style: 'pane', min: false } : x)) })}>
           ⇥
@@ -333,11 +403,11 @@ export function PopoutWindows() {
   return (
     <>
       {floats.map((w0) => {
-        const w = clampWin(w0);
+        const w = w0.snap ? { ...w0, ...snapRect(w0.snap, innerWidth, innerHeight) } : clampWin(w0);
         return (
           <section
             key={w.uid}
-            class="po-win"
+            class={`po-win ${w.snap ? `po-snapped po-at-${w.snap}` : ''}`}
             role="dialog"
             aria-label={w.title}
             data-win={w.uid}
@@ -345,7 +415,12 @@ export function PopoutWindows() {
             onPointerDown={() => w.z < topZ() - 1 && raise(w.uid)}
             onKeyDown={(e) => keyOnWin(e as unknown as KeyboardEvent, w)}
           >
-            <header class="po-head" onPointerDown={(e) => start(e as unknown as PointerEvent, w.uid, 'move', (e.currentTarget as HTMLElement).parentElement)}>
+            <header
+              class="po-head"
+              title="Drag to move; double-click to maximise"
+              onPointerDown={(e) => start(e as unknown as PointerEvent, w.uid, 'move', (e.currentTarget as HTMLElement).parentElement)}
+              onDblClick={(e) => !(e.target as HTMLElement).closest('button') && toggleSnap(w0, 'max')}
+            >
               <span class="po-title">{w.title}</span>
               {tools(w)}
             </header>

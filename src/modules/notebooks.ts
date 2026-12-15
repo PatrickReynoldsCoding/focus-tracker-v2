@@ -218,6 +218,18 @@ export async function readNotebooks(ctx: Ctx) {
   return { notebooks, stacks };
 }
 
+/** The notebooks a file is a page of (D87): a list, so the page's chip works unchanged if a file can
+ *  one day be in more than one; today it is none or one (a notebook is the file's folder). One query. */
+export async function notebooksOf(ctx: Ctx, type: string, id: string): Promise<{ id: string; name: string; color: string }[]> {
+  if (!(PAGE_TYPES as readonly string[]).includes(type)) return [];
+  const sql =
+    type === 'whiteboard'
+      ? 'SELECT f.id, f.name, f.meta FROM whiteboards x JOIN folders f ON f.id = x.folder_id AND f.mode = x.mode WHERE x.mode = ? AND x.id = ? AND f.kind = ?'
+      : 'SELECT f.id, f.name, f.meta FROM lists x JOIN folders f ON f.id = x.folder_id AND f.mode = x.mode WHERE x.mode = ? AND x.id = ? AND f.kind = ?';
+  const rows = (await ctx.db.prepare(sql).bind(ctx.mode, id, NOTEBOOK).all<{ id: string; name: string; meta: string | null }>()).results;
+  return rows.map((r) => ({ id: r.id, name: r.name, color: cleanMeta(parseMeta(r.meta)).color }));
+}
+
 /** A section as read: in book order, `first` the index in `pages` of its first page (where its
  *  divider lies: the number of pages before it) and `count` how many pages it has. */
 export type BookSection = Section & { first: number; count: number };
@@ -608,6 +620,11 @@ export const notebooksModule: Module = {
       const ctx = c.get('ctx');
       await requireFeature(ctx, NOTEBOOKS_FLAG);
       return c.json(await readNotebooks(ctx));
+    });
+    api.get('/notebooks/of/:type/:id', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      return c.json({ notebooks: await notebooksOf(ctx, c.req.param('type'), c.req.param('id')) });
     });
     api.get('/notebooks/:id', async (c) => {
       const ctx = c.get('ctx');

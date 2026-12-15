@@ -30,6 +30,20 @@
 .ed .ed-doc blockquote > * + * { margin-top: var(--ed-gap); }
 .ed .ed-doc pre { background: var(--surface-2); border-radius: 8px; padding: 0 12px; line-height: var(--ed-lh); overflow-x: auto; font-size: 0.88rem; }
 .ed .ed-doc pre code { background: none; padding: 0; font-size: inherit; word-break: normal; white-space: pre; }
+/* A code block (codeblock.ts, D86): Wrap in its top corner, a handle on its right edge to widen it past the text column. */
+.ed .ed-doc .ed-code { position: relative; max-width: none; }
+.ed .ed-doc .ed-code > pre { margin: 0.5em 0; }
+.ed .ed-doc .ed-code.is-wrap > pre { overflow-x: hidden; }
+.ed .ed-doc .ed-code.is-wrap > pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ed-code-wrap { position: absolute; top: calc(0.5em + 4px); right: 8px; z-index: 1; min-height: 0; height: 22px; padding: 0 8px; font: 600 0.72rem/1 system-ui, sans-serif; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity 0.12s; }
+.ed-code:hover > .ed-code-wrap, .ed-code-wrap:focus-visible, .ed-code-wrap[aria-pressed='true'] { opacity: 1; }
+.ed-code-size { position: absolute; top: 0.5em; bottom: 0.5em; right: -7px; width: 14px; cursor: ew-resize; touch-action: none; border-radius: 4px; }
+.ed-code-size::after { content: ''; position: absolute; top: 50%; left: 5px; width: 4px; height: 28px; translate: 0 -50%; border-radius: 2px; background: var(--line); opacity: 0; transition: opacity 0.12s; }
+.ed-code:hover > .ed-code-size::after, .ed-code.is-sizing > .ed-code-size::after { opacity: 1; background: var(--accent); }
+.ed-code.is-sizing { user-select: none; }
+@media (hover: none) { .ed-code-wrap { opacity: 0.85; } .ed-code-size::after { opacity: 0.6; } }
+html[data-theme='eink'] .ed-code-wrap { opacity: 1; border: 2px solid #000; color: #000; }
+html[data-theme='eink'] .ed-code-size::after { opacity: 1; background: #000; }
 .ed .ed-doc code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 0.88em; }
 .ed .ed-doc hr { border: 0; border-top: 2px solid var(--line); margin-top: calc(var(--ed-lh) / 2); margin-bottom: calc(var(--ed-lh) / 2 - 2px); }
 .ed .ed-doc img { max-width: 100%; height: auto; border-radius: 6px; vertical-align: middle; }

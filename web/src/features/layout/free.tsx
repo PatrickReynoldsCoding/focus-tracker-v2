@@ -8,21 +8,27 @@
 // Done, Esc or a tap anywhere outside the panels finishes. The places are saved in the grid's `cells` (computer)
 // or `phone` (phone); a panel with no saved place yet goes below the others, as tall as its content.
 // A saved height is the most a panel takes: with less to show it is drawn shorter and the panels below
-// move up (fit.ts, reflow.ts, D83). Everything here works on the places as drawn; `save` turns them back.
+// move up (fit.ts, reflow.ts, D83). Every panel has ⚙ Panel settings (D84, PanelSettings.tsx): by default
+// it grows to fit its content with no scroll bar (the saved height then does not limit it; sizing its
+// height switches that off), and it can be renamed here (rename.ts).
+// Everything here works on the places as drawn; `save` turns them back.
 
 import type { VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Menu, MenuItem } from '../../core/menu';
-import { usePanelAdder, type PanelDef } from '../../core/registry';
+import { PanelFrame, usePanelAdder, type OwnSettings, type PanelDef } from '../../core/registry';
+import { signal, type Signal } from '../../core/signal';
 import { isEink } from '../../core/theme';
 import { AddFeature } from './AddFeature';
 import { AddPanelButton } from './adding';
+import { PanelSettings } from './PanelSettings';
 import { onHandle } from './edge';
 import { contentHeights, savedRows, saveRows, type Rows } from './fit';
 import { places, sortedIds } from './grid';
 import { reflow } from './reflow';
+import { applyTitle, ownTitle } from './rename';
 import type { GridStore } from './scope';
-import { COLS, PHONE, titleOf, useMedia, type Cell, type Grid } from './store';
+import { COLS, PHONE, titleOf, useMedia, type Cell, type Grid, type PanelPrefs } from './store';
 
 /** Row height and the space between panels, in px. */
 export const ROW = 44;
@@ -34,6 +40,8 @@ const HOLD_MS = 450;
 const SLOP = 10;
 /** While arranging, a tap on anything but these finishes. */
 const ARRANGING_UI = '.fr-item, .fr-bar, dialog, .toast, .files-menu';
+/** The rows a panel that grows (D84) is drawn: all its content, unless it fills any height or is not measured yet. */
+const grownRows = (needs: number | undefined) => (needs !== undefined && needs < FILLS ? needs : undefined);
 /** A panel with no saved place: as tall as its content, at most this many rows. */
 const MAX_AUTO_ROWS = 16;
 const DEFAULT_ROWS = 6;
@@ -138,6 +146,10 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
   const [arranging, setArranging] = useState(false);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<{ anchor: HTMLElement; p: PanelDef<any> } | null>(null);
+  const [settingsOf, setSettingsOf] = useState<{ p: PanelDef<any>; ownName: string | null } | null>(null);
+  /** Each panel's frame, where it puts its own settings for ⚙ Panel settings. */
+  const frames = useRef(new Map<string, Signal<OwnSettings | null>>());
+  const frameOf = (id: string) => frames.current.get(id) ?? (frames.current.set(id, signal<OwnSettings | null>(null)), frames.current.get(id)!);
   const [width, setWidth] = useState(0);
   const [act, setAct] = useState<Act | null>(null);
   /** Content heights in rows, as last measured (project pages share a layout, not their content). */
@@ -154,6 +166,8 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
   const ids = drawn.map((x) => x.p.id);
   const saved = store.saved;
   const own = (phone ? saved?.phone : saved?.cells) ?? {};
+  const prefs: Record<string, PanelPrefs> = saved?.panels ?? {};
+  const grows = (id: string) => prefs[id]?.grow !== false;
   /** While arranging, a panel with nothing in it shows as an empty box. */
   const needs = (id: string) => (arranging && rowsOf[id] !== undefined ? Math.max(MIN[kind].h, rowsOf[id]) : rowsOf[id]);
   const most = placesFor(
@@ -161,9 +175,9 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     drawn.map((x) => x.p),
     saved,
     kind,
-    (id) => Math.min(MAX_AUTO_ROWS, needs(id) ?? DEFAULT_ROWS),
+    (id) => (grows(id) ? grownRows(needs(id)) : undefined) ?? Math.min(MAX_AUTO_ROWS, needs(id) ?? DEFAULT_ROWS),
   );
-  const base = reflow(most, (id) => Math.min(most[id].h, needs(id) ?? most[id].h));
+  const base = reflow(most, (id) => (grows(id) ? grownRows(needs(id)) : undefined) ?? Math.min(most[id].h, needs(id) ?? most[id].h));
   const shown = act?.next ?? base;
   const colW = width / cols;
   const now = useRef({ base, shown, act, arranging });
@@ -212,7 +226,14 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
   };
   const measureNow = useRef(measure);
   measureNow.current = measure;
-  useLayoutEffect(() => measure());
+  /** Each renamed panel's name on the page (its own again once the name is cleared). */
+  const renamePanels = () => box.current?.querySelectorAll<HTMLElement>(':scope > .fr-item').forEach((el) => applyTitle(el, prefs[el.dataset.panel!]?.title ?? null));
+  const renameNow = useRef(renamePanels);
+  renameNow.current = renamePanels;
+  useLayoutEffect(() => {
+    renamePanels();
+    measure();
+  });
   useEffect(() => () => clearTimeout(settling.current), []);
   // Content that changes by itself (it loads, a group folds, typing).
   useEffect(() => {
@@ -221,7 +242,10 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     let frame = 0;
     const soon = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => measureNow.current());
+      frame = requestAnimationFrame(() => {
+        renameNow.current();
+        measureNow.current();
+      });
     };
     const mo = new MutationObserver(soon);
     el.querySelectorAll(':scope > .fr-item > .fr-body').forEach((body) => mo.observe(body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'open', 'hidden', 'style'] }));
@@ -269,7 +293,25 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     const next = reflow(drawnAt, (id) => Math.max(1, own[id] && id !== sized ? most[id].h : drawnAt[id].h));
     const g: Grid = { ...(store.read() ?? { items: {}, removed: [] }) };
     g[kind] = { ...((kind === 'phone' ? g.phone : g.cells) ?? {}), ...next };
+    // Given a height by hand, a panel keeps it (and scrolls) instead of growing.
+    if (sized && g.panels?.[sized]?.grow !== false) g.panels = { ...g.panels, [sized]: { ...g.panels?.[sized], grow: false } };
     store.save(g);
+  };
+
+  /** Change a panel's settings here (D84); a panel with none left is left out. */
+  const savePrefs = (id: string, next: PanelPrefs) => {
+    const g: Grid = { ...(store.read() ?? { items: {}, removed: [] }) };
+    const panels = { ...g.panels };
+    const kept = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as PanelPrefs;
+    if (Object.keys(kept).length) panels[id] = kept;
+    else delete panels[id];
+    g.panels = panels;
+    store.save(g);
+  };
+  const openSettings = (p: PanelDef<any>) => {
+    setMenu(null);
+    const el = box.current?.querySelector<HTMLElement>(`:scope > .fr-item[data-panel="${CSS.escape(p.id)}"]`);
+    setSettingsOf({ p, ownName: el ? ownTitle(el) : null });
   };
   const saveNow = useRef(save);
   saveNow.current = save;
@@ -292,7 +334,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     const t = e.target as HTMLElement;
     const side = t.closest<HTMLElement>('.fr-grab')?.dataset.side as Act['side'] | undefined;
     if (arranging && side) return startSize(e, id, side);
-    if (t.closest('.fr-x, .fr-more')) return;
+    if (t.closest('.fr-x, .fr-more, .fr-gear')) return;
     if (!arranging && !onHandle(e, el)) return;
     const p = { id, x: e.clientX, y: e.clientY, pointer: e.pointerId, timer: 0, ready: arranging, el };
     press.current = p;
@@ -538,7 +580,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
             return (
               <div
                 key={p.id}
-                class={`fr-item ${moving ? 'fr-moving' : ''} ${act?.kind === 'size' && act.id === p.id ? 'fr-sizing' : ''} ${own[p.id] ? '' : 'fr-auto'} ${c.h ? '' : 'fr-empty'}`}
+                class={`fr-item ${moving ? 'fr-moving' : ''} ${act?.kind === 'size' && act.id === p.id ? 'fr-sizing' : ''} ${own[p.id] ? '' : 'fr-auto'} ${c.h ? '' : 'fr-empty'} ${grows(p.id) ? 'fr-grow' : ''}`}
                 data-panel={p.id}
                 style={style}
                 tabIndex={arranging ? 0 : undefined}
@@ -546,7 +588,12 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
                 onPointerDown={(e) => onPointerDown(e as unknown as PointerEvent, p.id)}
                 onKeyDown={(e) => keys(e as unknown as KeyboardEvent, p.id)}
               >
-                <div class="fr-body">{node}</div>
+                <div class="fr-body">
+                  <PanelFrame.Provider value={frameOf(p.id)}>{node}</PanelFrame.Provider>
+                </div>
+                <button class="fr-gear" aria-label={`Panel settings: ${prefs[p.id]?.title ?? titleOf(p)}`} title="Panel settings" onClick={() => openSettings(p)}>
+                  ⚙
+                </button>
                 {arranging && (
                   <>
                     {(['top', 'right', 'bottom', 'left'] as const).map((s) => (
@@ -557,11 +604,9 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
                         ✕
                       </button>
                     )}
-                    {(p.menu?.(props) ?? []).length > 0 && (
-                      <button class="fr-more" aria-label={`More for ${titleOf(p)}`} aria-haspopup="menu" onClick={(e) => setMenu({ anchor: e.currentTarget as HTMLElement, p })}>
-                        ⋯
-                      </button>
-                    )}
+                    <button class="fr-more" aria-label={`More for ${titleOf(p)}`} aria-haspopup="menu" onClick={(e) => setMenu({ anchor: e.currentTarget as HTMLElement, p })}>
+                      ⋯
+                    </button>
                     {act?.kind === 'size' && act.id === p.id && (
                       <span class="fr-tip">
                         {c.w} × {c.h}
@@ -593,6 +638,9 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
       )}
       {menu && (
         <Menu anchor={menu.anchor} label={titleOf(menu.p)} onClose={() => setMenu(null)}>
+          <MenuItem icon="⚙" onClick={() => openSettings(menu.p)}>
+            Panel settings…
+          </MenuItem>
           {(menu.p.menu?.(props) ?? []).map((a) => (
             <MenuItem
               key={a.label}
@@ -611,6 +659,20 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
             </MenuItem>
           )}
         </Menu>
+      )}
+      {settingsOf && (
+        <PanelSettings
+          name={prefs[settingsOf.p.id]?.title ?? titleOf(settingsOf.p)}
+          ownName={settingsOf.ownName}
+          where={store.label}
+          prefs={prefs[settingsOf.p.id] ?? {}}
+          own={frameOf(settingsOf.p.id)}
+          actions={settingsOf.p.menu?.(props) ?? []}
+          onPrefs={(next) => savePrefs(settingsOf.p.id, next)}
+          onRemove={settingsOf.p.alwaysShown ? undefined : () => remove(settingsOf.p)}
+          removeLabel={store.removeLabel}
+          onClose={() => setSettingsOf(null)}
+        />
       )}
       {adding && (Adder && store.target ? <Adder.component place={place} {...store.target} onClose={() => setAdding(false)} /> : <AddFeature place={place} all={all} onClose={() => setAdding(false)} />)}
     </div>

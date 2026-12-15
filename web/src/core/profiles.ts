@@ -25,14 +25,28 @@ signedIn.subscribe(() => void loadProfiles());
 /** Pages that belong to one profile's data: switching profile leaves them for Today (the other profile has no such page). */
 const PROFILE_PAGE = /^\/(p|pn|n|w|list|note|whiteboard|files)\/./;
 
+/** The page each profile was left on, on this device: switching back to a profile opens it again (D85). */
+const leftAtKey = (id: string) => `ft.leftAt.${id}`;
+function leftAt(id: string): string | null {
+  try {
+    return localStorage.getItem(leftAtKey(id));
+  } catch {
+    return null;
+  }
+}
+
 /** Open another profile at once: its feature switches first (so its screens never draw with the
- *  old profile's), then the screens follow `mode`. The server is told, so the Mac menu bar and the
+ *  old profile's), then the screens follow `mode`, on the page that profile was left on (or, the first
+ *  time, the same page unless it is one of the old profile's own). The server is told, so the Mac menu bar and the
  *  Android widgets follow while "follow the open profile" is on. */
 export async function switchProfile(id: string): Promise<void> {
   await loadFeatures(id);
+  localStorageSet(leftAtKey(mode.value), route.value);
   mode.value = id;
   localStorageSet('ft.mode', id);
-  if (PROFILE_PAGE.test(route.value)) go('/today');
+  const back = leftAt(id);
+  if (back) go(back);
+  else if (PROFILE_PAGE.test(route.value)) go('/today');
   void post('/profiles/opened', { id })
     .then(() => loadProfiles())
     .catch(() => {});

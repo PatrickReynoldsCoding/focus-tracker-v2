@@ -1022,3 +1022,38 @@ Code: web `features/layout/reflow.ts` (the places, unit test `test/panel-fit.tes
 - **Not shrunk**: a panel that fills any height (Keep in mind's quote, `data-fills`). A panel with nothing in it takes no room, and shows as an empty box while arranging.
 - **No jumping while loading**: more content shows at once, less only after 120 ms. In a page's first second the panels keep their last heights, kept on the device (`ft.fit.<profile>`, 30 pages).
 - A small note (a phone, a narrow panel) now uses the whole height it was given, as lists did, not 14 lines at most.
+
+## D84. Panel settings, grow to fit, window snapping, no acceptance criteria (owner, 2026-12-15: "Few fixes")
+
+Code: web `features/layout/PanelSettings.tsx`, `rename.ts`, `free.tsx`, `snap.ts`, `popout.tsx`; `core/registry.tsx` (`PanelFrame`, `useOwnSettings`); server `src/modules/layout.ts` (`panels` in a grid); migration `0037_criteria_to_todos.sql`. Tests `test/layout.test.ts`, `test/criteria-to-todos.test.ts`, `test/window-snap.test.ts`; browser checks `scripts/ui/panel-fit.mjs`, `free.mjs`. Changes D83: a saved height no longer limits a panel unless it is set to keep it.
+
+- **⚙ Panel settings on every panel** of a page arranged freely (Today, its pills, project pages, the Desktop page): on a computer a ⚙ on the panel's top border on hover; while arranging (and so on a phone) a round ⚙ beside ⋯, and Panel settings… in ⋯. It holds, for this page or pill: the panel's **name** (shown in place of its own, cleared with Use its own name), its **height** (below), the **panel's own settings** (a list's display, colour and linked project; a panel adds them with `useOwnSettings`, and the list then shows no ⚙ of its own on the board; in a window it keeps it), and its actions (Pop out, Remove). Kept in the grid: `panels: { <id>: { grow?, title? } }` (title 1–60 characters).
+- **Grow to fit is the usual** (owner chose "on by default"): a panel is as tall as all it shows, with no scroll bar, and the panels below move down. **Keep its height** (`grow: false`) is D83: the saved height is the most, more scrolls. Dragging a panel's top or bottom while arranging (or Shift + ↑/↓) sets Keep its height. A panel that fills any height (Keep in mind) keeps its saved height. Boxes inside that limit their own height (a note's editor, 70% of the screen) do not in a growing panel.
+- **Renaming** swaps the text of the title on the page: the longest text in the panel's heading (an icon or project label beside it stays), applied again when the panel redraws. A panel with no heading has no Name field.
+- **Pop-out windows**: a double-click on a window's title maximises it to the whole browser window, and again puts it back; ◧ ◨ ⬒ ⬓ snap it to the left, right, top or bottom half (pressed again: back). Its own size is kept; dragging a snapped window (more than 5 px) takes it back to that size under the pointer, sizing it keeps what is on screen. Docked panes are not snapped.
+- **Whiteboards open in a window from a small ⧉ button** (owner: "Have this as a small button instead" of right click): on board tiles (Whiteboards tab, project page), the board's panel on Today and board files on the Files tab, only where windows can open. A right click is the browser's again; Ctrl/⌘-click still opens a window.
+- **Acceptance criteria are gone** (owner chose removing all of it): the panel, `check_criterion`, the `criteria` routes and table. Migration 0037 makes each project's criteria a to-do list "Acceptance criteria" on its page (ids, text and order kept; a ticked one in Done), then drops the table and clears undo.
+
+## D85. A profile opens where it was left (owner, 2026-12-15: "when you switch between profiles it should remember where you left off")
+
+Code: web `core/profiles.ts` (`switchProfile`, `leftAt`).
+
+- **Switching profile** keeps the page you are on for the profile you leave (`ft.leftAt.<profile>`, on this device) and opens the page the new profile was left on: a project, a note, Settings, Today.
+- **The first time** on a device a profile has none, so it is as before: the same page, or Today when that page is one of the other profile's own (a project, a file).
+- Only the page is remembered, not how far down it was scrolled. Opening a profile in other ways (a widget's link, a deleted profile) is unchanged.
+
+## D86. Code blocks: wrap or not, and wider than the text (owner, 2026-12-15: "Code in text boxes width should be scalable and buttons to wrap or not"; chose drag to widen, kept with each block)
+
+Code: web `features/editor/codeblock.ts` (the block's view), `schema.ts` (`wrap`, `width`), `markdown.ts` (`codeInfo`, `codeInfoText`), `editor.css`. Tests in `test/editor-markdown.test.ts`.
+
+- **Wrap**: a small button in a code block's top corner (on a computer it shows on hover, and stays while on) switches long lines between scrolling sideways (the usual) and wrapping.
+- **Wider**: a handle on the block's right edge drags it wider than the note's text column (72 characters), up to the inside edge of the note's box. Dragged back to the column or less, it follows the column again. A box narrower than the saved width (a phone, a small panel) shows it as wide as the box, with no sideways scroll of the page.
+- **Kept in the note**, after the language in the fence's info string: ```` ```rust {wrap width=964} ```` (width in px, 120–4000). Braces holding anything else are left in the language as they were. The note view and other Markdown readers still see the language (the first word).
+
+## D87. A file's own page says which notebook it is in (owner, 2026-12-15: "If an entity is in a notebook show an icon in the normal view to show this. Clicking it opens that file in its respective notebook"; chose to keep one notebook per file (D79), shown on the file's own page)
+
+Code: server `modules/notebooks.ts` (`notebooksOf`, `GET /api/notebooks/of/:type/:id`); web `features/notebooks/InNotebook.tsx` (a file header add-on, id `in-notebook`), `whiteboards/Editor.tsx` (the board's top bar shows only that add-on). Test in `test/notebooks.test.ts`.
+
+- **Where**: the header of a note, list, to-do list or whiteboard page, next to its tags. Not in file lists or panels.
+- **What**: a chip with the notebook's small cover and name. A click opens the notebook at that page (the ribbon is kept, as when a page is opened from inside the notebook).
+- **More than one**: the route and the chip take a list. Up to 2 show as chips; more show as one "In N notebooks ▾" button with a menu. Today a file is in at most one notebook (D79), so only one chip shows; this is ready if that changes.

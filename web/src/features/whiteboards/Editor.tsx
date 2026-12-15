@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, get, HttpError, mode, put, version } from '../../core/api';
 import type { Board as Host } from './host';
 import { favouriteTool, leaveBoard, MAX_SCENE_BYTES } from './model';
-import { ProjectLabel } from '../../core/registry';
+import { FileHeaderAddons, ProjectLabel } from '../../core/registry';
 
 const AUTOSAVE_MS = 1500;
 /** Make a new preview at most this often while drawing (and always on Save and close). */
@@ -253,6 +253,7 @@ export function BoardEditor({ id, onClose }: { id: string; onClose?: () => void 
         <span class="wb-name-line">
           <strong class="wb-title">{data?.name ?? 'Whiteboard'}</strong>
           <ProjectLabel projectId={data?.project_id} />
+          {data && <FileHeaderAddons file={{ type: 'whiteboard', id: data.id, name: data.name }} only={['in-notebook']} />}
         </span>
         <span class={`wb-status ${status.kind}`} role="status" aria-live="polite">
           {statusText}

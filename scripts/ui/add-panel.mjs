@@ -169,21 +169,21 @@ async function desktop() {
 
   // A project page: a removed panel back, and a file into the project's folder.
   await page.goto(`${B}/#/p/${p1.id}`);
-  await page.waitForSelector('.lg-item[data-panel="criteria"]', { timeout: 8000 }).catch(async (e) => {
+  await page.waitForSelector('.lg-item[data-panel="resources"]', { timeout: 8000 }).catch(async (e) => {
     await shot(page, `${name}-project-fail`);
     console.log(errors, await page.evaluate(() => location.href));
     throw e;
   });
-  await page.hover('.lg-item[data-panel="criteria"]');
-  await page.click('.lg-item[data-panel="criteria"] .lg-more');
+  await page.hover('.lg-item[data-panel="resources"]');
+  await page.click('.lg-item[data-panel="resources"] .lg-more');
   await page.click('.files-menu button:has-text("Remove from project pages")');
   await page.waitForTimeout(500);
   await page.click('.lg-add-panel button');
   await page.waitForSelector('dialog[open] .ap-list');
   await shot(page, `${name}-project-sheet`);
-  await page.click('dialog[open] .ap-row:has-text("Acceptance criteria")');
-  await page.waitForSelector('.lg-item[data-panel="criteria"]');
-  ok(!(await api.get('/layout/project')).grid.removed.includes('criteria'), `${name}: Acceptance criteria is back on project pages`);
+  await page.click('dialog[open] .ap-row:has-text("Resources")');
+  await page.waitForSelector('.lg-item[data-panel="resources"]');
+  ok(!(await api.get('/layout/project')).grid.removed.includes('resources'), `${name}: Resources is back on project pages`);
   await page.click('.lg-add-panel button');
   await page.click('dialog[open] .ap-file');
   // A note is not offered (its panel was removed, D72: the project's ✎ Notes shows the notes).

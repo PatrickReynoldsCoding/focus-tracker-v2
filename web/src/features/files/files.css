@@ -64,6 +64,9 @@
 .file-text-preview .md-blank { min-height: 1.4em; }
 .file-meta { display: flex; align-items: center; gap: 8px; padding: 8px 40px 10px 10px; min-width: 0; }
 .file-card > .files-more { position: absolute; right: 4px; bottom: 8px; }
+.files-window { flex: none; }
+.file-card > .files-window { position: absolute; right: 40px; bottom: 8px; }
+.file-card:has(> .files-window) > .file-labels { right: 78px; }
 
 /* a file's project label and tags (other features draw them): on a card a footer line under the
    name, never over the preview; on a row they follow the name and wrap to a second line */

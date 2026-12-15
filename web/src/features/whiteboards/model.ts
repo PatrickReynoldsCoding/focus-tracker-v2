@@ -58,18 +58,14 @@ export function openBoardInWindow(board: { id: string; name: string }): boolean 
   popOutBoard(board.id, board.name);
   return true;
 }
-/** Ctrl/⌘-click or right-click opens a board in a window; other clicks do not (the caller carries on). */
+/** Ctrl/⌘-click opens a board in a window; other clicks do not (the caller carries on). */
 export function wantsBoardWindow(ev: MouseEvent): boolean {
-  return ev.type === 'contextmenu' || ev.ctrlKey || ev.metaKey;
+  return ev.ctrlKey || ev.metaKey;
 }
-/** Click handler for a way into a board: Ctrl/⌘-click or right-click opens a window, a plain click opens it full screen. */
+/** Click handler for a way into a board: Ctrl/⌘-click opens a window, a plain click opens it full screen. */
 export const openBoardOnClick = (board: { id: string; name: string }) => (ev: MouseEvent) => {
   if (wantsBoardWindow(ev) && openBoardInWindow(board)) return ev.preventDefault();
   openBoard(board.id);
-};
-/** The same for right-click, which only opens a window (otherwise the browser's own menu shows). */
-export const openBoardOnRightClick = (board: { id: string; name: string }) => (ev: MouseEvent) => {
-  if (openBoardInWindow(board)) ev.preventDefault();
 };
 
 /** Open a board full screen; closing it comes back here. A board already in a window shows that window instead. */

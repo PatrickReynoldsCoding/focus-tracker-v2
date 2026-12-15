@@ -10,6 +10,7 @@ import { FileChips, ProjectLabel, useFileAddons, useFilesViews, useFileTypes, us
 import { go, Loading, Markdown, useData } from '../../core/ui';
 import { DeleteFolderDialog, MoveDialog, NameDialog, type Count } from './dialogs';
 import { FolderIcon } from './icons';
+import { WindowButton } from '../layout/popout';
 import { Menu, MenuItem } from '../../core/menu';
 import { canDrag, canMoveInto, changed, DRAG_TYPE, entryKey, entryName, entryRef, FINISHED, folderHref, isPhone, movingOf, usePref, virtualSub, type Entry, type Folder, type Listing } from './model';
 import './files.css';
@@ -235,8 +236,9 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
 
   // ---------- pieces ----------
 
-  const popOutFile = (f: FileItem) => (ev: MouseEvent) => {
-    if (typeOf(f)?.popOut?.(f)) ev.preventDefault();
+  const windowButton = (f: FileItem) => {
+    const popOut = typeOf(f)?.popOut;
+    return popOut ? <WindowButton name={f.name} open={() => popOut(f)} class="files-window" /> : null;
   };
   const openFile = (f: FileItem) => (ev: MouseEvent) => {
     const t = typeOf(f);
@@ -295,7 +297,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     const preview = t.preview?.(f) ?? (f.preview ? <Markdown text={f.preview} blankLines class="file-text-preview" /> : null);
     return (
       <li key={entryKey(e)} class="file-card" {...dragProps(e)}>
-        <a class="files-open" href={t.href(f)} draggable={false} onClick={openFile(f)} onContextMenu={popOutFile(f)} {...(t.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+        <a class="files-open" href={t.href(f)} draggable={false} onClick={openFile(f)} {...(t.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
           <span class="file-thumb">{preview ?? <span class="file-big-icon">{fileIcon(f, 44)}</span>}</span>
           <span class="file-meta">
             {fileIcon(f)}
@@ -309,6 +311,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
           {label(f)}
           <FileChips file={f} />
         </span>
+        {windowButton(f)}
         {more(e)}
       </li>
     );
@@ -318,7 +321,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     const e: Entry = { kind: 'file', file: f };
     return (
       <li key={entryKey(e)} class="file-row" {...dragProps(e)}>
-        <a class="files-open" href={t.href(f)} draggable={false} onClick={openFile(f)} onContextMenu={popOutFile(f)} {...(t.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+        <a class="files-open" href={t.href(f)} draggable={false} onClick={openFile(f)} {...(t.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
           {fileIcon(f)}
           <span class="files-text">
             <span class="files-name">{f.name}</span>
@@ -329,6 +332,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
           {label(f)}
           <FileChips file={f} />
         </span>
+        {windowButton(f)}
         {more(e)}
       </li>
     );

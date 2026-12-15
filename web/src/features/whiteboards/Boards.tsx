@@ -3,7 +3,8 @@
 import { useState } from 'preact/hooks';
 import { del, newId, optimistic, patch, post } from '../../core/api';
 import { Dialog } from '../../core/ui';
-import { openBoard, openBoardOnClick, openBoardOnRightClick, savedAgo, type Board } from './model';
+import { WindowButton } from '../layout/popout';
+import { openBoard, openBoardInWindow, openBoardOnClick, savedAgo, type Board } from './model';
 
 type Project = { id: string; name: string };
 
@@ -53,11 +54,11 @@ export function BoardGrid({
       <ul class="wb-grid">
         {boards.map((b) => (
           <li key={b.id} class="wb-tile">
-            <button class="wb-open" onClick={openBoardOnClick(b)} onContextMenu={openBoardOnRightClick(b)} aria-label={`Open ${b.name}`}>
+            <button class="wb-open" onClick={openBoardOnClick(b)} aria-label={`Open ${b.name}`}>
               <Preview board={b} />
             </button>
             <div class="wb-meta">
-              <button class="wb-name" onClick={openBoardOnClick(b)} onContextMenu={openBoardOnRightClick(b)}>
+              <button class="wb-name" onClick={openBoardOnClick(b)}>
                 {b.name}
               </button>
               <span class="muted small">
@@ -66,6 +67,7 @@ export function BoardGrid({
                 {b.show_today ? ' · on Today' : ''}
               </span>
             </div>
+            <WindowButton name={b.name} open={() => openBoardInWindow(b)} class="wb-window" />
             <button class="icon small wb-more" aria-label={`Options for ${b.name}`} title="Rename, move, delete" onClick={() => setOptions(b)}>
               ⋯
             </button>

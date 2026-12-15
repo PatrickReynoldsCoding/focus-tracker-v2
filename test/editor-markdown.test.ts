@@ -26,6 +26,9 @@ const exact: Record<string, string> = {
   quote: '> A quote\n> over two lines\n\nAfter it.',
   nestedQuote: '> Outer\n>\n> > Inner',
   code: '```js\nconst a = 1;\nconsole.log(`hi ${a}`);\n```',
+  codeWrapWide: '```rust {wrap width=640}\nstruct Order { unit_price: u32 }\n```',
+  codeWrapNoLang: '```{wrap}\nplain code\n```',
+  codeOtherBraces: '```js {title=x}\nkept as it was\n```',
   tildeCode: '~~~\nplain code\n~~~',
   rule: 'Above\n\n---\n\nBelow',
   starRule: 'Above\n\n***\n\nBelow',
@@ -87,6 +90,21 @@ describe('editor Markdown round trip', () => {
       expect(html(once)).toBe(html(md));
       expect(rt(once)).toBe(once);
     });
+
+  it('reads a code block’s wrap and width from its fence (D86), and writes them back', () => {
+    const attrs = (md: string) => parseMarkdown(md).firstChild!.attrs;
+    expect(attrs('```rust {wrap width=640}\nx\n```')).toMatchObject({ lang: 'rust', wrap: true, width: 640 });
+    expect(attrs('```rust\nx\n```')).toMatchObject({ lang: 'rust', wrap: false, width: null });
+    expect(attrs('```js {title=x}\nx\n```')).toMatchObject({ lang: 'js {title=x}', wrap: false, width: null });
+    expect(attrs('```js {width=5}\nx\n```')).toMatchObject({ lang: 'js {width=5}', width: null });
+    const { schema } = parseMarkdown('').type;
+    const block = (a: Record<string, unknown>) => serializeMarkdown(schema.node('doc', null, [schema.node('code_block', { lang: 'py', ...a }, [schema.text('x')])]));
+    expect(block({ wrap: true })).toBe('```py {wrap}\nx\n```');
+    expect(block({ width: 800 })).toBe('```py {width=800}\nx\n```');
+    expect(block({})).toBe('```py\nx\n```');
+    // The note view (marked) still sees the language.
+    expect(html('```rust {wrap}\nx\n```')).toContain('language-rust');
+  });
 
   it('reads checklists as ticked or not', () => {
     const doc = parseMarkdown('- [ ] a\n- [x] b');

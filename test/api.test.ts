@@ -83,20 +83,17 @@ describe('projects and boards', () => {
     await call('GET', '/projects/doesnotexist', undefined, { expect: 404 });
   });
 
-  it('deletes a project with its board, criteria and notes, and undo brings it back', async () => {
+  it('deletes a project with its board and notes, and undo brings it back', async () => {
     const p = await call('POST', '/projects', { name: 'Doomed' });
     await call('POST', '/tasks', { project_id: p.id, title: 'card' });
-    await call('POST', '/criteria', { project_id: p.id, text: 'it works' });
     await call('PUT', `/notes/of/project/${p.id}`, { body: '# Notes' });
     await call('DELETE', `/projects/${p.id}`);
     await call('GET', `/projects/${p.id}`, undefined, { expect: 404 });
     expect(await call('GET', `/tasks?project_id=${p.id}`)).toEqual([]);
-    expect(await call('GET', `/criteria?project_id=${p.id}`)).toEqual([]);
     const undone = await call('POST', '/undo');
     expect(undone.changes).toBeGreaterThan(5);
     const full = await call('GET', `/projects/${p.id}/full`);
     expect(full.columns[0].cards[0].title).toBe('card');
-    expect(full.criteria[0].text).toBe('it works');
     expect(full.notes).toBe('# Notes');
   });
 

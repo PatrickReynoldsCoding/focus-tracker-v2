@@ -25,7 +25,8 @@ const nodes: Record<string, NodeSpec> = {
   },
   blockquote: { content: 'block+', group: 'block', defining: true, parseDOM: [{ tag: 'blockquote' }], toDOM: () => ['blockquote', 0] },
   code_block: {
-    attrs: { lang: { default: '' }, fence: { default: '```' } },
+    // wrap: long lines wrap instead of scrolling; width: px it is widened to past the text column (null: the column). Kept in the fence's info string (markdown.ts).
+    attrs: { lang: { default: '' }, fence: { default: '```' }, wrap: { default: false }, width: { default: null } },
     content: 'text*',
     marks: '',
     group: 'block',

@@ -28,6 +28,22 @@ describe('notebooks', () => {
     expect((await call('GET', '/notebooks', undefined, { mode })).notebooks.find((x: any) => x.id === plain.id).color).toBe('green');
   });
 
+  it('say which notebook a file is a page of (D87)', async () => {
+    const { mode } = await fresh();
+    const nb = await call('POST', '/notebooks', { name: 'Rust notes', color: 'teal' }, { mode });
+    const note = await call('POST', '/lists', { name: 'Structs', kind: 'note' }, { mode });
+    const board = await call('POST', '/whiteboards', { name: 'Sketch' }, { mode });
+    const loose = await call('POST', '/lists', { name: 'Loose', kind: 'todo' }, { mode });
+    await call('POST', '/files/move', { items: [{ type: 'note', id: note.id }, { type: 'whiteboard', id: board.id }], folder_id: nb.id }, { mode });
+    expect((await call('GET', `/notebooks/of/note/${note.id}`, undefined, { mode })).notebooks).toEqual([{ id: nb.id, name: 'Rust notes', color: 'teal' }]);
+    expect((await call('GET', `/notebooks/of/whiteboard/${board.id}`, undefined, { mode })).notebooks).toEqual([{ id: nb.id, name: 'Rust notes', color: 'teal' }]);
+    expect((await call('GET', `/notebooks/of/todo/${loose.id}`, undefined, { mode })).notebooks).toEqual([]);
+    expect((await call('GET', `/notebooks/of/link/x`, undefined, { mode })).notebooks).toEqual([]);
+    // Another profile does not see it.
+    const other = await fresh();
+    expect((await call('GET', `/notebooks/of/note/${note.id}`, undefined, other)).notebooks).toEqual([]);
+  });
+
   it('hold files, never folders', async () => {
     const { mode } = await fresh();
     const nb = await call('POST', '/notebooks', { name: 'Ideas' }, { mode });

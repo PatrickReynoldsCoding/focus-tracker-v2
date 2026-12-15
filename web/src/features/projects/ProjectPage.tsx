@@ -7,7 +7,6 @@ import { CategorySelect } from './CategorySelect';
 import { ProjectNotes } from '../today-panels/ListSettings';
 import { lastProject } from './last-project';
 
-type Criterion = { id: string; text: string; done: boolean };
 type LogEntry = { id: string; date: string; minutes: number | null; where_stopped: string | null };
 type Full = {
   id: string;
@@ -19,7 +18,6 @@ type Full = {
   columns: Column[];
   /** Hide done: the board's Done column folded (D34). */
   hide_done?: boolean;
-  criteria: Criterion[];
   resources: unknown[];
   notes: string;
   lists: { id: string; name: string; kind: string }[];
@@ -141,7 +139,7 @@ registerPanel('project', {
       <button
         class="danger ghost"
         onClick={async () => {
-          if (!confirm(`Delete ${project.name} with its board, notes and criteria? Undo brings it back.`)) return;
+          if (!confirm(`Delete ${project.name} with its board and notes? Undo brings it back.`)) return;
           await change(() => del(`/projects/${project.id}`), 'Project deleted');
           lastProject.clear(project.id);
           go('/projects');

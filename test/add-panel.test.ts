@@ -71,9 +71,9 @@ describe('add panel', () => {
     await call('PUT', '/layout/today/grid', { items: {}, removed: ['habits', 'neglected'] }, m);
     await call('POST', '/layout/today/add', { panel: 'habits' }, m);
     expect((await call('GET', '/layout/today', undefined, m)).grid.removed).toEqual(['neglected']);
-    await call('POST', '/layout/project/remove', { panel: 'criteria' }, m);
-    expect((await call('GET', '/layout/project', undefined, m)).grid.removed).toEqual(['criteria']);
-    await call('POST', '/layout/project/add', { panel: 'criteria' }, m);
+    await call('POST', '/layout/project/remove', { panel: 'resources' }, m);
+    expect((await call('GET', '/layout/project', undefined, m)).grid.removed).toEqual(['resources']);
+    await call('POST', '/layout/project/add', { panel: 'resources' }, m);
     expect((await call('GET', '/layout/project', undefined, m)).grid.removed).toEqual([]);
     // A linked list's own panel too, though its id is also a file's on Today.
     await call('POST', '/layout/project/remove', { panel: 'list-abc123' }, m);

@@ -2,10 +2,11 @@
 // are its pages. On Files it is drawn as a small cover and New makes one; the Notebooks chip shows
 // every notebook on a desk, stacks fanning out. A project's page has a shelf of its notebooks.
 // #/nb/<id> is the open notebook, drawn alone (Book.tsx).
-import { registerFilesView, registerFolderKind, registerPanel, registerRoute } from '../../core/registry';
+import { registerFileAddon, registerFilesView, registerFolderKind, registerPanel, registerRoute } from '../../core/registry';
 import { MiniCover } from './Cover';
 import { NotebookDesk } from './Desk';
 import { BookPage } from './Book';
+import { InNotebook } from './InNotebook';
 import { coverOf, FLAG, KIND } from './model';
 import { NotebookDialog } from './NotebookDialog';
 import { ShelfPanel } from './Shelf';
@@ -24,6 +25,9 @@ registerFolderKind({
     dialog: ({ folderId, onClose }) => <NotebookDialog folderId={folderId} onClose={onClose} />,
   },
 });
+
+// On a file's own page: the notebook it is a page of, opening it there (D87).
+registerFileAddon({ id: 'in-notebook', order: 20, feature: FLAG, header: InNotebook });
 
 registerFilesView({ id: 'notebooks', label: 'Notebooks', order: 90, feature: FLAG, component: NotebookDesk });
 

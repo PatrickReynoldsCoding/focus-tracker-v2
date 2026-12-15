@@ -39,6 +39,32 @@ function parseBlocks(tokens: Token[]): PMNode[] {
   return out;
 }
 
+/** A code block's own settings, written after its language in the fence: ```rust {wrap width=640}. */
+export type CodeOptions = { wrap: boolean; width: number | null };
+const CODE_WIDTH = { min: 120, max: 4000 };
+const CODE_OPTIONS = /^(.*?)\s*\{([^{}]*)\}\s*$/;
+
+/** The language and the settings in a fence's info string. Braces holding anything else are left in the language, so nothing is lost. */
+export function codeInfo(info: string): { lang: string } & CodeOptions {
+  const plain = { lang: info.trim(), wrap: false, width: null };
+  const found = CODE_OPTIONS.exec(info.trim());
+  if (!found) return plain;
+  const out: CodeOptions = { wrap: false, width: null };
+  for (const word of found[2].trim().split(/\s+/).filter(Boolean)) {
+    const width = /^width=(\d+)$/.exec(word);
+    if (word === 'wrap') out.wrap = true;
+    else if (width && +width[1] >= CODE_WIDTH.min && +width[1] <= CODE_WIDTH.max) out.width = +width[1];
+    else return plain;
+  }
+  return { lang: found[1].trim(), ...out };
+}
+/** The info string for a language and settings (just the language when it has none). */
+export function codeInfoText(lang: string, o: CodeOptions): string {
+  const words = [o.wrap ? 'wrap' : '', o.width ? `width=${o.width}` : ''].filter(Boolean);
+  if (!words.length) return lang;
+  return `${lang}${lang ? ' ' : ''}{${words.join(' ')}}`;
+}
+
 const fenceOf = (raw: string) => {
   const f = /^ {0,3}(`{3,}|~{3,})/.exec(raw);
   return f ? f[1] : '';
@@ -55,7 +81,7 @@ function parseBlock(t: Token): PMNode | null {
       return n.heading.create({ level: (t as Tokens.Heading).depth }, inline((t as Tokens.Heading).tokens));
     case 'code': {
       const c = t as Tokens.Code;
-      return n.code_block.create({ lang: (c.lang ?? '').trim(), fence: fenceOf(c.raw) }, c.text ? schema.text(c.text) : null);
+      return n.code_block.create({ ...codeInfo(c.lang ?? ''), fence: fenceOf(c.raw) }, c.text ? schema.text(c.text) : null);
     }
     case 'hr':
       return n.horizontal_rule.create({ markup: t.raw.trim() });
@@ -231,7 +257,7 @@ function block(b: PMNode, full: boolean): string {
       const longest = Math.max(0, ...(b.textContent.match(/`+/g) ?? []).map((s) => s.length));
       const tildes = String(b.attrs.fence).startsWith('~') && !/^~{3,}/m.test(b.textContent);
       const fence = tildes ? b.attrs.fence : '`'.repeat(Math.max(3, longest + 1, String(b.attrs.fence).startsWith('`') ? b.attrs.fence.length : 0));
-      return `${fence}${b.attrs.lang}\n${b.textContent}${b.textContent ? '\n' : ''}${fence}`;
+      return `${fence}${codeInfoText(b.attrs.lang, { wrap: !!b.attrs.wrap, width: b.attrs.width })}\n${b.textContent}${b.textContent ? '\n' : ''}${fence}`;
     }
     case n.horizontal_rule:
       return /^([-*_])( *\1){2,} *$/.test(b.attrs.markup) ? b.attrs.markup : '---';

@@ -62,7 +62,8 @@ async function run(page, name, key, phone) {
   const b0 = await boxes(page);
   ok(!Object.entries(b0).some(([i, a]) => Object.entries(b0).some(([j, c]) => i < j && a.x < c.x + c.w - 1 && c.x < a.x + a.w - 1 && a.y < c.y + c.h - 1 && c.y < a.y + a.h - 1)), `${name}: no panels overlap`);
   ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `${name}: no sideways scroll`);
-  const a = ids.find((id) => id !== 'board' && id !== 'notes' && b0[id].h > 70) ?? ids[0]; // one with something in it, not the top two
+  const headed = await page.$$eval('.fr-item', (els) => els.filter((e) => e.querySelector('.card > .card-head, .card > h2')).map((e) => e.dataset.panel));
+  const a = ids.find((id) => id !== 'board' && id !== 'notes' && b0[id].h > 70 && headed.includes(id)) ?? ids[0]; // one with something in it and a header, not the top two
   let b, c;
 
   // A short press, and a press that moves, do nothing.
@@ -121,7 +122,12 @@ async function run(page, name, key, phone) {
   ok(page.url() === at0, `${name}: and does not open the list`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(700);
-  ok(!(await holdAt('.card-head .list-gear')), `${name}: a hold on the header's ⚙ does not arrange`);
+  // The list's settings are in the panel's ⚙ Panel settings (D84): no ⚙ of its own; the panel's ⚙ (on a computer) keeps its press.
+  ok(!(await page.locator(`${list} .list-gear`).count()), `${name}: the list has no ⚙ of its own on the board`);
+  if (!phone) {
+    await page.hover(list);
+    ok(!(await holdAt('> .fr-gear')), `${name}: a hold on the panel's ⚙ does not arrange`);
+  }
   await page.evaluate(() => document.querySelector('dialog[open]')?.close());
   await page.reload();
   await page.waitForSelector('.fr-board .fr-item:not(.fr-empty)');

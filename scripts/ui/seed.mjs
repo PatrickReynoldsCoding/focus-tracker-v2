@@ -7,7 +7,6 @@ const cat = await post('/categories', { label: 'Coding', color: 'blue' });
 const p1 = await post('/projects', { name: 'Focus Tracker v2', category_id: cat.id });
 const p2 = await post('/projects', { name: 'Garden shed' });
 for (const [t, c] of [['Design schema', null], ['MCP tools', 'green'], ['Write tests', 'red']]) await post('/tasks', { project_id: p1.id, title: t, color: c, note: t === 'Design schema' ? 'Tables for **every** entity' : null });
-await post('/criteria', { project_id: p1.id, text: 'Works on my phone' });
 await put(`/notes/of/project/${p1.id}`, { body: '# Plan\n- phone first\n- **e-ink** theme\n\nSome longer text so the card has lines to show.' });
 await put(`/notes/of/project/${p2.id}`, { body: 'Buy screws and a *hinge*.' });
 await post('/stickies', { project_id: p1.id, text: 'Remember the e-ink phone', color: 'yellow' });

@@ -29,6 +29,7 @@ import m0033 from '../../migrations/0033_habit_icon.sql';
 import m0034 from '../../migrations/0034_notebooks.sql';
 import m0035 from '../../migrations/0035_page_layers.sql';
 import m0036 from '../../migrations/0036_habit_remind_missed.sql';
+import m0037 from '../../migrations/0037_criteria_to_todos.sql';
 
 /** Every migration, in order. A new file in migrations/ needs a line here (a test checks). */
 export const MIGRATIONS: [name: string, sql: string][] = [
@@ -59,6 +60,7 @@ export const MIGRATIONS: [name: string, sql: string][] = [
   ['0034_notebooks.sql', m0034],
   ['0035_page_layers.sql', m0035],
   ['0036_habit_remind_missed.sql', m0036],
+  ['0037_criteria_to_todos.sql', m0037],
 ];
 
 let done = false;

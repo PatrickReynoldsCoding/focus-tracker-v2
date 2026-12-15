@@ -67,6 +67,19 @@ describe('desktop layout', () => {
     expect(await bad({ items: {}, phone: [] })).toContain('phone must be');
   });
 
+  it('keeps each panel’s settings: grow and a name (D84)', async () => {
+    const m = await freshMode();
+    const grid = { items: {}, removed: [], panels: { todos: { grow: false }, habits: { title: 'Gym', grow: true }, notes: {} } };
+    const saved = await call('PUT', '/layout/today/grid', grid, m);
+    expect(saved.panels).toEqual({ todos: { grow: false }, habits: { title: 'Gym', grow: true } });
+    expect((await call('GET', '/layout/today', undefined, m)).grid.panels).toEqual(saved.panels);
+    expect((await call('PUT', '/layout/today/grids/home', { items: {}, panels: { habits: { title: '  Gym  ' } } }, m)).panels).toEqual({ habits: { title: 'Gym' } });
+    const bad = async (body: unknown) => (await call('PUT', '/layout/today/grid', body, { ...m, expect: 400 })).error as string;
+    expect(await bad({ items: {}, panels: { a: { grow: 'yes' } } })).toContain('panels.a.grow');
+    expect(await bad({ items: {}, panels: { a: { title: 'x'.repeat(61) } } })).toContain('panels.a.title');
+    expect(await bad({ items: {}, panels: [] })).toContain('panels must be');
+  });
+
   it('resets a page, and Undo brings the layout back', async () => {
     const m = await freshMode();
     const grid = { items: { focus: { x: 0, y: 0, w: 8 } }, removed: [] };
@@ -250,7 +263,7 @@ describe('Claude and the pills', () => {
 describe('Claude and page layouts', () => {
   it('reads and replaces a page’s layout and a pill’s, undoably', async () => {
     const before = await tool('get_page_layout', { page: 'project' });
-    const grid = { items: { board: { x: 0, y: 0, w: 12 }, notes: { x: 0, y: 10, w: 6, h: 320, ph: 200 } }, removed: ['criteria'] };
+    const grid = { items: { board: { x: 0, y: 0, w: 12 }, notes: { x: 0, y: 10, w: 6, h: 320, ph: 200 } }, removed: ['resources'] };
     const out = await tool('set_page_layout', { page: 'project', grid });
     expect(out.grid).toEqual(grid);
     expect((await call('GET', '/layout/project')).grid).toEqual(grid);

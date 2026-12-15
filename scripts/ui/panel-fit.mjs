@@ -82,14 +82,22 @@ async function check(theme, width) {
   ok(JSON.stringify(await saved()) === JSON.stringify(cells), `${name}: the saved places are as they were`);
   await page.screenshot({ path: `${OUT}/panel-fit-${name}.png`, fullPage: false });
 
-  // More to show: it grows, up to 14 rows, and then scrolls.
+  // More to show: by default it grows past its 14 rows to show everything, pushing the panel below down (D84).
   const extra = [];
   for (let i = 0; i < 24; i++) extra.push((await add(`More ${i}`)).id);
   await page.reload();
   await go();
   r = await read(page);
-  ok(r[L(todo)].h === 14 && r[L(todo)].scrolls, `${name}: with 26 to-dos it takes its 14 rows and scrolls (${r[L(todo)].h})`);
+  ok(r[L(todo)].h > 14 && !r[L(todo)].scrolls, `${name}: with 26 to-dos it grows to ${r[L(todo)].h} rows, no scroll bar`);
+  ok(r[L(under)].y === r[L(todo)].h, `${name}: the panel below moves down under it (row ${r[L(under)].y})`);
+  // Set to keep its height: up to 14 rows, and then it scrolls.
+  await api.put('/layout/today/grid', { ...want, panels: { [L(todo)]: { grow: false } } });
+  await page.reload();
+  await go();
+  r = await read(page);
+  ok(r[L(todo)].h === 14 && r[L(todo)].scrolls, `${name}: kept to its height, it takes its 14 rows and scrolls (${r[L(todo)].h})`);
   ok(r[L(under)].y === 14, `${name}: the panel below is back where it was put`);
+  await api.put('/layout/today/grid', want);
   for (const id of extra) await api.call('DELETE', `/todos/${id}`);
   await page.reload();
   await page.waitForTimeout(500);
@@ -126,6 +134,7 @@ async function check(theme, width) {
   await pull(L(todo), 'bottom', 0, 3 * ROW);
   s = await saved();
   ok(s[L(todo)].h === h0 + 3, `${name}: dragging its bottom sets the most it takes (${s[L(todo)].h} rows)`);
+  ok((await api.get('/layout/today')).grid.panels?.[L(todo)]?.grow === false, `${name}: given a height by hand, it keeps that height instead of growing`);
   r = await read(page);
   ok(r[L(todo)].h === h0 && r[L(under)].y === h0, `${name}: let go, it fits its content again (${r[L(todo)].h} rows)`);
   await pull(L(todo), 'bottom', 0, -2 * ROW);
@@ -134,16 +143,50 @@ async function check(theme, width) {
   ok(s[L(todo)].h === h0 - 2 && r[L(todo)].h === h0 - 2, `${name}: made shorter than its content, it stays so (${r[L(todo)].h} rows)`);
   await page.keyboard.press('Escape');
 
-  // The note: one line is short; a long one fills its 12 rows.
+  // The note: one line is short; a long one grows to show it all, or, kept to its height, fills its 12 rows.
   const n0 = (await read(page))[L(note)].h;
   ok(n0 < 12, `${name}: a one-line note is ${n0} rows`);
   await api.put(`/notes/of/list/${note.id}`, { body: Array.from({ length: 60 }, (_, i) => `Line ${i}`).join('\n\n') });
   await page.reload();
   await go();
   r = await read(page);
-  ok(r[L(note)].h === 12 && r[L(note)].scrolls, `${name}: a long note takes its 12 rows and scrolls (${r[L(note)].h})`);
+  ok(r[L(note)].h > 12 && !r[L(note)].scrolls, `${name}: a long note grows to ${r[L(note)].h} rows, no scroll bar`);
+  const g = (await api.get('/layout/today')).grid;
+  await api.put('/layout/today/grid', { ...g, panels: { ...g.panels, [L(note)]: { grow: false } } });
+  await page.reload();
+  await go();
+  r = await read(page);
+  ok(r[L(note)].h === 12 && r[L(note)].scrolls, `${name}: kept to its height, a long note takes its 12 rows and scrolls (${r[L(note)].h})`);
+  if (!phone) await settings(page, name);
   await api.put(`/notes/of/list/${note.id}`, { body: 'One line' });
   await ctx.close();
+}
+
+/** ⚙ Panel settings on a computer (D84): the height choice, a new name, and the list's own settings. */
+async function settings(page, name) {
+  const item = page.locator(`.fr-item[data-panel="${L(todo)}"]`);
+  await item.hover();
+  await item.locator('.fr-gear').click();
+  await page.waitForSelector('dialog[open].panel-settings');
+  ok(await page.locator('dialog[open] .panel-own-settings .swatches').isVisible(), `${name}: ⚙ shows the list's own settings (its colour)`);
+  ok(!(await item.locator('.list-gear').count()), `${name}: the list has no second ⚙ of its own on the panel`);
+  await page.locator('dialog[open] label:has-text("Grow to fit") input').check();
+  await page.waitForTimeout(300);
+  ok((await api.get('/layout/today')).grid.panels?.[L(todo)]?.grow === undefined, `${name}: Grow to fit saved`);
+  await page.fill('dialog[open] input[type=text]', 'Renamed list');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  ok((await api.get('/layout/today')).grid.panels?.[L(todo)]?.title === 'Renamed list', `${name}: the new name saved`);
+  await page.locator('dialog[open] button:has-text("Done")').click();
+  await page.waitForTimeout(300);
+  ok((await item.locator('h2').innerText()).includes('Renamed list'), `${name}: the panel shows its new name`);
+  await page.screenshot({ path: `${OUT}/panel-settings-${name}.png`, fullPage: false });
+  await item.hover();
+  await item.locator('.fr-gear').click();
+  await page.locator('dialog[open] button:has-text("Use its own name")').click();
+  await page.locator('dialog[open] button:has-text("Done")').click();
+  await page.waitForTimeout(300);
+  ok((await item.locator('h2').innerText()).includes('Fit to-do'), `${name}: its own name is back`);
 }
 
 /** Folding a habit group in the Today list: it shrinks at once and grows back. */

@@ -32,7 +32,6 @@ await post('/projects', { name: 'Garden shed' });
 await post('/projects', { name: 'Job search', category_id: cat.id });
 await post('/tasks', { project_id: p1.id, title: 'Design schema', note: 'Tables for **every** entity' });
 await post('/tasks', { project_id: p1.id, title: 'MCP tools', color: 'green' });
-await post('/criteria', { project_id: p1.id, text: 'Works on my phone' });
 await post('/habits', { name: 'Stretch', sessions: 2, per: 'day', small_version: '1 minute' });
 await post('/habits', { name: 'Run', sessions: 3, per: 'week' });
 await post('/todos', { title: 'Reply to landlord', day: new Date().toISOString().slice(0, 10) });

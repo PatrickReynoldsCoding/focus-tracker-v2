@@ -13,7 +13,10 @@ export type Pos = { x: number; y: number; w: number; h?: number | null; ph?: num
 /** A place in cells (free arranging, D65): column, row, width in columns, height in rows. */
 export type Cell = { x: number; y: number; w: number; h: number };
 /** cells / phone: free places (flag free-panels) on a computer (12 columns) and a phone (4). */
-export type Grid = { items: Record<string, Pos>; removed: string[]; cells?: Record<string, Cell>; phone?: Record<string, Cell> };
+/** A panel's own settings here (D84): grow false keeps it within its height (it scrolls); the usual grows it
+ *  to its content. title: its name on this page. */
+export type PanelPrefs = { grow?: boolean; title?: string };
+export type Grid = { items: Record<string, Pos>; removed: string[]; cells?: Record<string, Cell>; phone?: Record<string, Cell>; panels?: Record<string, PanelPrefs> };
 export type Pill = { id: string; name: string; icon: string | null; panels: string[] };
 export type View = { focusCard?: 'compact' | 'full' | 'hidden'; pillCounts?: boolean; pillSwipe?: boolean; pillLast?: boolean; pillAll?: boolean };
 /** grid: the page's grid (on Today, the All pill's); grids: each pill's own grid, by pill id.

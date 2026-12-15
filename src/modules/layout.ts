@@ -5,6 +5,8 @@
 //                          cells?: { <panel id>: { x, y, w, h } }, phone?: { … } }          h: fixed height on a computer, ph: on a phone; y also sets the phone's order.
 //                        cells / phone: free arranging (flag free-panels, D65): places in cells, 12 columns on a computer and 4
 //                        on a phone, y and h in rows; a gap stays a gap; h is the most a panel takes, D83)
+//                        panels?: { <panel id>: { grow?, title? } }: each panel's settings here (D84): grow false keeps
+//                        it within its height (it scrolls), the usual grows it to its content; title renames it
 //   layout.<page>.pills  [{ id, name, icon, panels: [<panel id>] }]                       (pills, undoable)
 //   layout.<page>.grids  { <pill id>: { items, removed: [] } }                              (each pill's own desktop grid)
 //   layout.<page>.view   { focusCard, pillCounts, pillSwipe, pillLast, pillAll }           (switches)
@@ -39,7 +41,10 @@ const MAX_ITEMS = 200;
 export type GridItem = { x: number; y: number; w: number; h?: number | null; ph?: number | null };
 /** A place in cells (free arranging, D65): column, row, width in columns, height in rows. */
 export type Cell = { x: number; y: number; w: number; h: number };
-export type Grid = { items: Record<string, GridItem>; removed: string[]; cells?: Record<string, Cell>; phone?: Record<string, Cell> };
+/** A panel's own settings on a page (D84): grow false keeps it within its height; title renames it there. */
+export type PanelPrefs = { grow?: boolean; title?: string };
+export type Grid = { items: Record<string, GridItem>; removed: string[]; cells?: Record<string, Cell>; phone?: Record<string, Cell>; panels?: Record<string, PanelPrefs> };
+const TITLE_MAX = 60;
 export const PHONE_COLUMNS = 4;
 const MAX_ROW = 2000;
 const MAX_ROWS = 200;
@@ -92,9 +97,34 @@ export function cleanGrid(body: unknown): Grid {
     }
   }
   const out: Grid = { items, removed: panelIds(b.removed ?? [], 'removed', MAX_ITEMS) };
-  const c = body as { cells?: unknown; phone?: unknown } | null;
+  const c = body as { cells?: unknown; phone?: unknown; panels?: unknown } | null;
   if (c?.cells != null) out.cells = cleanCells(c.cells, 'cells', COLUMNS);
   if (c?.phone != null) out.phone = cleanCells(c.phone, 'phone', PHONE_COLUMNS);
+  if (c?.panels != null) out.panels = cleanPanelPrefs(c.panels);
+  return out;
+}
+
+/** Check each panel's settings: grow a true or false, title a name of 1 to TITLE_MAX characters. A panel with none is left out. */
+function cleanPanelPrefs(v: unknown): Record<string, PanelPrefs> {
+  if (typeof v !== 'object' || Array.isArray(v)) throw bad('panels must be an object of panel id → settings');
+  const entries = Object.entries(v as Record<string, unknown>);
+  if (entries.length > MAX_ITEMS) throw bad(`At most ${MAX_ITEMS} panels`);
+  const out: Record<string, PanelPrefs> = {};
+  for (const [id, raw] of entries) {
+    if (!PANEL_ID.test(id)) throw bad(`"${id.slice(0, 40)}" is not a panel id`);
+    const p = (raw ?? {}) as Record<string, unknown>;
+    const prefs: PanelPrefs = {};
+    if (p.grow != null) {
+      if (typeof p.grow !== 'boolean') throw bad(`panels.${id}.grow must be true or false`);
+      prefs.grow = p.grow;
+    }
+    if (p.title != null && p.title !== '') {
+      const title = typeof p.title === 'string' ? p.title.trim() : '';
+      if (!title || title.length > TITLE_MAX) throw bad(`panels.${id}.title must be 1 to ${TITLE_MAX} characters`);
+      prefs.title = title;
+    }
+    if (Object.keys(prefs).length) out[id] = prefs;
+  }
   return out;
 }
 
@@ -213,6 +243,7 @@ export function swapLinkedNotes(grid: Grid, notes: Set<string>): Grid {
   const out: Grid = { items: pick(grid.items) ?? {}, removed: removed.filter((id) => !has(id) && !(takeOver && id === PROJECT_NOTES)) };
   if (grid.cells) out.cells = pick(grid.cells);
   if (grid.phone) out.phone = pick(grid.phone);
+  if (grid.panels) out.panels = pick(grid.panels);
   return out;
 }
 
@@ -447,7 +478,7 @@ export const layoutModule: Module = {
     {
       name: 'set_page_layout',
       description:
-        'Replace the layout of Today, of project pages, of the Desktop page or of one of Today’s pills (pill id): the whole grid as get_page_layout returns it (items and removed; null = back to the usual layout). x + w may not pass 12; h and ph are 60–4000 or left out for “follow the content”. With free arranging set cells (computer, x + w at most 12) and phone (x + w at most 4): { x, y, w, h } in cells, h 1–200 rows; panels must not overlap. ' +
+        'Replace the layout of Today, of project pages, of the Desktop page or of one of Today’s pills (pill id): the whole grid as get_page_layout returns it (items and removed; null = back to the usual layout). x + w may not pass 12; h and ph are 60–4000 or left out for “follow the content”. With free arranging set cells (computer, x + w at most 12) and phone (x + w at most 4): { x, y, w, h } in cells, h 1–200 rows; panels must not overlap. panels (optional): panel id → { grow, title }: grow false keeps a panel within its height h (it scrolls; the usual, true, grows it to its content and pushes the panels below down), title renames it on this page. ' +
         'For the Desktop, panels (optional) replaces its list of panel ids, in order (null = the usual ones); leave out grid to keep it. Can be undone.',
       feature: 'movable-panels',
       input: z.object({
@@ -459,6 +490,7 @@ export const layoutModule: Module = {
             removed: z.array(z.string()).optional(),
             cells: z.record(z.string(), z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() })).optional(),
             phone: z.record(z.string(), z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() })).optional(),
+            panels: z.record(z.string(), z.object({ grow: z.boolean().optional(), title: z.string().optional() })).optional(),
           })
           .nullable()
           .optional(),

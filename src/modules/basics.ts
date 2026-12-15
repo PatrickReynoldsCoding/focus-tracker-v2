@@ -1,4 +1,4 @@
-// Small modules: modes, categories, backlog, criteria (acceptance criteria). (Links: relations.ts, stickies: stickies.ts.)
+// Small modules: modes, categories, backlog. (Acceptance criteria were removed in migration 0037: they became to-do lists.) (Links: relations.ts, stickies: stickies.ts.)
 
 import { z } from 'zod';
 import type { Ctx } from '../core/ctx';
@@ -108,25 +108,10 @@ export const backlogEntity: Entity = {
   },
 };
 
-export const criteriaEntity: Entity = {
-  name: 'criteria',
-  table: 'criteria',
-  singular: 'acceptance criterion',
-  desc: 'A project’s acceptance criteria: the checklist of what “done” means.',
-  modeScoped: true,
-  orderGroup: ['project_id'],
-  filters: ['project_id', 'done'],
-  fields: {
-    project_id: { type: 'text', required: true, ref: 'projects', cascade: true },
-    text: { type: 'text', required: true },
-    done: { type: 'bool', default: false },
-  },
-};
-
 export const basicsModule: Module = {
   id: 'basics',
-  description: 'Modes, categories, backlog and acceptance criteria.',
-  entities: [modesEntity, categoriesEntity, backlogEntity, criteriaEntity],
+  description: 'Modes, categories and backlog.',
+  entities: [modesEntity, categoriesEntity, backlogEntity],
   routes(api) {
     // Start a backlog item: it becomes an active project.
     api.post('/backlog/:id/start', async (c) => {
@@ -141,12 +126,6 @@ export const basicsModule: Module = {
       description: 'Turn a backlog item into an active project (the backlog item is removed).',
       input: z.object({ id: z.string() }),
       run: (ctx, a) => startBacklogItem(ctx, a.id),
-    },
-    {
-      name: 'check_criterion',
-      description: 'Tick or untick one of a project’s acceptance criteria.',
-      input: z.object({ id: z.string(), done: z.boolean().default(true) }),
-      run: (ctx, a) => update(ctx, criteriaEntity, a.id, { done: a.done }),
     },
   ],
 };

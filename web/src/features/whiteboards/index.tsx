@@ -11,8 +11,8 @@ import { useSignal } from '../../core/signal';
 import { FileGlyph, Loading, useData } from '../../core/ui';
 import { BoardGrid, NewBoardDialog, Preview } from './Boards';
 import { BoardEditor } from './Editor';
-import { closeBoardWindow } from '../layout/popout';
-import { favouriteTool, openBoard, openBoardInWindow, openBoardOnClick, openBoardOnRightClick, setFavouriteTool, TOOLS, type Board } from './model';
+import { closeBoardWindow, WindowButton } from '../layout/popout';
+import { favouriteTool, openBoard, openBoardInWindow, openBoardOnClick, setFavouriteTool, TOOLS, type Board } from './model';
 import './whiteboards.css';
 
 type Project = { id: string; name: string; status?: string };
@@ -118,18 +118,19 @@ function TodayBoard({ b, onRemove }: { b: Board; onRemove?: () => void }) {
     <section class="card wb-panel">
       <div class="card-head">
         <h2>
-          <button class="wb-name" onClick={openBoardOnClick(b)} onContextMenu={openBoardOnRightClick(b)}>
+          <button class="wb-name" onClick={openBoardOnClick(b)}>
             ✐ {b.name}
           </button>
           <ProjectLabel projectId={b.project_id} />
         </h2>
+        <WindowButton name={b.name} open={() => openBoardInWindow(b)} />
         {onRemove && (
           <button class="icon small" aria-label={`Remove ${b.name} from Today`} title="Remove from Today" onClick={onRemove}>
             ✕
           </button>
         )}
       </div>
-      <button class="wb-open" onClick={openBoardOnClick(b)} onContextMenu={openBoardOnRightClick(b)} aria-label={`Open ${b.name}`}>
+      <button class="wb-open" onClick={openBoardOnClick(b)} aria-label={`Open ${b.name}`}>
         <Preview board={b} />
       </button>
     </section>

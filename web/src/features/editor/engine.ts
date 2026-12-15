@@ -8,6 +8,7 @@ import { Fragment, Slice, type MarkType, type Node as PMNode, type NodeType } fr
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list';
 import { EditorState, Plugin, Selection, TextSelection, type Command, type Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
+import { CodeBlockView } from './codeblock';
 import { parseMarkdown, serializeMarkdown } from './markdown';
 import { schema } from './schema';
 
@@ -416,6 +417,7 @@ export function createEditor(
   const view: EditorView = new EditorView(place, {
     state: makeState(parseMarkdown(md)),
     attributes: { class: 'ed-doc md', role: 'textbox', 'aria-multiline': 'true', 'aria-label': opts.label ?? 'Note', spellcheck: 'true' },
+    nodeViews: { code_block: (node, v, getPos) => new CodeBlockView(node, v, getPos) },
     dispatchTransaction(tr) {
       view.updateState(view.state.apply(tr));
       opts.onChange(tr.docChanged && tr.getMeta('addToHistory') !== false);
