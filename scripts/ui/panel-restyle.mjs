@@ -3,7 +3,7 @@
 // habit like the Today list (circle to check in, Undo, the name opens the habit dialog, D56); a to-do's panel and
 // a plain list's panel are the same component, a plain list's without checkboxes, items under their
 // group names; items drag to reorder and to another group (a mouse; a finger's press and hold in
-// the phone's small version) and a long press on the panel's head still arranges; a tap on an
+// the phone's small version) and a long press on the panel's edge still arranges; a tap on an
 // item opens its dialog; the list's title opens the list and ⚙ its settings, which say "Display";
 // a plain list's page opens in List view (groups, no ticks, no Done), drags between groups and
 // has no Board switch (D58). Light and E-ink at 390 and 1280 px; the flag off brings the older panels.
@@ -245,10 +245,10 @@ async function phoneToday(name, page) {
   ok(!(await page.$('.lg-arranging')) && !(await page.$('dialog[open]')), `${name}: dragging an item does not arrange the panels or open the item`);
   const q = panel(page, `list-${books.id}`);
   ok((await q.locator('input[type=checkbox]').count()) === 0 && (await q.locator('.ll-body').count()) === 3, `${name}: the small plain list has no checkboxes`);
-  // A long press on the panel's head (not an item) still arranges.
-  const head = await p.locator('.card-head > .muted').first().boundingBox();
-  await hold(page, head.x + head.width / 2, head.y + head.height / 2);
-  ok(!!(await page.$('.lg-arranging')), `${name}: a long press on the panel's head still arranges the panels`);
+  // A long press on the panel's edge (D82) still arranges.
+  const card = await p.locator('> *').first().boundingBox();
+  await hold(page, card.x + card.width / 2, card.y + 5);
+  ok(!!(await page.$('.lg-arranging')), `${name}: a long press on the panel's edge still arranges the panels`);
   await page.keyboard.press('Escape');
   await page.click('.lg-arr-bar button:has-text("Done")').catch(() => {});
   await settle(page);

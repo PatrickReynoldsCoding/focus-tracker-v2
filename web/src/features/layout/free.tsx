@@ -1,7 +1,8 @@
 // Free arranging (DECISIONS D65, flag `free-panels`; mockup docs/mockups/arrange-free.html): one way
 // to arrange panels on a phone and on a computer. Panels sit on cells (12 columns on a computer, 4 on
-// a phone; rows of ROW px), each with its own place and size. Hold a panel (a finger, or a long mouse
-// press) and every panel can be arranged: drag one anywhere (a dashed outline shows where it lands),
+// a phone; rows of ROW px), each with its own place and size. Hold a panel's edge (a finger, or a long
+// mouse press; edge.ts, D82) and every panel can be arranged: drag one anywhere (a dashed outline shows
+// where it lands),
 // drag a side to size it, ✕ to remove it, ⋯ for its other actions (Pop out). The gap a panel leaves
 // stays a gap; a panel it lands on moves straight down, and so on (`settle`), so nothing ever moves up.
 // Done, Esc or a tap on an empty spot finishes. The places are saved in the grid's `cells` (computer)
@@ -14,6 +15,7 @@ import { usePanelAdder, type PanelDef } from '../../core/registry';
 import { isEink } from '../../core/theme';
 import { AddFeature } from './AddFeature';
 import { AddPanelButton } from './adding';
+import { onEdge } from './edge';
 import { places, sortedIds } from './grid';
 import type { GridStore } from './scope';
 import { COLS, PHONE, titleOf, useMedia, type Cell, type Grid } from './store';
@@ -29,8 +31,6 @@ const SLOP = 10;
 /** A panel with no saved place: as tall as its content, at most this many rows. */
 const MAX_AUTO_ROWS = 16;
 const DEFAULT_ROWS = 6;
-/** Pressing these never starts arranging. */
-const NO_HOLD = 'input, textarea, select, [contenteditable], .ProseMirror, .sortable-chosen, .fr-x, .fr-more';
 
 type Kind = 'cells' | 'phone';
 type Places = Record<string, Cell>;
@@ -211,7 +211,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     store.save(g);
   };
 
-  // ---------- the press: hold to arrange, then move ----------
+  // ---------- the press: hold an edge to arrange, then move ----------
   const press = useRef<{ id: string; x: number; y: number; pointer: number; timer: number; ready: boolean; el: HTMLElement } | null>(null);
 
   const swallowClick = () => {
@@ -224,14 +224,13 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     }, 600);
   };
 
-  const onPointerDown = (e: PointerEvent, id: string) => {
+  const onPointerDown = (e: PointerEvent, id: string, el = e.currentTarget as HTMLElement) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const t = e.target as HTMLElement;
-    const el = e.currentTarget as HTMLElement;
     const side = t.closest<HTMLElement>('.fr-grab')?.dataset.side as Act['side'] | undefined;
     if (arranging && side) return startSize(e, id, side);
     if (t.closest('.fr-x, .fr-more')) return;
-    if (!arranging && t.closest(NO_HOLD)) return;
+    if (!arranging && !onEdge(e, el.getBoundingClientRect())) return;
     const p = { id, x: e.clientX, y: e.clientY, pointer: e.pointerId, timer: 0, ready: arranging, el };
     press.current = p;
     if (arranging) return;
@@ -247,6 +246,16 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
       setArranging(true);
       swallowClick();
     }, HOLD_MS);
+  };
+
+  /** A press in the gap beside a panel is on that panel's edge. */
+  const onGapDown = (e: PointerEvent) => {
+    const el = Array.from(box.current!.querySelectorAll<HTMLElement>(':scope > .fr-item')).find((i) => {
+      const r = i.getBoundingClientRect();
+      const reach = GAP / 2;
+      return e.clientX >= r.left - reach && e.clientX <= r.right + reach && e.clientY >= r.top - reach && e.clientY <= r.bottom + reach;
+    });
+    if (el) onPointerDown(e, el.dataset.panel!, el);
   };
 
   const cancelPress = () => {
@@ -440,7 +449,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
         data-place={place}
         data-kind={kind}
         style={{ height: `${rows * ROW}px`, '--fr-col': `${colW}px`, '--fr-row': `${ROW}px` }}
-        onPointerDown={(e) => arranging && e.target === e.currentTarget && finish()}
+        onPointerDown={(e) => e.target === e.currentTarget && (arranging ? finish() : onGapDown(e as unknown as PointerEvent))}
       >
         {ghost && <div class="fr-ghost" style={{ left: `${ghost.left}px`, top: `${ghost.top}px`, width: `${ghost.width}px`, height: `${ghost.height}px` }} aria-hidden="true" />}
         {width > 0 &&

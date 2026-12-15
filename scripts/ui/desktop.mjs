@@ -79,8 +79,8 @@ async function run(page, name, mode) {
     const before = await drawn(page);
     await page.locator(`.lg-row[data-panel="${noteId}"] h2, .lg-row[data-panel="${noteId}"] .card-head`).first().scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
-    const h = await page.locator(`.lg-row[data-panel="${noteId}"] h2, .lg-row[data-panel="${noteId}"] .card-head`).first().boundingBox();
-    await page.mouse.move(h.x + 20, h.y + 6);
+    const h = await page.locator(`.lg-row[data-panel="${noteId}"] > *`).first().boundingBox();
+    await page.mouse.move(h.x + h.width / 2, h.y + 5); // its top edge (D82)
     await page.mouse.down();
     await page.waitForTimeout(700);
     await page.mouse.up();
@@ -132,8 +132,8 @@ async function run(page, name, mode) {
   if (narrow) {
     await page.locator('.lg-row[data-panel="habits"] h2, .lg-row[data-panel="habits"] .card-head').first().scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
-    const h = await page.locator('.lg-row[data-panel="habits"] h2, .lg-row[data-panel="habits"] .card-head').first().boundingBox();
-    await page.mouse.move(h.x + 20, h.y + 6);
+    const h = await page.locator('.lg-row[data-panel="habits"] > *').first().boundingBox();
+    await page.mouse.move(h.x + h.width / 2, h.y + 5); // its top edge (D82)
     await page.mouse.down();
     await page.waitForTimeout(700);
     await page.mouse.up();

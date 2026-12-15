@@ -3,7 +3,7 @@
 // one group) with a tick, then those done today, struck through, so a tick does not make an item
 // vanish at once. With the flag panel-restyle (D49) a plain list's panel is the same, without
 // ticks, and items can be dragged (PanelItems.tsx); off, a plain list shows its items and nothing
-// drags (a long press arranges the panel).
+// drags (a long press on its edge arranges the panel).
 
 import { change, post } from '../../core/api';
 import { useFlag } from '../../core/features';

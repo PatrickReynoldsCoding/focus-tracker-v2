@@ -16,7 +16,8 @@ const ok = (cond, msg) => {
   if (!cond) throw new Error(`FAILED: ${msg}`);
   console.log(`ok - ${msg}`);
 };
-const shot = (page, name) => page.screenshot({ path: `${OUT}/today-habit-menu-${name}.png`, fullPage: true });
+/** Not fullPage: that shrinks the window for a moment, which closes menus. */
+const shot = (page, name) => page.screenshot({ path: `${OUT}/today-habit-menu-${name}.png` });
 const settle = (page, ms = 450) => page.waitForTimeout(ms);
 const PHONE = { width: 390, height: 844 };
 const DESK = { width: 1280, height: 900 };
@@ -25,7 +26,7 @@ const features = await api.get('/features');
 const was = (id) => features.find((f) => f.id === id)?.enabled;
 const keep = ['desktop-pills', 'habits', 'today-panel'].map((id) => [id, was(id)]);
 await api.put('/features/desktop-pills', { enabled: false });
-for (const id of ['habits', 'today-panel']) await api.put(`/features/${id}`, { enabled: true });
+for (const id of ['habits', 'today-panel', 'movable-panels', 'free-panels']) await api.put(`/features/${id}`, { enabled: true });
 
 const run = (await api.get('/habits')).find((h) => h.name === 'Run');
 async function reset() {
@@ -54,6 +55,18 @@ async function check(viewport, name) {
   ok(items.join('|') === 'Log a session|Not today|⚙Settings', `${name}: the menu has Log a session, Not today and Settings (${items.join(', ')})`);
   ok((await doneToday()) === before, `${name}: opening the menu logs nothing`);
   await shot(page, `${name}-menu`);
+  // Holding a habit is for its menu: it never arranges the panels (D82).
+  await page.keyboard.press('Escape');
+  await settle(page);
+  const at = await chip(page).boundingBox();
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  ok(!(await page.$('.fr-arranging')), `${name}: holding a habit does not arrange the panels`);
+  await page.mouse.move(at.x + at.width / 2, at.y + 300, { steps: 3 }); // let go elsewhere: no tap
+  await page.mouse.up();
+  await chip(page).click({ button: 'right' });
+  await menu(page).waitFor();
 
   await menu(page).locator('[role="menuitem"]:has-text("Not today")').click();
   await page.waitForFunction(() => document.querySelector('.today-list .hs-chip[title="Run"]')?.classList.contains('off'));

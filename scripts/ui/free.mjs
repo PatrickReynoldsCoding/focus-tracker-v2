@@ -1,6 +1,7 @@
 // Browser check for free arranging (D65, flag free-panels): on a project page at 1280 px with a mouse
 // and at 390 px with touch, and the Desktop page at 600 px: a short press or a press that moves does
-// nothing, a hold arranges every panel (grabbers on four sides, ✕); a panel dragged to an empty spot
+// nothing, nor does a hold inside a panel; a hold on a panel's edge, or in the gap beside it (D82),
+// arranges every panel (grabbers on four sides, ✕); a panel dragged to an empty spot
 // leaves its gap and nothing else moves; a panel dropped on another pushes it down with no overlaps;
 // each side resizes; ✕ removes and Undo brings it back; Esc, Done and a tap on an empty spot finish;
 // a reload keeps the places; a phone and a computer keep their own; no sideways scroll; the flag off
@@ -40,9 +41,10 @@ const cellsOf = async (page, key) => (await api.get(`/layout/${page}`)).grid?.[k
 /** The panels on screen, as their place in px. */
 const boxes = (page) => page.$$eval('.fr-item', (els) => Object.fromEntries(els.map((e) => [e.dataset.panel, { x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight }])));
 
-async function hold(page, id, ms = 650) {
+/** Press and hold a panel: on its top edge, or `dy` px from its top. */
+async function hold(page, id, ms = 650, dy = 5) {
   const t = await page.locator(`.fr-item[data-panel="${id}"]`).boundingBox();
-  await page.mouse.move(t.x + t.width / 2, t.y + 18);
+  await page.mouse.move(t.x + t.width / 2, t.y + dy);
   await page.mouse.down();
   await page.waitForTimeout(ms);
   return t;
@@ -73,9 +75,34 @@ async function run(page, name, key, phone) {
   await page.mouse.up();
   ok(!(await page.$('.fr-arranging')), `${name}: a press that moves first does not arrange`);
 
-  // A hold arranges everything.
+  // A hold inside the panel belongs to what is under it (D82).
+  const inside = await hold(page, a, 650, 40);
+  const arranged = !!(await page.$('.fr-arranging'));
+  await page.mouse.move(inside.x + 2, inside.y - 60, { steps: 3 }); // let go elsewhere: no tap on what is there
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  ok(!arranged && !(await page.$('.fr-arranging')), `${name}: a hold inside a panel does not arrange`);
+  // The other three edges, and the gap above the panel, arrange.
+  for (const [where, at] of [
+    ['left edge', (r) => [r.x + 4, r.y + r.height / 2]],
+    ['right edge', (r) => [r.x + r.width - 4, r.y + r.height / 2]],
+    ['bottom edge', (r) => [r.x + r.width / 2, r.y + r.height - 4]],
+    ['gap above', (r) => [r.x + r.width / 2, r.y - 3]],
+  ]) {
+    await page.$eval(`.fr-item[data-panel="${a}"]`, (e) => e.scrollIntoView({ block: 'center' }));
+    await page.waitForTimeout(250);
+    await page.mouse.move(...at(await page.locator(`.fr-item[data-panel="${a}"]`).boundingBox()));
+    await page.mouse.down();
+    await page.waitForTimeout(650);
+    await page.mouse.up();
+    ok(!!(await page.$('.fr-arranging')), `${name}: a hold on the ${where} arranges`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(700);
+  }
+
+  // A hold on the top edge arranges everything, and carries on into moving the panel.
   await hold(page, a);
-  ok(!!(await page.$('.fr-arranging')), `${name}: a hold arranges the panels`);
+  ok(!!(await page.$('.fr-arranging')), `${name}: a hold on the top edge arranges the panels`);
   ok((await page.$$('.fr-item .fr-grab')).length === ids.length * 4, `${name}: every panel has grabbers on four sides`);
   await shot(page, `${name}-arranging`);
 

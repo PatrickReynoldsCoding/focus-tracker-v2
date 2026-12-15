@@ -296,14 +296,14 @@ export const layoutModule: Module = {
       id: 'movable-panels',
       label: 'Move and resize panels',
       description:
-        'Move and resize panels on Today and a project’s page, straight on the page: on a computer drag a panel by its title, resize it from its corner and use its ⋯ menu to remove it; on a phone press and hold a panel to move it, change its height or remove it. Saved for every device. Off: panels stay in their usual order.',
+        'Move and resize panels on Today and a project’s page, straight on the page: on a computer drag a panel by its title, resize it from its corner and use its ⋯ menu to remove it; on a phone press and hold a panel’s edge to move it, change its height or remove it. Saved for every device. Off: panels stay in their usual order.',
       default: true,
     },
     {
       id: 'free-panels',
       label: 'Arrange panels freely',
       description:
-        'One way to arrange, on a phone and a computer: hold a panel (a long mouse press on a computer) and every panel can be moved anywhere and sized from any side. A gap stays a gap, and a panel you drop onto another pushes it down. A phone (4 columns) and a computer (12 columns) each keep their own arrangement. Off: the older way (drag by the title on a computer, a long press to arrange a list on a phone). Needs “Move and resize panels”.',
+        'One way to arrange, on a phone and a computer: hold the edge of a panel (a long mouse press on a computer) and every panel can be moved anywhere and sized from any side. A gap stays a gap, and a panel you drop onto another pushes it down. A phone (4 columns) and a computer (12 columns) each keep their own arrangement. Off: the older way (drag by the title on a computer, a long press on a panel’s edge to arrange a list on a phone). Needs “Move and resize panels”.',
       default: true,
     },
     {

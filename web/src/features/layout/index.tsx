@@ -1,6 +1,6 @@
 // Shape the pages (V1-GAPS 39–41): panels on Today and the project page move and resize straight on
 // the page (flag `movable-panels`): on a computer the grid (drag by the title, resize from the
-// corner, ⋯ for Remove, Auto height, Pop out), on a phone a long press arranges the stack. Today's
+// corner, ⋯ for Remove, Auto height, Pop out), on a phone a long press on a panel's edge arranges the stack. Today's
 // pills (tabs on every screen, each with its own layout) and Today settings (flag `today-pills`), and
 // pop-out windows on a wide screen (flag `popout-windows`). Works on any panel registered for those
 // places, and on the panels their sources add (each note, list and whiteboard on Today), so a

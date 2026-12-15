@@ -112,7 +112,7 @@ export function readingOrder(ids: string[], saved: GridData | null): string[] {
 }
 
 /** The layout for 'today' and 'project': the grid on a desktop; on a narrower screen the panels
- *  stacked in the desktop's reading order without the removed ones (a long press arranges them).
+ *  stacked in the desktop's reading order without the removed ones (a long press on an edge arranges them).
  *  Inside one of Today's pills the layout is the pill's own (GridScope). */
 export function GridLayout({ place, props, panels }: PanelLayoutProps) {
   const desktop = useMedia(DESKTOP);

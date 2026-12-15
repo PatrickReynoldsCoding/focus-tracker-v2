@@ -1,14 +1,12 @@
 // The panels on a narrower screen (under 900 px; a phone): one under the other, in the desktop
-// grid's reading order. Press and hold a panel (about half a second) to arrange them: every panel
+// grid's reading order. Press and hold a panel's edge (about half a second; D82) to arrange them: every panel
 // gets a bar to drag it up or down (the page scrolls near the edges), a handle at its bottom to
 // set its height (`ph`, the phone's own; "Auto height" goes back to following the content) and
 // Remove. Done, a tap outside the panels, Back or Escape ends it. The order is the grid's order
 // (y), so the phone and the computer show the panels in the same order; saved like a desktop move.
 //
-// A hold starts arranging anywhere on a panel (its title always) except where a hold means
-// something else: fields, a note's text and its editor (selecting text), a whiteboard being drawn,
-// a project's board, and list items that drag (resources, criteria). Moving the finger (scrolling)
-// cancels it.
+// Only the edge starts it (edge.ts): inside a panel a hold belongs to what is under it (a habit's
+// menu, selecting text, an item that drags). Moving the finger (scrolling) cancels it.
 
 import type { VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -18,6 +16,7 @@ import { isEink } from '../../core/theme';
 import { route } from '../../core/ui';
 import { AddFeature } from './AddFeature';
 import { AddPanelButton } from './adding';
+import { onEdge } from './edge';
 import { pack, places, sortedIds, type Placed } from './grid';
 import type { GridStore } from './scope';
 import { titleOf, type Grid as GridData, type Pos } from './store';
@@ -30,8 +29,6 @@ const HOLD_MS = 500;
 const SLOP = 8; // px a finger may move before a hold counts as a scroll
 const MIN_PH = 120; // room for the Arrange handles
 const MAX_PH = 4000;
-/** Where a hold does not start arranging: there it selects text, edits or drags something else. */
-const NO_HOLD = 'input, textarea, select, [contenteditable], .ProseMirror, .ed, .md, .wb-full, .board, .ub-drag, .sortable-chosen, dialog, [popover]';
 
 const calm = () => isEink() || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -105,7 +102,7 @@ export function Stack({ place, props, panels, all, store, own }: { place: string
   };
   const save = (order: string[], change: Record<string, Partial<Pos>> = {}) => store.save(gridFor(order, change));
 
-  // ---------- starting: a long press ----------
+  // ---------- starting: a long press on an edge ----------
 
   useEffect(() => {
     const el = root.current;
@@ -137,7 +134,11 @@ export function Stack({ place, props, panels, all, store, own }: { place: string
       cancel();
       if (arranging.value || !e.isPrimary || e.button !== 0) return;
       const t = e.target as HTMLElement;
-      if (!t.closest('.lg-row') || t.closest(NO_HOLD) || document.querySelector('dialog[open]')) return;
+      const row = t.closest<HTMLElement>('.lg-row');
+      if (!row || t.closest('[popover]') || document.querySelector('dialog[open]')) return;
+      // A row without a height of its own draws no box (display: contents): its panel is the box.
+      const panel = row.classList.contains('lg-fixed-h') ? row : Array.from(row.children).find((c) => c.contains(t));
+      if (!panel || !onEdge(e, panel.getBoundingClientRect())) return;
       hold = { timer: window.setTimeout(fire, HOLD_MS), x: e.clientX, y: e.clientY, target: t, pointer: e.pointerId };
     };
     const move = (e: PointerEvent) => hold && e.pointerId === hold.pointer && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > SLOP && cancel();

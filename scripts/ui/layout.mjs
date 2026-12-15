@@ -494,6 +494,14 @@ async function fingerDrag(page, cdp, from, to, steps = 12) {
   await t.up();
   await page.waitForTimeout(500);
 }
+/** Hold a panel's top edge, the only place (with its other edges) a hold arranges from (D82). */
+async function holdEdge(page, cdp, id) {
+  const card = page.locator(`:is(#pl-panels, .project) .lg-row[data-panel="${id}"] > *`).first();
+  await card.evaluate((e) => scrollBy(0, e.getBoundingClientRect().top - 300));
+  await page.waitForTimeout(300);
+  const b = await card.boundingBox();
+  await hold(page, cdp, b.x + b.width / 2, b.y + 5);
+}
 const centre = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 const rowIds = (page) => page.$$eval('#pl-panels .lg-row, .project .lg-row', (els) => els.map((e) => e.dataset.panel));
 
@@ -528,11 +536,18 @@ async function arrange(theme) {
   await page.waitForTimeout(300);
   ok(!(await page.$('.lg-arranging')), `${name}: a press that scrolls does not arrange`);
 
-  // A hold on a to-do arranges, and does not tick it.
+  // A hold on a to-do does nothing to the panels (D82); one on the panel's edge arranges.
   const todo = page.locator('#pl-panels .lg-row[data-panel="today-list"] :text("Reply to landlord")').first();
   const tb = await todo.boundingBox();
   await hold(page, cdp, tb.x + 10, tb.y + tb.height / 2);
-  ok(!!(await page.$('.lg-arranging')) && (await page.$$('.lg-arr')).length === 2, `${name}: a long press on a panel shows move and size handles on every panel`);
+  ok(!(await page.$('.lg-arranging')), `${name}: a hold inside a panel does not arrange`);
+  // (Letting go can open the to-do here; a phone's long press sends no tap.)
+  await page.goto(`${B}/#/today`);
+  await page.reload();
+  await page.waitForSelector('#pl-panels .lg-row[data-panel="today-list"]');
+  await page.waitForTimeout(500);
+  await holdEdge(page, cdp, 'today-list');
+  ok(!!(await page.$('.lg-arranging')) && (await page.$$('.lg-arr')).length === 2, `${name}: a long press on a panel's edge shows move and size handles on every panel`);
   ok(!!(await page.$('#pl-panels .lg-row[data-panel="today-list"] :text("Reply to landlord")')), `${name}: and the to-do under the finger is not ticked`);
   ok((await page.textContent('.lg-arr-bar')).includes('Today'), `${name}: the Arrange bar says which pill`);
   await page.waitForTimeout(300);
@@ -584,9 +599,8 @@ async function arrange(theme) {
   ok((await rowIds(page)).join() === 'pomodoro,today-list', `${name}: the order stays after arranging`);
 
   // A tap outside leaves it; a swipe on the panels changes pill again afterwards.
-  const t2 = await page.locator('.lg-row[data-panel="pomodoro"] h2').first().boundingBox();
-  await hold(page, cdp, t2.x + 20, t2.y + 8);
-  ok(!!(await page.$('.lg-arranging')), `${name}: a long press on a title arranges`);
+  await holdEdge(page, cdp, 'pomodoro');
+  ok(!!(await page.$('.lg-arranging')), `${name}: a long press on another panel's edge arranges`);
   await page.tap('.pl-page .focus');
   await page.waitForTimeout(300);
   ok(!(await page.$('.lg-arranging')), `${name}: a tap outside the panels leaves it`);
@@ -594,11 +608,7 @@ async function arrange(theme) {
   // In the All pill: Remove, then + Add panel in the bar brings it back; Done.
   await pill(page, 'All');
   await page.waitForSelector('#pl-panels .lg-row[data-panel="habits"]');
-  // (In E-ink the panels are taller: Habits can start under the phone's tab bar.)
-  await page.locator('#pl-panels .lg-row[data-panel="habits"] h2').first().evaluate((e) => e.scrollIntoView({ block: 'center' }));
-  await page.waitForTimeout(300);
-  const hb = await page.locator('#pl-panels .lg-row[data-panel="habits"] h2').first().boundingBox();
-  await hold(page, cdp, hb.x + 20, hb.y + 8);
+  await holdEdge(page, cdp, 'habits');
   await page.click('.lg-row[data-panel="habits"] .lg-arr-acts button:has-text("Remove")');
   await page.waitForTimeout(500);
   ok((await api.get('/layout/today')).grid.removed.includes('habits') && !(await page.$('.lg-row[data-panel="habits"]')), `${name}: Remove takes Habits off Today`);
@@ -626,10 +636,7 @@ async function arrange(theme) {
   const ids = await rowIds(page);
   // The last panel with a title.
   const last = await page.$$eval('.project .lg-row', (els) => els.filter((e) => e.querySelector('h2')).pop().dataset.panel);
-  await page.locator(`.project .lg-row[data-panel="${last}"] h2`).first().scrollIntoViewIfNeeded();
-  await page.waitForTimeout(200);
-  const lh = await page.locator(`.project .lg-row[data-panel="${last}"] h2`).first().boundingBox();
-  await hold(page, cdp, lh.x + 20, lh.y + 8);
+  await holdEdge(page, cdp, last);
   ok(!!(await page.$('.project .lg-arranging')), `${name}: a long press arranges the project page`);
   ok(!(await page.$('.lg-row[data-panel="board"] .lg-arr-acts button:has-text("Remove")')), `${name}: the board has no Remove`);
   await shot(page, `${name}-project`);

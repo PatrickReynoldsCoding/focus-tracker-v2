@@ -3,8 +3,8 @@
 // name (when more than one group has items); a to-do's have a checkbox, a plain list's none. Tap
 // an item's name to open it (the card dialog); drag an item to reorder it or to another group (a
 // mouse at once; a finger presses and holds first, so a swipe still scrolls). The lists carry
-// `.ub-drag`, so a long press on an item drags it and a long press on the panel's title or empty
-// space still arranges the panels (layout/stack.tsx).
+// `.ub-drag`, so a long press on an item drags it and a long press on the panel's edge
+// still arranges the panels (layout/edge.ts).
 
 import { useRef, useState } from 'preact/hooks';
 import { change, post } from '../../core/api';
