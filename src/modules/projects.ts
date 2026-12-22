@@ -43,16 +43,17 @@ export async function fullProject(ctx: Ctx, id: string) {
   const where = { project_id: id };
   // A notebook's pages show only inside the notebook (on the project's shelf), never loose (D79).
   const loose = await notInNotebook(ctx);
-  const [columns, resources, notes, whiteboards, lists, links, log] = await Promise.all([
+  const [columns, resources, resource_groups, notes, whiteboards, lists, links, log] = await Promise.all([
     board(ctx, where),
     list(ctx, entity('resources'), { where }),
+    list(ctx, entity('resource_groups'), { where }),
     list(ctx, entity('notes'), { where }),
     list(ctx, entity('whiteboards'), { where, ...loose, order: 'ord' }),
     list(ctx, entity('lists'), { where, ...loose }),
     import('./relations').then((m) => m.projectRelations(ctx, id)),
     list(ctx, entity('log'), { where, order: 'date DESC, created DESC', limit: 10 }),
   ]);
-  return { ...project, columns, resources, notes: notes[0]?.body ?? '', whiteboards, lists, links: links.links, blocked_by: links.blocked_by, recent_log: log };
+  return { ...project, columns, resources, resource_groups, notes: notes[0]?.body ?? '', whiteboards, lists, links: links.links, blocked_by: links.blocked_by, recent_log: log };
 }
 
 export async function searchAll(ctx: Ctx, q: string, limit = 30) {
@@ -113,7 +114,7 @@ export const projectsModule: Module = {
     },
     {
       name: 'get_project',
-      description: 'Everything about one project: board (columns are statuses, is_done marks the Done column; hide_done folds it on the board) with cards (each with its status), notes (Markdown), resources, lists, whiteboards (not the pages of its notebooks: get_notebook lists those), links (each with its phrase, such as "is blocked by"), blocked_by (unfinished items blocking it) and recent sessions.',
+      description: 'Everything about one project: board (columns are statuses, is_done marks the Done column; hide_done folds it on the board) with cards (each with its status), notes (Markdown), resources (group_id: the group each is in) and resource_groups (parent_id: the group a group is inside), lists, whiteboards (not the pages of its notebooks: get_notebook lists those), links (each with its phrase, such as "is blocked by"), blocked_by (unfinished items blocking it) and recent sessions.',
       readOnly: true,
       input: z.object({ id: z.string() }),
       run: (ctx, a) => fullProject(ctx, a.id),

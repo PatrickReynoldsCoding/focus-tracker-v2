@@ -1,4 +1,4 @@
-// Sections and project pills (DECISIONS D90): which panels are in which pill, a project's own pills,
+// Sections and project pills (DECISIONS D92): which panels are in which pill, a project's own pills,
 // moving a panel between pills and deleting a pill without losing its panels.
 import { describe, expect, it } from 'vitest';
 import { call, tool } from './helpers';

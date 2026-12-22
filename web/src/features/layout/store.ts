@@ -12,7 +12,7 @@ import type { Grid, Pill } from './types';
 export type { Cell, Grid, PanelPrefs, Pill, Pos } from './types';
 export type View = { focusCard?: 'compact' | 'full' | 'hidden'; pillCounts?: boolean; pillSwipe?: boolean; pillLast?: boolean; pillAll?: boolean };
 /** grid: the page's grid (on Today, the All pill's); grids: each pill's own grid, by pill id.
- *  own (project pages): the projects with pills of their own, kept as the place 'project-<id>' (D90).
+ *  own (project pages): the projects with pills of their own, kept as the place 'project-<id>' (D92).
  *  panels: the Desktop page's own panel ids (null = the usual ones, `usual`); other pages have none. */
 export type LayoutData = { grid: Grid | null; pills: Pill[] | null; grids: Record<string, Grid>; view: View; panels?: string[] | null; usual?: string[]; own?: string[] };
 const EMPTY: LayoutData = { grid: null, pills: null, grids: {}, view: {} };
@@ -110,7 +110,7 @@ export async function deletePill(place: string, pills: Pill[], pill: Pill, onPag
 
 /** The place that keeps one project's own pills. */
 export const ownPlace = (projectId: string) => `project-${projectId}`;
-/** Give a project its own pills, starting as a copy of the shared ones, or put it back on those (D90). */
+/** Give a project its own pills, starting as a copy of the shared ones, or put it back on those (D92). */
 export async function setOwnPills(projectId: string, own: boolean, pills: Pill[]): Promise<boolean> {
   const shared = layoutNow('project');
   const list = (shared.own ?? []).filter((id) => id !== projectId);

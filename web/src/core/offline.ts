@@ -214,7 +214,7 @@ export function learn(data: unknown, depth = 0) {
 // ---------- which changes may wait ----------
 
 /** Kinds whose rows can be changed offline with the generic routes. */
-const KINDS = 'tasks|subtasks|comments|todos|columns|lists|stickies|habits|resources|projects|whiteboards|categories|backlog|log|links|folders';
+const KINDS = 'tasks|subtasks|comments|todos|columns|lists|stickies|habits|resources|resource_groups|projects|whiteboards|categories|backlog|log|links|folders';
 const QUEUE_RULES: [method: string, path: RegExp][] = [
   // field edits (sent with base_updated_at)
   ['PATCH', new RegExp(`^/(${KINDS})/[\\w-]+$`)],
@@ -222,6 +222,8 @@ const QUEUE_RULES: [method: string, path: RegExp][] = [
   ['POST', new RegExp(`^/(${KINDS})/[\\w-]+/move$`)],
   ['POST', /^\/(todos|tasks|subtasks)\/[\w-]+\/tick$/],
   ['POST', /^\/habits\/[\w-]+\/(check|not-today)$/],
+  // moving a resource or a group of them in its outline (D91)
+  ['POST', /^\/resource-outline\/move$/],
   // moving files between folders (Files tab)
   ['POST', /^\/files\/move$/],
   // a file's tags (Tags…: one tag added or taken off each time)
@@ -286,6 +288,8 @@ const WORDS: Record<string, string> = {
   stickies: 'sticky note',
   habits: 'habit',
   resources: 'link',
+  resource_groups: 'group',
+  'resource-outline': 'resource',
   projects: 'project',
   whiteboards: 'whiteboard',
   categories: 'category',

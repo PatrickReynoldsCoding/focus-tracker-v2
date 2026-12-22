@@ -5,7 +5,7 @@
 // pop-out windows on a wide screen (flag `popout-windows`). Works on any panel registered for those
 // places, and on the panels their sources add (each note, list and whiteboard on Today), so a
 // feature added later is movable too.
-// Project pages have pills too (flag `project-pills`), and on a computer the pills are sections (sections.tsx, D90).
+// Project pages have pills too (flag `project-pills`), and on a computer the pills are sections (sections.tsx, D92).
 // Layout data: GET/PUT /api/layout/<place> (src/modules/layout.ts), per mode, for every device.
 
 import { registerOverlay, registerPanelLayout } from '../../core/registry';

@@ -273,7 +273,7 @@ html[data-theme='eink'] .fr-arranging .fr-body { outline: 2px solid #000; }
 html[data-theme='eink'] .fr-ghost { background: none; border: 3px dashed #000; }
 
 
-/* ---------- a computer's sections (sections.tsx, D90) ---------- */
+/* ---------- a computer's sections (sections.tsx, D92) ---------- */
 .secs { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .secs-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .secs-own { margin-right: auto; color: var(--muted); }

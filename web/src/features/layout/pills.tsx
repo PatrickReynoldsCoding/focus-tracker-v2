@@ -1,4 +1,4 @@
-// The pills of Today (V1-GAPS 40, flag `today-pills`) and of project pages (D90, flag `project-pills`).
+// The pills of Today (V1-GAPS 40, flag `today-pills`) and of project pages (D92, flag `project-pills`).
 // On a computer they are sections one under the other (sections.tsx, flag `desktop-sections`); with
 // that off, one page of panels, or (flag `desktop-pills`) the row of pills as on a phone. Project
 // pages share one set of pills, kept under the page 'project'; a project with its own keeps them under

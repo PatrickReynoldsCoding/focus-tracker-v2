@@ -1,4 +1,4 @@
-// Browser check for sections and project pills (D90, flags desktop-sections and project-pills): on a
+// Browser check for sections and project pills (D92, flags desktop-sections and project-pills): on a
 // computer Today and a project's page as sections: folding (kept after a reload), a panel dragged into
 // another section and Undo, a section dragged above another, + New section, Edit's new name, Delete
 // keeping the panels, Everything else, a panel removed and brought back; a project's own sections; the

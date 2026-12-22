@@ -1,27 +1,46 @@
-import Sortable from 'sortablejs';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { optimistic, patch, post } from '../../core/api';
+import { useRef, useState } from 'preact/hooks';
+import { Menu, MenuItem } from '../../core/menu';
 import { Linkify } from '../../core/ui';
+import { useRemembered } from '../board/memory';
+import { outlineActions, type SetStore } from './actions';
+import { useOutlineDrag, type Held, type OutlineRow } from './drag';
 import { DriveDialog } from './DriveDialog';
+import { MoveToDialog } from './GroupField';
 import { KindIcon } from './icons';
-import { copyText, groupItems, hrefOf, kindLabel, kindOf, ownerKey, subtitle, type Owner, type Resource } from './model';
+import { copyText, hrefOf, kindLabel, kindOf, ownerKey, subtitle, type Owner, type Resource } from './model';
 import { ResourceDialog } from './ResourceDialog';
+import type { Spot } from './spot';
+import { outlineOf, withInner, type GroupNode, type Node, type Store } from './tree';
 
-type SetItems = (fn: (items: Resource[]) => Resource[]) => void;
+const isCopyable = (r: Resource) => r.type === 'phone' || r.type === 'email' || r.type === 'text';
+const isWeb = (r: Resource) => r.type === 'link' || r.type === 'drive';
+const copied = (r: Resource) => copyText(r.value, r.type === 'phone' ? 'Copied number' : r.type === 'email' ? 'Copied email' : r.type === 'text' ? 'Copied' : 'Copied address');
 
-function Row({ r, onEdit }: { r: Resource; onEdit: () => void }) {
-  const href = hrefOf(r);
-  const copyable = r.type === 'phone' || r.type === 'email' || r.type === 'text';
-  const external = r.type === 'link' || r.type === 'drive';
+type OpenMenu = (anchor: HTMLElement, what: Held) => void;
+
+function MoreButton({ name, what, onMenu }: { name: string; what: Held; onMenu: OpenMenu }) {
   return (
-    <li class="res-row" data-id={r.id}>
-      <span class="res-drag" aria-hidden="true" title="Drag to reorder">
-        ⋮⋮
-      </span>
+    <button class="icon small res-more" aria-label={`Options for ${name}`} aria-haspopup="menu" onClick={(e) => onMenu(e.currentTarget as HTMLElement, what)}>
+      ⋯
+    </button>
+  );
+}
+
+const Handle = () => (
+  <span class="res-drag" aria-hidden="true" title="Drag to move" data-no-swipe>
+    ⋮⋮
+  </span>
+);
+
+function Row({ r, onMenu }: { r: Resource; onMenu: OpenMenu }) {
+  const href = hrefOf(r);
+  return (
+    <li class="res-row" data-res={r.id}>
+      <Handle />
       <KindIcon kind={kindOf(r)} size={26} />
       <div class="res-main">
         {href ? (
-          <a class="res-title" href={href} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+          <a class="res-title" href={href} {...(isWeb(r) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
             {r.title}
           </a>
         ) : (
@@ -37,106 +56,235 @@ function Row({ r, onEdit }: { r: Resource; onEdit: () => void }) {
           )}
         </span>
       </div>
-      {copyable && (
-        <button class="ghost small" aria-label={`Copy ${r.title}`} onClick={() => copyText(r.value, r.type === 'phone' ? 'Copied number' : r.type === 'email' ? 'Copied email' : 'Copied')}>
+      {isCopyable(r) && (
+        <button class="ghost small" aria-label={`Copy ${r.title}`} onClick={() => copied(r)}>
           Copy
         </button>
       )}
-      <button class="icon small" aria-label={`Edit ${r.title}`} onClick={onEdit}>
-        ✎
-      </button>
+      <MoreButton name={r.title} what={{ kind: 'item', id: r.id }} onMenu={onMenu} />
     </li>
   );
 }
 
-function GroupList({ name, items, owner, onEdit, onDrop }: { name: string; items: Resource[]; owner: Owner; onEdit: (r: Resource) => void; onDrop: (id: string, toGroup: string, prevId?: string, nextId?: string) => void }) {
-  const ref = useRef<HTMLUListElement>(null);
-  const drop = useRef(onDrop);
-  drop.current = onDrop;
-  useEffect(() => {
-    const s = Sortable.create(ref.current!, {
-      group: `res-${ownerKey(owner)}`,
-      handle: '.res-drag',
-      animation: 150,
-      delay: 150,
-      delayOnTouchOnly: true,
-      ghostClass: 'drag-ghost',
-      onEnd: (evt) => {
-        const id = evt.item.dataset.id!;
-        const to = evt.to as HTMLElement;
-        const kids = [...to.children] as HTMLElement[];
-        const at = kids.indexOf(evt.item);
-        const prevId = kids[at - 1]?.dataset.id;
-        const nextId = kids[at + 1]?.dataset.id;
-        // Put the DOM back; Preact draws the new order from state.
-        const fromKids = [...evt.from.children].filter((c) => c !== evt.item);
-        evt.from.insertBefore(evt.item, fromKids[evt.oldIndex ?? 0] ?? null);
-        if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
-        drop.current(id, to.dataset.group ?? '', prevId, nextId);
-      },
-    });
-    return () => s.destroy();
-  }, []);
+/** Typing a group's name: Enter or leaving the box keeps it, Escape or an empty name does not. */
+function NameInput({ value = '', onDone }: { value?: string; onDone: (name: string | null) => void }) {
+  const finished = useRef(false);
+  const finish = (name: string | null) => {
+    if (finished.current) return;
+    finished.current = true;
+    onDone(name?.trim() || null);
+  };
   return (
-    <ul class="plain res-list" ref={ref} data-group={name}>
-      {items.map((r) => (
-        <Row key={r.id} r={r} onEdit={() => onEdit(r)} />
-      ))}
+    <input
+      class="res-name-input"
+      aria-label="Group name"
+      placeholder="Group name"
+      defaultValue={value}
+      ref={(el) => {
+        if (!el || el.dataset.ready) return;
+        el.dataset.ready = '1';
+        el.focus();
+        el.select();
+      }}
+      onBlur={(e) => finish((e.target as HTMLInputElement).value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') finish((e.target as HTMLInputElement).value);
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        finish(null);
+      }}
+    />
+  );
+}
+
+type Naming = { group: string } | { newIn: string | null };
+
+type OutlineProps = {
+  folded: Set<string>;
+  naming: Naming | null;
+  onFold: (id: string, fold: boolean) => void;
+  onMenu: OpenMenu;
+  onNamed: (name: string | null) => void;
+};
+
+function GroupRow({ node, ...props }: { node: GroupNode } & OutlineProps) {
+  const { folded, naming, onFold, onMenu, onNamed } = props;
+  const { group, count } = node;
+  const isFolded = folded.has(group.id);
+  const isEmpty = !node.children.length;
+  const isAdding = !!naming && 'newIn' in naming && naming.newIn === group.id;
+  return (
+    <li class="res-group">
+      <div class="res-ghead" data-res-group={group.id}>
+        <Handle />
+        {naming && 'group' in naming && naming.group === group.id ? (
+          <NameInput value={group.name} onDone={onNamed} />
+        ) : (
+          <button type="button" class="res-fold" aria-expanded={!isFolded} onClick={() => onFold(group.id, !isFolded)}>
+            <span class="res-chevron" aria-hidden="true">
+              {isFolded ? '▸' : '▾'}
+            </span>
+            <span class="res-gname">{group.name}</span>
+            <span class="tag">{count}</span>
+          </button>
+        )}
+        <MoreButton name={group.name} what={{ kind: 'group', id: group.id }} onMenu={onMenu} />
+      </div>
+      {!isFolded && (
+        <div class="res-inside">
+          <Level nodes={node.children} parentId={group.id} {...props} />
+          {isEmpty && !isAdding && <p class="muted small res-empty">Empty. Drag something here.</p>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** One level of the outline. */
+function Level({ nodes, parentId, ...props }: { nodes: Node[]; parentId: string | null } & OutlineProps) {
+  const { naming, onMenu, onNamed } = props;
+  return (
+    <ul class="plain res-list">
+      {nodes.map((node) => (node.kind === 'item' ? <Row key={node.item.id} r={node.item} onMenu={onMenu} /> : <GroupRow key={node.group.id} node={node} {...props} />))}
+      {naming && 'newIn' in naming && naming.newIn === parentId && (
+        <li key="new-group" class="res-ghead">
+          <NameInput onDone={onNamed} />
+        </li>
+      )}
     </ul>
   );
 }
 
-/**
- * The list of resources of one owner with its buttons: groups as small headings (ungrouped
- * first), drag to reorder (also between groups), edit, copy, Add and Add from Drive.
- */
-export function ResourceBlock({ items, setItems, owner, empty }: { items: Resource[]; setItems: SetItems; owner: Owner; empty?: string }) {
-  const [editing, setEditing] = useState<Resource | 'new' | null>(null);
-  const [drive, setDrive] = useState(false);
-  const groups = groupItems(items);
-  const groupNames = groups.map((g) => g.name).filter(Boolean);
+/** The rows on screen from top to bottom, for dragging; `without` leaves a row out, with what is in it. */
+function drawnRows(nodes: Node[], folded: Set<string>, without?: string, parentId: string | null = null, depth = 0): OutlineRow[] {
+  return nodes.flatMap((node): OutlineRow[] => {
+    if (node.kind === 'item') return node.item.id === without ? [] : [{ id: node.item.id, kind: 'item', parentId, depth, inside: 'closed' }];
+    const { id } = node.group;
+    if (id === without) return [];
+    const group = { id, kind: 'group' as const, parentId, depth };
+    if (folded.has(id)) return [{ ...group, inside: 'closed' }];
+    const rows = drawnRows(node.children, folded, without, id, depth + 1);
+    return [{ ...group, inside: rows.length ? 'rows' : node.children.length ? 'held' : 'nothing' }, ...rows];
+  });
+}
 
-  function onDrop(id: string, toGroup: string, prevId?: string, nextId?: string) {
-    const moved = items.find((x) => x.id === id);
-    if (!moved) return;
-    const before = items;
-    const grp = toGroup || null;
-    optimistic(
-      () => {
-        setItems((xs) => {
-          const rest = xs.filter((x) => x.id !== id);
-          const i = prevId ? rest.findIndex((x) => x.id === prevId) + 1 : nextId ? rest.findIndex((x) => x.id === nextId) : rest.length;
-          return [...rest.slice(0, i), { ...moved, grp }, ...rest.slice(i)];
-        });
-        return () => setItems(() => before);
-      },
-      async () => {
-        if ((moved.grp ?? '') !== toGroup) await patch(`/resources/${id}`, { grp });
-        if (prevId) await post(`/resources/${id}/move`, { after_id: prevId });
-        else if (nextId) await post(`/resources/${id}/move`, { before_id: nextId });
-      },
-    );
-  }
+type Dialogs = { kind: 'add'; groupId: string | null } | { kind: 'edit'; item: Resource } | { kind: 'drive' } | { kind: 'move'; what: Held } | null;
+
+/**
+ * One owner's resources as an outline (D90): groups that fold, groups inside groups, drag by the
+ * handle, and a ⋯ menu on every row that does the same without dragging.
+ */
+export function ResourceBlock({ store, setStore, owner, empty }: { store: Store; setStore: SetStore; owner: Owner; empty?: string }) {
+  const { items, groups } = store;
+  const [dialog, setDialog] = useState<Dialogs>(null);
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; what: Held } | null>(null);
+  const [naming, setNaming] = useState<Naming | null>(null);
+  const [savedFolds, saveFolds] = useRemembered<string>(`ft.res-fold.${ownerKey(owner)}`, '', (v) => v);
+  const folded = new Set(savedFolds.split(',').filter((id) => groups.some((g) => g.id === id)));
+  const act = outlineActions(store, setStore, owner);
+  const outline = outlineOf(store);
+  const allFolded = groups.every((g) => folded.has(g.id));
+  const groupOf = (id: string) => groups.find((g) => g.id === id);
+  const itemOf = (id: string) => items.find((r) => r.id === id);
+
+  const fold = (id: string, on: boolean) => {
+    const next = new Set(folded);
+    if (on) next.add(id);
+    else next.delete(id);
+    saveFolds([...next].join(','));
+  };
+  const nameNewGroup = (parentId: string | null) => {
+    if (parentId) fold(parentId, false);
+    setNaming({ newIn: parentId });
+  };
+  const onNamed = (name: string | null) => {
+    const what = naming;
+    setNaming(null);
+    if (!what || !name) return;
+    if ('newIn' in what) act.addGroup(name, what.newIn);
+    else if (name !== groupOf(what.group)?.name) act.renameGroup(what.group, name);
+  };
+
+  const root = useRef<HTMLDivElement>(null);
+  useOutlineDrag(root, {
+    rows: (held) => drawnRows(outline, folded, held.id),
+    depthOf: (held) => drawnRows(outline, folded).find((r) => r.id === held.id)?.depth ?? 0,
+    onDrop: (held: Held, { groupId, place }: Spot) => act.move(held, groupId, place),
+    onRest: (id) => folded.has(id) && fold(id, false),
+  });
+
+  const menuItem = menu?.what.kind === 'item' ? itemOf(menu.what.id) : undefined;
+  const menuGroup = menu?.what.kind === 'group' ? groupOf(menu.what.id) : undefined;
+  const moving = dialog?.kind === 'move' ? { what: dialog.what, group: groupOf(dialog.what.id), item: itemOf(dialog.what.id) } : null;
 
   return (
-    <div class="res-block">
+    <div class="res-block" ref={root}>
       <div class="res-buttons">
-        <button class="ghost small" onClick={() => setEditing('new')}>
+        <button class="ghost small" onClick={() => setDialog({ kind: 'add', groupId: null })}>
           + Add
         </button>
-        <button class="ghost small" onClick={() => setDrive(true)}>
+        <button class="ghost small" onClick={() => nameNewGroup(null)}>
+          + Group
+        </button>
+        <button class="ghost small" onClick={() => setDialog({ kind: 'drive' })}>
           Add from Drive
         </button>
+        {groups.length > 0 && (
+          <button class="ghost small" onClick={() => saveFolds(allFolded ? '' : groups.map((g) => g.id).join(','))}>
+            {allFolded ? 'Open all' : 'Close all'}
+          </button>
+        )}
       </div>
-      {groups.map((g) => (
-        <div key={g.name} class="res-group">
-          {g.name && <h3 class="res-group-name">{g.name}</h3>}
-          <GroupList name={g.name} items={g.items} owner={owner} onEdit={setEditing} onDrop={onDrop} />
-        </div>
-      ))}
-      {!items.length && <p class="muted small">{empty ?? 'Nothing here yet.'}</p>}
-      {editing && <ResourceDialog initial={editing === 'new' ? undefined : editing} owner={owner} groups={groupNames} setItems={setItems} onClose={() => setEditing(null)} />}
-      {drive && <DriveDialog owner={owner} existing={items} groups={groupNames} onClose={() => setDrive(false)} />}
+      <Level nodes={outline} parentId={null} folded={folded} naming={naming} onFold={fold} onMenu={(anchor, what) => setMenu({ anchor, what })} onNamed={onNamed} />
+      {!items.length && !groups.length && !naming && <p class="muted small">{empty ?? 'Nothing here yet.'}</p>}
+
+      {menu && menuItem && (
+        <Menu anchor={menu.anchor} label={`Options for ${menuItem.title}`} onClose={() => setMenu(null)}>
+          <MenuItem icon="✎" onClick={() => setDialog({ kind: 'edit', item: menuItem })}>
+            Edit…
+          </MenuItem>
+          <MenuItem icon="→" onClick={() => setDialog({ kind: 'move', what: menu.what })}>
+            Move to…
+          </MenuItem>
+          <MenuItem icon="⧉" onClick={() => copied(menuItem)}>
+            Copy
+          </MenuItem>
+        </Menu>
+      )}
+      {menu && menuGroup && (
+        <Menu anchor={menu.anchor} label={`Options for ${menuGroup.name}`} onClose={() => setMenu(null)}>
+          <MenuItem icon="✎" onClick={() => setNaming({ group: menuGroup.id })}>
+            Rename
+          </MenuItem>
+          <MenuItem icon="+" onClick={() => setDialog({ kind: 'add', groupId: menuGroup.id })}>
+            Add a resource here
+          </MenuItem>
+          <MenuItem icon="+" onClick={() => nameNewGroup(menuGroup.id)}>
+            New group inside
+          </MenuItem>
+          <MenuItem icon="→" onClick={() => setDialog({ kind: 'move', what: menu.what })}>
+            Move to…
+          </MenuItem>
+          <MenuItem icon="✕" danger onClick={() => act.removeGroup(menuGroup)}>
+            Remove group, keep contents
+          </MenuItem>
+        </Menu>
+      )}
+
+      {dialog?.kind === 'add' && <ResourceDialog owner={owner} store={store} groupId={dialog.groupId} setStore={setStore} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'edit' && <ResourceDialog initial={dialog.item} owner={owner} store={store} setStore={setStore} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'drive' && <DriveDialog owner={owner} existing={items} groups={groups} onClose={() => setDialog(null)} />}
+      {moving && (moving.group || moving.item) && (
+        <MoveToDialog
+          title={`Move “${moving.group?.name ?? moving.item!.title}” to`}
+          groups={groups}
+          here={(moving.group ? moving.group.parent_id : moving.item!.group_id) ?? null}
+          without={moving.group && withInner(groups, moving.group.id)}
+          onPick={(groupId) => act.move(moving.what, groupId)}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }

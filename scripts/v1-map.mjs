@@ -2,7 +2,7 @@
 // to v2 rows. Pure functions: tested in scripts/v1-map.test.mjs.
 
 /** Import order: a row's refs must exist before it. */
-export const ORDER = ['categories', 'projects', 'backlog', 'lists', 'columns', 'tasks', 'todos', 'criteria', 'resources', 'habits', 'habit_log', 'log', 'skips', 'reminders', 'notes', 'stickies', 'links', 'whiteboards'];
+export const ORDER = ['categories', 'projects', 'backlog', 'lists', 'columns', 'tasks', 'todos', 'criteria', 'resource_groups', 'resources', 'habits', 'habit_log', 'log', 'skips', 'reminders', 'notes', 'stickies', 'links', 'whiteboards'];
 
 const str = (v) => (v === null || v === undefined ? '' : v instanceof Date ? v.toISOString() : String(v).trim());
 const opt = (v) => str(v) || undefined;
@@ -256,17 +256,29 @@ export function mapV1(tabs, docs = {}, extra = {}) {
     updated_at: time(r.updated_at),
   }));
   out.criteria = t('Criteria').map((r) => ({ id: str(r.id), project_id: str(r.project_id), text: str(r.text), done: yes(r.done) || !!day(r.done), ord: num(r.order), created: time(r.created) }));
+  // v1 kept a group as text on each resource: one group row for each name of a project or category.
+  const groups = new Map();
+  const groupId = (r) => {
+    const name = opt(r.group);
+    const project_id = opt(r.project_id);
+    const category_id = project_id ? undefined : catId(r.category);
+    if (!name || !(project_id || category_id)) return undefined;
+    const key = JSON.stringify([project_id, category_id, name]);
+    if (!groups.has(key)) groups.set(key, { id: `rg-${str(r.id)}`, name, project_id, category_id });
+    return groups.get(key).id;
+  };
   out.resources = t('Resources').map((r) => ({
     id: str(r.id),
     title: str(r.title) || str(r.value ?? r.url),
     type: enumOr(r.type, ['link', 'drive', 'phone', 'email', 'text'], 'link'),
     value: str(r.value ?? r.url),
-    grp: opt(r.group),
+    group_id: groupId(r),
     note: opt(r.note),
     project_id: opt(r.project_id),
     category_id: catId(r.category),
     created: time(r.added),
   }));
+  out.resource_groups = [...groups.values()];
   out.habits = t('Habits').map((r) => ({
     id: str(r.id),
     name: str(r.name) || 'Habit',

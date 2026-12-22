@@ -1,4 +1,4 @@
-// Which panels are in which pill (D90), worked out from what is saved and what the page has: the usual
+// Which panels are in which pill (D92), worked out from what is saved and what the page has: the usual
 // pills while none are saved, a pill's panels, the panels in no pill, and the layout a section starts
 // with. Pure, so the tests (test/sections.test.ts) run it without a browser.
 

@@ -4,7 +4,9 @@ import { useFlag } from '../../core/features';
 import { Dialog } from '../../core/ui';
 import { detectResource, KIND_LABELS, parseResourceText, sameKey, type ResourceKind } from '../../../../src/core/resource-kinds';
 import { KindIcon } from './icons';
+import { GroupField, NO_GROUP, type GroupChoice } from './GroupField';
 import { RULE, type Owner, type Resource } from './model';
+import type { Group } from './tree';
 import { hintFromMime, openPicker, type PickerConfig } from './picker';
 
 type Row = { value: string; title: string; kind: ResourceKind; type: string; hint?: string; fromPicker?: boolean };
@@ -27,10 +29,10 @@ function usePickerConfig(): PickerConfig | null {
  * addresses); each is recognised, gets its icon and a title to edit. With the Picker switched on,
  * "Choose from Google Drive" adds files from Google's own pop-up too.
  */
-export function DriveDialog({ owner, existing, groups, onClose }: { owner: Owner; existing: Resource[]; groups: string[]; onClose: () => void }) {
+export function DriveDialog({ owner, existing, groups, onClose }: { owner: Owner; existing: Resource[]; groups: Group[]; onClose: () => void }) {
   const picker = usePickerConfig();
   const [text, setText] = useState('');
-  const [grp, setGrp] = useState('');
+  const [choice, setChoice] = useState<GroupChoice>(NO_GROUP);
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [picked, setPicked] = useState<Row[]>([]);
@@ -82,7 +84,7 @@ export function DriveDialog({ owner, existing, groups, onClose }: { owner: Owner
     setBusy(true);
     const n = toAdd.length;
     await change(
-      () => post('/resources/bulk', { ...owner, group: grp.trim() || undefined, items: toAdd.map((r) => ({ value: r.value, title: r.title.trim() || undefined, kind: r.hint })) }),
+      () => post('/resources/bulk', { ...owner, group: choice.id ?? (choice.newName?.trim() || undefined), items: toAdd.map((r) => ({ value: r.value, title: r.title.trim() || undefined, kind: r.hint })) }),
       n === 1 ? 'Added 1 resource' : `Added ${n} resources`,
     );
     setBusy(false);
@@ -146,15 +148,7 @@ export function DriveDialog({ owner, existing, groups, onClose }: { owner: Owner
           </ul>
         )}
 
-        <label>
-          Group for all (optional)
-          <input list="drive-groups" placeholder="Such as Planning" value={grp} onInput={(e) => setGrp((e.target as HTMLInputElement).value)} />
-          <datalist id="drive-groups">
-            {groups.map((g) => (
-              <option key={g} value={g} />
-            ))}
-          </datalist>
-        </label>
+        <GroupField label="Group for all (optional)" groups={groups} value={choice} onChange={setChoice} />
         <p class="muted small res-rule">{RULE}</p>
         <div class="row res-actions">
           <span class="spacer" />

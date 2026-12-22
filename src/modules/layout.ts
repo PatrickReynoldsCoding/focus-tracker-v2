@@ -10,7 +10,7 @@
 //   layout.<page>.pills  [{ id, name, icon, panels: [<panel id>] }]                       (pills, undoable)
 //   layout.<page>.grids  { <pill id>: { items, removed: [] } }                              (each pill's own desktop grid)
 //   layout.<page>.view   { focusCard, pillCounts, pillSwipe, pillLast, pillAll }           (switches)
-//   layout.project-<project id>{,.pills,.grids}   one project's own pills (D90); without them it uses layout.project's
+//   layout.project-<project id>{,.pills,.grids}   one project's own pills (D92); without them it uses layout.project's
 //   layout.desktop.panels [<panel id>]                                                   (the Desktop page's own panels, src/modules/desktop.ts)
 // The browser draws everything (web/src/features/layout/); the server only checks and keeps it.
 // Pop-out windows are kept on each device (localStorage), not here. Today's view switches can each be
@@ -56,7 +56,7 @@ const VIEW_SWITCHES = ['pillCounts', 'pillSwipe', 'pillLast', 'pillAll'] as cons
 export const REST = '_rest';
 /** In a project page's pill: every linked list of the project on screen (panels `list-<id>`) that no pill names. */
 export const LINKED_LISTS = 'linked-lists';
-/** A project page: every project's ('project') or one project's own ('project-<id>', D90). */
+/** A project page: every project's ('project') or one project's own ('project-<id>', D92). */
 export const isProjectPage = (p: string) => p === 'project' || p.startsWith(OWN);
 const OWN = 'project-';
 export const ownPage = (projectId: string) => page(OWN + projectId);
@@ -209,7 +209,7 @@ export async function readLayout(ctx: Ctx, p: string) {
   return { grid, pills, grids, view, ...own, ...(p === 'desktop' ? { panels, usual: DESKTOP_USUAL } : {}) };
 }
 
-/** The projects that have pills of their own (D90), by id. */
+/** The projects that have pills of their own (D92), by id. */
 async function projectsWithOwnPills(ctx: Ctx): Promise<string[]> {
   const from = `layout.${OWN}`;
   // A range the primary key answers: '.' is the character after '-'.
@@ -524,7 +524,7 @@ export const layoutModule: Module = {
       return c.json({ ok: true });
     });
     api.post('/layout/project/own', async (c) => {
-      // One project's own pills, or back to the shared ones (D90); undoable.
+      // One project's own pills, or back to the shared ones (D92); undoable.
       const ctx = c.get('ctx');
       await requireFeature(ctx, 'project-pills');
       const b = z.object({ project: z.string(), own: z.boolean(), pills: z.array(z.unknown()).nullable().optional() }).parse(await c.req.json());

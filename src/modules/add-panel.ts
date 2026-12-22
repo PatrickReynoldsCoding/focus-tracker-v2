@@ -23,7 +23,7 @@ import { cleanPills, isProjectPage, page as pageKey, PANEL_ID, PILL_PANELS_MAX, 
 
 export const FLAG = 'add-panel';
 const PAGES = ['today', 'project', 'desktop'] as const;
-/** One of PAGES, or one project's own page ('project-<id>', D90). */
+/** One of PAGES, or one project's own page ('project-<id>', D92). */
 type Page = string;
 
 /** off: a panel leaving a pill leaves the page too, when no other pill names it (sections and project pages). */

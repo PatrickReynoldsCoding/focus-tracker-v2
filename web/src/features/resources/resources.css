@@ -2,23 +2,42 @@
 .resources-card { gap: 8px; }
 .res-block { display: flex; flex-direction: column; gap: 8px; }
 .res-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
-.res-group-name { margin: 8px 0 2px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-ul.res-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; min-height: 8px; }
+ul.res-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
 .res-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); min-height: 48px; background: var(--surface); }
 ul.res-list > .res-row:last-child { border-bottom: 0; }
-.res-drag { color: var(--muted); cursor: grab; touch-action: none; user-select: none; padding: 6px 2px; letter-spacing: -2px; font-size: 0.9rem; flex: none; }
+.res-ghead { display: flex; align-items: center; gap: 4px; min-height: 44px; background: var(--surface); }
+.res-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 4px 2px; min-height: 44px; text-align: left; font-weight: 600; }
+.res-chevron { flex: none; width: 16px; text-align: center; color: var(--muted); }
+.res-gname { min-width: 0; overflow-wrap: anywhere; }
+.res-inside { margin-left: 12px; padding-left: 10px; border-left: 2px solid var(--line); }
+.res-empty { margin: 0; padding: 6px 4px; }
+.res-name-input { flex: 1; min-width: 0; min-height: 36px; padding: 4px 8px; }
+.res-block button.icon.res-more { flex: none; min-width: 40px; min-height: 40px; }
+
+/* dragging: a line where the row will go, or a box round the group it goes into */
+.res-line { position: fixed; z-index: 69; height: 4px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.res-line::before { content: ''; position: absolute; left: -4px; top: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+.res-ghead.res-into { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; background: var(--accent-soft); }
+.res-float { position: fixed; left: 0; top: 0; z-index: 70; max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-pop); background: var(--surface); font-weight: 600; pointer-events: none; }
+html.res-dragging, html.res-dragging * { cursor: grabbing !important; user-select: none; }
+.res-drag { flex: none; display: grid; place-items: center; width: 28px; min-height: 40px; margin-left: -8px; color: var(--muted); cursor: grab; touch-action: none; user-select: none; letter-spacing: -2px; font-size: 0.9rem; }
 .res-row .kind-icon { flex: none; }
 .res-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .res-title { font-weight: 600; overflow-wrap: anywhere; color: var(--fg); }
 a.res-title { color: var(--accent); }
 .res-sub { overflow-wrap: anywhere; }
 .res-text { white-space: pre-wrap; }
-.res-row button.small { min-height: 34px; padding: 4px 10px; flex: none; }
+.res-row button.ghost.small { min-height: 34px; padding: 4px 10px; flex: none; }
 .res-shared { border-top: 1px dashed var(--line); margin-top: 6px; padding-top: 8px; }
 .res-shared-head { margin: 0 0 4px; font-size: 0.95rem; }
 .res-cat { width: auto; max-width: 55%; min-height: 34px; padding: 2px 8px; }
 
+@media (hover: hover) { .res-row, .res-ghead { cursor: grab; } }
+
 /* dialogs */
+.res-places { display: flex; flex-direction: column; }
+.res-place { border: 0; border-radius: 8px; background: transparent; min-height: 44px; text-align: left; padding: 6px 10px 6px calc(10px + var(--depth) * 18px); overflow-wrap: anywhere; }
+.res-place:hover:not(:disabled) { background: var(--surface-2); }
 .res-form, .drive-dialog { display: flex; flex-direction: column; gap: 10px; }
 .res-types { display: flex; gap: 6px; flex-wrap: wrap; }
 .res-types .chip { gap: 6px; }

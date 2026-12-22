@@ -1,4 +1,4 @@
-// A computer's sections (DECISIONS D90, flag `desktop-sections`): the pills of Today and of project
+// A computer's sections (DECISIONS D92, flag `desktop-sections`): the pills of Today and of project
 // pages one under the other, each with a heading that folds it (remembered on this device), its own
 // board of panels and, on hover, + Panel, ✎ Edit, ⋯ and ⠿ Move. The last one, "Everything else", is
 // the panels in no pill. The boards are arranged together, and a panel dragged onto another section
