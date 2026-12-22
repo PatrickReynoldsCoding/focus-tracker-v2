@@ -16,6 +16,8 @@ import { Fragment, type VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { localStorageSet, mode, post, say, undo } from '../../core/api';
 import { useFlags } from '../../core/features';
+import { useMenuPress, type MenuSpot } from '../../core/item-menu';
+import { Menu, MenuItem } from '../../core/menu';
 import { lookupPanel, standIn, usePanelAdder, type PanelAdderTarget, type PanelDef, type PanelLayoutProps } from '../../core/registry';
 import { useSignal } from '../../core/signal';
 import { isEink } from '../../core/theme';
@@ -79,6 +81,9 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
   const [sheet, setSheet] = useState<{ pill: Pill; isNew: boolean } | null>(null);
   const Adder = usePanelAdder();
   const [adding, setAdding] = useState<PanelAdderTarget | null>(null);
+  /** A pill's menu: a right click or a hold on it (D96). */
+  const [pillMenu, setPillMenu] = useState<{ at: MenuSpot; pill: Pill } | null>(null);
+  const press = useMenuPress();
   const view = shared?.view ?? {};
   const removed = data?.grid?.removed ?? [];
   const pills = data?.pills ?? (onProject ? usualProjectPills : usualTodayPills)(panels, removed);
@@ -269,6 +274,7 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
   const all = (list: PanelDef<any>[]) =>
     page !== place ? <GridScope.Provider value={pageStore(page, panels, props, data?.grid ?? null, !!Adder)}>{next(list.filter((p) => p.alwaysShown || !removed.includes(p.id)))}</GridScope.Provider> : next(list);
   const choice: LayoutChoice | undefined = project ? { project, now: layout, layouts: shared?.layouts ?? [], pills: () => pillsNow.current, panels, props } : undefined;
+  const addTo = (pill: Pill) => setAdding(pill.id === ALL ? pageTarget(page, panels, props) : targetOf(pill));
   const settingsName = onProject ? 'Project page settings' : 'Today settings';
   const editable = current && current.pill.id !== ALL ? current.pill : null;
 
@@ -324,6 +330,7 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
                     aria-controls="pl-panels"
                     title={pill.id === ALL ? onProject ? 'Every panel of the project' : 'Every panel on Today' : undefined}
                     onClick={() => choose(pill.id)}
+                    {...press((at) => setPillMenu({ at, pill }))}
                     onDblClick={() => pill.id !== ALL && setSheet({ pill, isNew: false })}
                   >
                     {pill.icon && <span aria-hidden="true">{pill.icon}</span>}
@@ -336,7 +343,7 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
             )}
             {plain && <div class="pl-row" />}
             {!phone && Adder && current && (
-              <button class="ghost small pl-tool pl-add" title={`Put a panel or a file in “${current.pill.name}”`} onClick={() => setAdding(current.pill.id === ALL ? pageTarget(page, panels, props) : targetOf(current.pill))}>
+              <button class="ghost small pl-tool pl-add" title={`Put a panel or a file in “${current.pill.name}”`} onClick={() => addTo(current.pill)}>
                 + Add panel
               </button>
             )}
@@ -379,6 +386,33 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
         .map((p) => (
           <Slot key={p.id} node={p.render(props)} />
         ))}
+      {pillMenu && (
+        <Menu anchor={pillMenu.at.el} at={pillMenu.at} label={pillMenu.pill.name} onClose={() => setPillMenu(null)}>
+          {pillMenu.pill.id !== ALL && (
+            <MenuItem icon="✎" onClick={() => setSheet({ pill: pillMenu.pill, isNew: false })}>
+              Edit pill
+            </MenuItem>
+          )}
+          {Adder && (
+            <MenuItem icon="+" onClick={() => addTo(pillMenu.pill)}>
+              Add panel
+            </MenuItem>
+          )}
+          {pills.length < MAX_PILLS && (
+            <MenuItem icon="＋" onClick={() => setSheet({ pill: newPill(), isNew: true })}>
+              New pill
+            </MenuItem>
+          )}
+          <MenuItem icon="⚙" onClick={() => setSettings(true)}>
+            {settingsName}
+          </MenuItem>
+          {pillMenu.pill.id !== ALL && (
+            <MenuItem icon="✕" danger onClick={() => void remove(pillMenu.pill)}>
+              Delete pill, keep its panels
+            </MenuItem>
+          )}
+        </Menu>
+      )}
       {adding && Adder && <Adder.component place={place} {...adding} onClose={() => setAdding(null)} />}
       {picking && choice && <LayoutDialog choice={choice} onClose={() => setPicking(false)} />}
       {settings && <TodaySettings place={place} page={page} noun={noun} choice={choice} panels={panels} pills={pills} plain={plain} saved={!!data?.pills} view={view} onClose={() => setSettings(false)} />}

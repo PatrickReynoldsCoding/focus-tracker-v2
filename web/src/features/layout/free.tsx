@@ -386,11 +386,12 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     setArranging(true);
     swallowClick();
   };
-  /** A phone's own long press (a title that is a link) can come a little before ours: it arranges too. */
+  /** A phone's own long press can come a little before ours: on an edge or header it arranges too, before any item's own menu. */
   const onContextMenu = (e: Event) => {
     const p = press.current;
-    if (!p || p.ready) return;
+    if (!p || p.ready || p.el.querySelector('.sortable-chosen')) return;
     e.preventDefault();
+    e.stopPropagation();
     startArranging(p);
   };
 
@@ -600,7 +601,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
         data-place={place}
         data-kind={kind}
         style={{ height: `${rows * ROW}px`, '--fr-col': `${colW}px`, '--fr-row': `${ROW}px` }}
-        onContextMenu={onContextMenu}
+        onContextMenuCapture={onContextMenu}
         onDragStart={(e) => (arranging || press.current?.ready) && e.preventDefault()}
         onPointerDown={(e) => !arranging && e.target === e.currentTarget && onGapDown(e as unknown as PointerEvent)}
       >

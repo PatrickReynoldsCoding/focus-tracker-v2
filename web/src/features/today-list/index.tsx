@@ -4,10 +4,11 @@
 // (a section of the card dialog and a mark on its tile) and keeping Today fresh when the app
 // comes back to the front.
 
-import { useEffect } from 'preact/hooks';
-import { version } from '../../core/api';
-import { registerOverlay, registerPanel, type CardSectionProps, type CardTileProps } from '../../core/registry';
-import { fmtDay, todayLocal } from '../../core/ui';
+import { useEffect, useState } from 'preact/hooks';
+import { optimistic, patch, version } from '../../core/api';
+import { MenuItem, SubMenu } from '../../core/menu';
+import { registerCardMenuItem, registerOverlay, registerPanel, type CardMenuLineProps, type CardSectionProps, type CardTileProps } from '../../core/registry';
+import { Dialog, fmtDay, todayLocal } from '../../core/ui';
 import { countOf, TodayList, type TodayData } from './TodayList';
 import { isPlainItem } from '../board/CardDialog';
 import { startTodayBadge } from './badge';
@@ -65,6 +66,68 @@ function CardDay({ card, columns, save }: CardSectionProps) {
   );
 }
 registerPanel('card', { id: 'day', order: 25, feature: FLAG, render: (p) => <CardDay {...p} /> });
+
+/** The card menu's Day: Today, Tomorrow, a date, or none (D96). */
+function DayLines({ card, plain, save, openDialog }: CardMenuLineProps) {
+  if (plain || card.done) return null;
+  const today = todayLocal();
+  const tomorrow = addDays(today, 1);
+  const day: string | null = card.day ?? null;
+  return (
+    <SubMenu icon="📅" label="Day…">
+      <MenuItem checked={day === today} onClick={() => save({ day: today }, 'For today')}>
+        Today
+      </MenuItem>
+      <MenuItem checked={day === tomorrow} onClick={() => save({ day: tomorrow }, 'For tomorrow')}>
+        Tomorrow
+      </MenuItem>
+      <MenuItem icon="…" onClick={openDialog}>
+        Pick a day
+      </MenuItem>
+      {day && (
+        <MenuItem icon="✕" onClick={() => save({ day: null }, 'No day')}>
+          No day
+        </MenuItem>
+      )}
+    </SubMenu>
+  );
+}
+
+function PickDay({ card, update, onClose }: { card: { id: string; title: string; day?: string | null }; update: (fields: Record<string, unknown>) => void; onClose: () => void }) {
+  const [day, setDay] = useState(card.day ?? todayLocal());
+  const save = () => {
+    const before = card.day ?? null;
+    void optimistic(
+      () => {
+        update({ day });
+        return () => update({ day: before });
+      },
+      () => patch(`/tasks/${card.id}`, { day }),
+      `For ${fmtDay(day)}`,
+    );
+  };
+  return (
+    <Dialog title={`Day for ${card.title}`} onClose={onClose}>
+      <form
+        class="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onClose();
+          save();
+        }}
+      >
+        <label>
+          In the Today list from
+          <input type="date" value={day} required autoFocus onInput={(e) => setDay((e.target as HTMLInputElement).value)} />
+        </label>
+        <button class="primary" disabled={!day}>
+          Save
+        </button>
+      </form>
+    </Dialog>
+  );
+}
+registerCardMenuItem({ id: 'day', order: 7, feature: FLAG, label: 'Day…', icon: '📅', lines: DayLines, dialog: PickDay });
 
 function DayMark({ card }: CardTileProps) {
   if (!card.day || card.done) return null;

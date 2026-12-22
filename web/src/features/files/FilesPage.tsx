@@ -8,7 +8,9 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { del, get, newId, optimistic, patch, post, say } from '../../core/api';
 import { FileChips, ProjectLabel, useFileAddons, useFilesViews, useFileTypes, useFolderKinds, type FileAddonDef, type FileItem, type FileTypeDef } from '../../core/registry';
 import { go, Loading, Markdown, useData } from '../../core/ui';
-import { DeleteFolderDialog, MoveDialog, NameDialog, type Count } from './dialogs';
+import { NameDialog } from '../../core/name-dialog';
+import { useMenuPress, type MenuSpot } from '../../core/item-menu';
+import { DeleteFolderDialog, MoveDialog, type Count } from './dialogs';
 import { FolderIcon } from './icons';
 import { WindowButton } from '../layout/popout';
 import { Menu, MenuItem } from '../../core/menu';
@@ -64,7 +66,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
   const [view, setView] = usePref<'grid' | 'list'>('ft.files.view', isPhone() ? 'list' : 'grid');
   const [finished, setFinished] = usePref<'0' | '1'>('ft.files.finished', '0');
   const [dlg, setDlg] = useState<Dlg | null>(null);
-  const [menu, setMenu] = useState<{ anchor: HTMLElement; entry: Entry | null } | null>(null);
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; at?: MenuSpot; entry: Entry | null } | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
 
   const groups = useMemo(() => {
@@ -98,6 +100,9 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
   const virtualHere = here?.virtual ?? null;
   const folders = data.folders.filter((f) => !hiddenFinished.includes(f));
   const drag = canDrag();
+  const press = useMenuPress();
+  /** A right click or a hold on a file or folder opens its ⋯ menu there (D96). */
+  const pressProps = (entry: Entry) => press((at) => setMenu({ anchor: at.el, at, entry }), { onLinks: true });
 
   // ---------- changes ----------
 
@@ -277,7 +282,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     const e: Entry = { kind: 'folder', folder: f };
     const key = entryKey(e);
     return (
-      <li key={f.id} class={`folder-tile ${dropOn === key ? 'drop-on' : ''} ${f.status && FINISHED.includes(f.status) ? 'is-finished' : ''}`} {...dragProps(e)} {...dropProps(f, key)}>
+      <li key={f.id} class={`folder-tile ${dropOn === key ? 'drop-on' : ''} ${f.status && FINISHED.includes(f.status) ? 'is-finished' : ''}`} {...pressProps(e)} {...dragProps(e)} {...dropProps(f, key)}>
         <a class="files-open" href={openHref(f)} draggable={false}>
           {icon(f)}
           <span class="files-text">
@@ -296,7 +301,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     const e: Entry = { kind: 'file', file: f };
     const preview = t.preview?.(f) ?? (f.preview ? <Markdown text={f.preview} blankLines class="file-text-preview" /> : null);
     return (
-      <li key={entryKey(e)} class="file-card" {...dragProps(e)}>
+      <li key={entryKey(e)} class="file-card" {...pressProps(e)} {...dragProps(e)}>
         <a class="files-open" href={t.href(f)} draggable={false} onClick={openFile(f)} {...(t.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
           <span class="file-thumb">{preview ?? <span class="file-big-icon">{fileIcon(f, 44)}</span>}</span>
           <span class="file-meta">
@@ -320,7 +325,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     const t = typeOf(f)!;
     const e: Entry = { kind: 'file', file: f };
     return (
-      <li key={entryKey(e)} class="file-row" {...dragProps(e)}>
+      <li key={entryKey(e)} class="file-row" {...pressProps(e)} {...dragProps(e)}>
         <a class="files-open" href={t.href(f)} draggable={false} onClick={openFile(f)} {...(t.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
           {fileIcon(f)}
           <span class="files-text">
@@ -341,7 +346,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     const e: Entry = { kind: 'folder', folder: f };
     const key = entryKey(e);
     return (
-      <li key={key} class={`file-row ${dropOn === key ? 'drop-on' : ''}`} {...dragProps(e)} {...dropProps(f, key)}>
+      <li key={key} class={`file-row ${dropOn === key ? 'drop-on' : ''}`} {...pressProps(e)} {...dragProps(e)} {...dropProps(f, key)}>
         <a class="files-open" href={openHref(f)} draggable={false}>
           {icon(f)}
           <span class="files-text">
@@ -491,6 +496,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
         <ItemMenu
           entry={menu.entry}
           anchor={menu.anchor}
+          at={menu.at}
           type={menu.entry.kind === 'file' ? typeOf(menu.entry.file) : undefined}
           onClose={() => setMenu(null)}
           onRename={(e) => setDlg({ kind: 'rename', entry: e })}
@@ -578,6 +584,7 @@ let dragging: Entry | null = null;
 function ItemMenu({
   entry,
   anchor,
+  at,
   type,
   onClose,
   onRename,
@@ -588,6 +595,7 @@ function ItemMenu({
 }: {
   entry: Entry;
   anchor: HTMLElement;
+  at?: MenuSpot;
   type?: FileTypeDef;
   onClose: () => void;
   onRename: (e: Entry) => void;
@@ -600,7 +608,7 @@ function ItemMenu({
     const f = entry.folder;
     if (f.virtual)
       return (
-        <Menu anchor={anchor} label={f.name} onClose={onClose}>
+        <Menu anchor={anchor} at={at} label={f.name} onClose={onClose}>
           <MenuItem icon="↗" href={folderHref(f.id)}>
             Open
           </MenuItem>
@@ -615,7 +623,7 @@ function ItemMenu({
         </Menu>
       );
     return (
-      <Menu anchor={anchor} label={f.name} onClose={onClose}>
+      <Menu anchor={anchor} at={at} label={f.name} onClose={onClose}>
         <MenuItem icon="↗" href={folderHref(f.id)}>
           Open
         </MenuItem>
@@ -640,7 +648,7 @@ function ItemMenu({
   }
   const f = entry.file;
   return (
-    <Menu anchor={anchor} label={f.name} onClose={onClose}>
+    <Menu anchor={anchor} at={at} label={f.name} onClose={onClose}>
       {type?.open ? (
         <MenuItem icon="↗" onClick={() => type.open!(f)}>
           Open

@@ -13,6 +13,7 @@ import { insightsModule } from './insights';
 import { layoutModule } from './layout';
 import { projectLayoutsModule } from './project-layouts';
 import { listsModule } from './lists';
+import { itemMenusModule } from './item-menus';
 import { navigationModule } from './navigation';
 import { notebooksModule } from './notebooks';
 import { notesModule } from './notes';
@@ -63,6 +64,7 @@ export const MODULES: Module[] = [
   todosModule,
   notesModule,
   navigationModule,
+  itemMenusModule,
   projectLabelsModule,
   panelRestyleModule,
   panelGalleryModule,

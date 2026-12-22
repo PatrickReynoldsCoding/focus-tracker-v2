@@ -9,7 +9,10 @@ import { HabitGroups } from '../habits/Groups';
 import { localStorageSet } from '../../core/api';
 import { useFlag } from '../../core/features';
 import { AddInput, go, Linkify, Loading, useData } from '../../core/ui';
-import { addTodo, moveTodo, planSession, setLead, type SetPlan } from './actions';
+import { MenuItem } from '../../core/menu';
+import { canDrag } from '../files/model';
+import { removeCard, useCardMenu } from '../board';
+import { addTodo, changeTodo, moveTodo, planSession, setLead, takeOut, tickTodo, type SetPlan } from './actions';
 import type { Plan, PlanDay, PlanHabit, Todo } from './types';
 import './plan.css';
 
@@ -114,11 +117,24 @@ function Rings({ plan, set, d, h }: { plan: Plan; set: SetPlan; d: PlanDay; h: P
   );
 }
 
-function TodoItem({ t, onMove, moving, late }: { t: Todo; onMove: (t: Todo) => void; moving: Todo | null; late?: string }) {
+/** One to-do. A mouse drags it; a finger holds it for its menu, and moves it with ⇄. */
+function TodoItem({ t, set, onMove, moving, late }: { t: Todo; set: SetPlan; onMove: (t: Todo) => void; moving: Todo | null; late?: string }) {
+  const more = useCardMenu(() => ({
+    card: t,
+    tick: (done) => void tickTodo(set, t, done),
+    update: (fields) => changeTodo(set, t, fields),
+    remove: () => removeCard(t, () => takeOut(set, t)),
+    extra: t.list_id && (
+      <MenuItem icon="☰" href={`#/n/${t.list_id}`}>
+        Open its list
+      </MenuItem>
+    ),
+  }));
   return (
     <li
       class={`plan-todo ${t.done ? 'done' : ''} ${moving?.id === t.id ? 'moving' : ''}`}
-      draggable={!t.done}
+      {...more.press}
+      draggable={!t.done && canDrag()}
       onDragStart={(e) => {
         e.dataTransfer?.setData('text/plain', t.id);
         if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
@@ -133,6 +149,7 @@ function TodoItem({ t, onMove, moving, late }: { t: Todo; onMove: (t: Todo) => v
           ⇄
         </button>
       )}
+      {more.menu}
     </li>
   );
 }
@@ -216,7 +233,7 @@ function DayCard({ plan, set, d, pick, moving, setMoving, findTodo }: { plan: Pl
       {d.todos.length > 0 && (
         <ul class="plan-todos" aria-label={`To-dos on ${longDay(d.day)}`}>
           {d.todos.map((t) => (
-            <TodoItem key={t.id} t={t} onMove={setMoving} moving={moving} />
+            <TodoItem key={t.id} t={t} set={set} onMove={setMoving} moving={moving} />
           ))}
         </ul>
       )}
@@ -263,7 +280,7 @@ function Loose({ plan, set, moving, setMoving, findTodo }: { plan: Plan; set: Se
           i === 0 && (groups.length === 1 || id === plan.lists[0]?.id) ? (
             <ul key={id} class="plan-todos" aria-label={name}>
               {todos.map((t) => (
-                <TodoItem key={t.id} t={t} onMove={setMoving} moving={moving} />
+                <TodoItem key={t.id} t={t} set={set} onMove={setMoving} moving={moving} />
               ))}
             </ul>
           ) : (
@@ -273,7 +290,7 @@ function Loose({ plan, set, moving, setMoving, findTodo }: { plan: Plan; set: Se
               </summary>
               <ul class="plan-todos">
                 {todos.map((t) => (
-                  <TodoItem key={t.id} t={t} onMove={setMoving} moving={moving} />
+                  <TodoItem key={t.id} t={t} set={set} onMove={setMoving} moving={moving} />
                 ))}
               </ul>
             </details>
@@ -287,7 +304,7 @@ function Loose({ plan, set, moving, setMoving, findTodo }: { plan: Plan; set: Se
           <h3>Still open from before</h3>
           <ul class="plan-todos">
             {plan.earlier.map((t) => (
-              <TodoItem key={t.id} t={t} onMove={setMoving} moving={moving} late={t.day ? shortDay(t.day) : undefined} />
+              <TodoItem key={t.id} t={t} set={set} onMove={setMoving} moving={moving} late={t.day ? shortDay(t.day) : undefined} />
             ))}
           </ul>
         </>

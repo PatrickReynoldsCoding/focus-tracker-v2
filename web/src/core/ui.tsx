@@ -240,9 +240,12 @@ export function AddInput({ placeholder, onAdd, autoFocus }: { placeholder: strin
   );
 }
 
-/** Text that turns into an input when tapped. */
-export function InlineEdit({ value, onSave, class: cls, placeholder }: { value: string; onSave: (v: string) => void; class?: string; placeholder?: string }) {
+/** Text that turns into an input when tapped, or when `edit` goes up (a menu's Rename). */
+export function InlineEdit({ value, onSave, class: cls, placeholder, edit = 0 }: { value: string; onSave: (v: string) => void; class?: string; placeholder?: string; edit?: number }) {
   const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (edit) setEditing(true);
+  }, [edit]);
   if (!editing)
     return (
       <span class={`inline-edit ${cls ?? ''}`} tabIndex={0} onClick={() => setEditing(true)} onKeyDown={(e) => e.key === 'Enter' && setEditing(true)}>

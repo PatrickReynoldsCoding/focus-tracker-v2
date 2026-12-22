@@ -2,10 +2,13 @@
 // columns), the Done column last and, with Hide done, folded into a slim strip that still takes
 // a dropped card. Any other column can be folded too, into a strip at the board's left edge (D89).
 
-import { useRef } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
+import { useMenuPress, type MenuSpot } from '../../core/item-menu';
+import { Menu, MenuItem } from '../../core/menu';
 import { Panels, type CardTileProps } from '../../core/registry';
 import { AddInput, InlineEdit, Linkify, plainPreview } from '../../core/ui';
 import { addCard, addColumn, columnPlace, deleteColumn, moveCard, moveColumn, renameColumn, type BoardCtx } from './actions';
+import { useBoardCardMenu } from './CardMenu';
 import { FoldColumnButton, FoldedColumns } from './column-fold';
 import { DoneStripLabel } from './done';
 import { useCardDrag } from './drag';
@@ -17,9 +20,13 @@ import type { Card, Column } from './model';
 export function ColumnHead({ b, cols, col, count, what, earlier = '‹', later = '›', onFold }: { b: BoardCtx; cols: Column[]; col: Column; count: number; what: string; earlier?: string; later?: string; onFold?: () => void }) {
   const fixedDone = col === b.done;
   const { at, count: n } = columnPlace(b, cols, col);
+  const press = useMenuPress();
+  const [spot, setSpot] = useState<MenuSpot | null>(null);
+  const [renames, setRenames] = useState(0);
+  const canMove = !fixedDone && at >= 0;
   return (
-    <header class="column-head">
-      <InlineEdit value={col.name} class="column-name" onSave={(name) => renameColumn(b, col, name)} />
+    <header class="column-head" {...press(setSpot)}>
+      <InlineEdit value={col.name} class="column-name" edit={renames} onSave={(name) => renameColumn(b, col, name)} />
       <span class="muted">{count}</span>
       {onFold && <FoldColumnButton name={col.name} onFold={onFold} />}
       {!fixedDone && at > 0 && (
@@ -37,6 +44,33 @@ export function ColumnHead({ b, cols, col, count, what, earlier = '‹', later =
           ✕
         </button>
       )}
+      {spot && (
+        <Menu anchor={spot.el} at={spot} label={`Options for ${col.name}`} onClose={() => setSpot(null)}>
+          <MenuItem icon="✎" onClick={() => setRenames(renames + 1)}>
+            Rename
+          </MenuItem>
+          {onFold && (
+            <MenuItem icon="⇤" onClick={onFold}>
+              Collapse
+            </MenuItem>
+          )}
+          {canMove && at > 0 && (
+            <MenuItem icon={earlier} onClick={() => moveColumn(col, at - 1)}>
+              Move earlier
+            </MenuItem>
+          )}
+          {canMove && at < n - 1 && (
+            <MenuItem icon={later} onClick={() => moveColumn(col, at + 1)}>
+              Move later
+            </MenuItem>
+          )}
+          {!fixedDone && (
+            <MenuItem icon="🗑" danger onClick={() => deleteColumn(b, col, what)}>
+              Delete
+            </MenuItem>
+          )}
+        </Menu>
+      )}
     </header>
   );
 }
@@ -53,8 +87,9 @@ function QuickDone({ b, c }: { b: BoardCtx; c: Card }) {
 
 function CardTile({ b, c, onOpen }: { b: BoardCtx; c: Card; onOpen: (c: Card) => void }) {
   const preview = c.note ? plainPreview(c.note) : '';
+  const more = useBoardCardMenu(b, c, onOpen);
   return (
-    <li data-id={c.id} class={`kcard c-${c.color || 'none'}`} tabIndex={0} onClick={() => onOpen(c)} onKeyDown={(e) => e.key === 'Enter' && onOpen(c)}>
+    <li data-id={c.id} class={`kcard c-${c.color || 'none'}`} {...more.press} tabIndex={0} onClick={() => onOpen(c)} onKeyDown={(e) => e.key === 'Enter' && onOpen(c)}>
       <span class="kcard-body">
         <span class="kcard-title">
           <Linkify text={c.title} />
@@ -70,6 +105,7 @@ function CardTile({ b, c, onOpen }: { b: BoardCtx; c: Card; onOpen: (c: Card) =>
       <Panels<CardTileProps> place="card-tile" props={{ card: c }} />
       {b.done && c.column_id !== b.done.id && <QuickDone b={b} c={c} />}
       <Panels place="card-extra" props={{ card: c, b, view: 'board' }} />
+      {more.menu}
     </li>
   );
 }

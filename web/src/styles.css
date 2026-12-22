@@ -287,11 +287,18 @@ dialog.sheet::backdrop { background: var(--backdrop); }
 html[data-theme='eink'] .file-glyph { border: 2px solid #000; background: #fff; }
 
 /* The pop-up menu (core/menu.tsx: Files' New and ⋯, a panel's ⋯) */
-.files-menu { position: fixed; z-index: 60; min-width: 210px; max-width: calc(100vw - 16px); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop); padding: 6px 0; display: flex; flex-direction: column; }
+.files-menu { position: fixed; z-index: 60; min-width: 210px; max-width: calc(100vw - 16px); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop); padding: 6px 0; display: flex; flex-direction: column; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
 .files-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; border-radius: 0; background: transparent; text-align: left; padding: 8px 16px; min-height: 44px; color: var(--fg); font-size: 0.95rem; }
 .files-menu-item:hover, .files-menu-item:focus-visible { background: var(--surface-2); text-decoration: none; outline: none; }
 .files-menu-item.danger { color: var(--danger); }
 .files-menu-ico { width: 24px; display: inline-grid; place-items: center; flex: none; color: var(--muted); }
+.files-menu-item { flex: none; }
+.files-menu-more { margin-left: auto; color: var(--muted); }
+.files-menu-back { font-weight: 600; border-bottom: 1px solid var(--line); }
+.files-menu-note { margin: 0; padding: 10px 16px; }
+/* An item with a menu on a right click or a hold (core/item-menu.ts): marked while the menu is open; a hold selects no text. */
+[data-menu-open] { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+@media (hover: none) { [data-has-menu] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
 .files-menu-line { height: 1px; background: var(--line); margin: 4px 0; }
 html[data-theme='eink'] .files-menu { border-width: 2px; border-color: #000; }
 

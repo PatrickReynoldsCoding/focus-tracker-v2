@@ -5,5 +5,7 @@
 import './CardDialog';
 export { TodoBoard } from './TodoBoard';
 export { CardDialog } from './CardDialog';
+export { removeCard, useCardMenu } from './CardMenu';
+export { OpenCard } from './OpenCard';
 export { CompactItems, SmallItems, leftIn, pickable } from './Compact';
 export * from './model';

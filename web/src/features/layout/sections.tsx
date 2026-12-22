@@ -7,6 +7,7 @@
 import { Fragment, type VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { localStorageSet, mode, post, say, undo } from '../../core/api';
+import { useMenuPress, type MenuSpot } from '../../core/item-menu';
 import { Menu, MenuItem } from '../../core/menu';
 import type { PanelDef } from '../../core/registry';
 import { useSignal } from '../../core/signal';
@@ -77,7 +78,8 @@ export function Sections({
 }) {
   const folds = useFolds(page);
   const [arranging, setArranging] = useState(false);
-  const [menu, setMenu] = useState<{ anchor: HTMLElement; pill: Pill } | null>(null);
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; pill: Pill; at?: MenuSpot } | null>(null);
+  const press = useMenuPress();
   const box = useRef<HTMLDivElement>(null);
   const receivers = useRef(new Map<string, SectionLink['receiver']>());
   const receiverOf = (id: string) => receivers.current.get(id) ?? (receivers.current.set(id, { current: null }), receivers.current.get(id)!);
@@ -225,6 +227,7 @@ export function Sections({
   }, [sorting]);
 
   const order = entries.map((x) => x.pill.id).filter((x) => x !== REST);
+  const isRest = menu?.pill.id === REST;
   /** Notes being edited on the page: one copy each, in the first open section that has it. */
   const editing = new Map<string, string>();
 
@@ -256,7 +259,7 @@ export function Sections({
             });
         return (
           <section key={pill.id} class={`sec ${shut ? 'sec-shut' : ''} ${rest ? 'sec-rest' : ''} ${sorting?.id === pill.id ? 'sec-moving' : ''}`} data-sec={pill.id} aria-label={pill.name}>
-            <div class="sec-head">
+            <div class="sec-head" {...press((at) => setMenu({ anchor: at.el, pill, at }))}>
               <h2>
                 <button class="sec-fold" aria-expanded={!shut} onClick={() => fold(pill.id, !shut)}>
                   <span class="sec-chev" aria-hidden="true">
@@ -269,7 +272,7 @@ export function Sections({
               {shut && <span class="sec-count muted small">{`${has} ${has === 1 ? 'panel' : 'panels'}`}</span>}
               <span class="sec-rule" />
               {!rest && (
-                <span class={`sec-tools ${menu?.pill.id === pill.id ? 'open' : ''}`}>
+                <span class={`sec-tools ${menu?.pill.id === pill.id && !menu.at ? 'open' : ''}`}>
                   <button class="ghost small" aria-label={`Add a panel to ${pill.name}`} onClick={() => add(pill)}>
                     + Panel
                   </button>
@@ -316,12 +319,16 @@ export function Sections({
         + New section
       </button>
       {menu && (
-        <Menu anchor={menu.anchor} label={menu.pill.name} onClose={() => setMenu(null)}>
+        <Menu anchor={menu.anchor} at={menu.at} label={menu.pill.name} onClose={() => setMenu(null)}>
           {(
             [
-              ['▲', 'Move up', () => step(menu.pill.id, -1), order[0] !== menu.pill.id],
-              ['▼', 'Move down', () => step(menu.pill.id, 1), order[order.length - 1] !== menu.pill.id],
-              ['↺', 'Reset its layout', () => onReset(menu.pill), true],
+              // On the heading itself (a right click or a hold) the menu has its buttons too.
+              [isFolded(menu.pill.id) ? '▾' : '▸', isFolded(menu.pill.id) ? 'Unfold' : 'Fold', () => fold(menu.pill.id, !isFolded(menu.pill.id)), !!menu.at],
+              ['+', 'Add panel', () => add(menu.pill), !!menu.at && !isRest],
+              ['✎', 'Edit', () => onEdit(menu.pill), !!menu.at && !isRest],
+              ['▲', 'Move up', () => step(menu.pill.id, -1), !isRest && order[0] !== menu.pill.id],
+              ['▼', 'Move down', () => step(menu.pill.id, 1), !isRest && order[order.length - 1] !== menu.pill.id],
+              ['↺', 'Reset its layout', () => onReset(menu.pill), !isRest],
             ] as const
           )
             .filter(([, , , can]) => can)
@@ -337,16 +344,18 @@ export function Sections({
                 {label}
               </MenuItem>
             ))}
-          <MenuItem
-            icon="✕"
-            danger
-            onClick={() => {
-              setMenu(null);
-              onDelete(menu.pill);
-            }}
-          >
-            Delete section, keep its panels
-          </MenuItem>
+          {!isRest && (
+            <MenuItem
+              icon="✕"
+              danger
+              onClick={() => {
+                setMenu(null);
+                onDelete(menu.pill);
+              }}
+            >
+              Delete section, keep its panels
+            </MenuItem>
+          )}
         </Menu>
       )}
       {arranging && (
