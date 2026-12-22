@@ -25,6 +25,22 @@ test('nested lists, tables, headings with bold, code and quotes', () => {
   assert.equal(htmlToMarkdown('<p>one<p>two'), 'one\n\ntwo');
 });
 
+test('a resource group’s name becomes a group of its project or category', () => {
+  const { rows } = mapV1(
+    {
+      Projects: [{ id: 'p1', name: 'P' }],
+      Resources: [
+        { id: 'r1', title: 'A', value: 'https://a.example', group: 'Code', project_id: 'p1' },
+        { id: 'r2', title: 'B', value: 'https://b.example', group: 'Code', project_id: 'p1' },
+        { id: 'r3', title: 'C', value: 'https://c.example', project_id: 'p1' },
+      ],
+    },
+    {},
+  );
+  assert.deepEqual(rows.resource_groups.map((g) => [g.id, g.name, g.project_id]), [['rg-r1', 'Code', 'p1']]);
+  assert.deepEqual(rows.resources.map((r) => r.group_id), ['rg-r1', 'rg-r1', undefined]);
+});
+
 test('maps tabs, moves list ids out of project_id, keeps rotation only', () => {
   const { rows, settings, warnings } = mapV1(
     {

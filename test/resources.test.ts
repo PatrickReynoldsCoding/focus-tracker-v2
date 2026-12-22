@@ -67,9 +67,11 @@ describe('resources API', () => {
         { value: `https://docs.google.com/presentation/d/${ID}b/edit` },
       ],
     }, { expect: 201 });
-    expect(r.created.map((x: any) => [x.title, x.kind, x.grp])).toEqual([
-      ['Deck', 'slides', 'Drive'],
-      ['Drive folder', 'folder', 'Drive'],
+    const [group] = await call('GET', `/resource_groups?project_id=${p.id}`);
+    expect(group.name).toBe('Drive');
+    expect(r.created.map((x: any) => [x.title, x.kind, x.group_id])).toEqual([
+      ['Deck', 'slides', group.id],
+      ['Drive folder', 'folder', group.id],
     ]);
     expect(r.skipped).toHaveLength(2);
     const before = (await call('GET', `/resources?project_id=${p.id}`)).length;
@@ -108,7 +110,9 @@ describe('Claude tools for resources', () => {
   it('add_resource sets type and kind', async () => {
     const p = await project();
     const r = await tool('add_resource', { project_id: p.id, value: `https://docs.google.com/forms/d/${ID}/edit`, group: 'Forms' });
-    expect(r).toMatchObject({ title: 'Google Form', type: 'drive', kind: 'form', grp: 'Forms' });
+    expect(r).toMatchObject({ title: 'Google Form', type: 'drive', kind: 'form' });
+    const [group] = await call('GET', `/resource_groups?project_id=${p.id}`);
+    expect([group.name, group.id]).toEqual(['Forms', r.group_id]);
     const phone = await tool('add_resource', { project_id: p.id, value: '+44 20 7946 0000', title: 'Office' });
     expect(phone).toMatchObject({ type: 'phone', kind: 'phone' });
     expect(await toolError('add_resource', { project_id: p.id, value: `https://docs.google.com/forms/d/${ID}/edit` })).toMatch(/already added/);

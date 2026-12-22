@@ -12,6 +12,7 @@ import type { FileItem } from '../core/files';
 import type { Module } from '../core/registry';
 import { detectResource, guessTitle, parseResourceText, RESOURCE_KINDS, RESOURCE_TYPES, sameKey } from '../core/resource-kinds';
 import { create, list } from '../core/store';
+import { checkGroupOwner, groupNamed, ownerOf } from './resource-groups';
 
 /**
  * Set type, kind and a tidy value from what was given. A "link" that is not a web address is
@@ -33,24 +34,26 @@ export const resourcesEntity: Entity = {
   singular: 'resource',
   desc: 'Links and contact details kept with a project, or shared by a category. Google Docs, Sheets, Slides and Drive files or folders are links (type drive); the kind is worked out from the address. Never store anything sensitive (bank details, passwords, ID numbers).',
   modeScoped: true,
-  orderGroup: ['project_id', 'category_id'],
-  filters: ['project_id', 'category_id', 'type', 'kind', 'grp', 'folder_id'],
+  orderGroup: ['project_id', 'category_id', 'group_id'],
+  filters: ['project_id', 'category_id', 'type', 'kind', 'group_id', 'folder_id'],
   fields: {
     title: { type: 'text', required: true },
     type: { type: 'text', enum: RESOURCE_TYPES, default: 'link' },
     kind: { type: 'text', enum: RESOURCE_KINDS, desc: 'Worked out from the address (doc, sheet, slides, form, drawing, folder, file, pdf, image, link ...); it sets the icon. A given kind only counts as a hint for Drive files (file, pdf, image, folder).' },
     value: { type: 'text', required: true, desc: 'The address, number or text' },
-    grp: { type: 'text', desc: 'Free-text group such as "Code" or "Suppliers"' },
+    group_id: { type: 'text', ref: 'resource_groups', desc: 'The group it is in, of the same project or category (empty: top level)' },
     note: { type: 'text' },
     project_id: { type: 'text', ref: 'projects', cascade: true, desc: 'Empty means shared by the category' },
     category_id: { type: 'text', ref: 'categories', cascade: true },
     folder_id: { type: 'text', ref: 'folders', desc: 'The Files folder of a link (empty: top level, or the project’s folder). A project’s folder makes it that project’s link' },
   },
-  beforeCreate(_ctx, row) {
+  async beforeCreate(ctx, row) {
     if (!row.project_id && !row.category_id && !('folder_id' in row)) throw bad('A resource needs project_id, category_id or folder_id (null for the top level of Files)');
+    if (row.group_id) await checkGroupOwner(ctx, String(row.group_id), row);
     settle(row);
   },
-  beforeUpdate(_ctx, before, patch) {
+  async beforeUpdate(ctx, before, patch) {
+    if (patch.group_id) await checkGroupOwner(ctx, String(patch.group_id), { ...before, ...patch });
     if (!('value' in patch) && !('type' in patch) && !('kind' in patch)) return;
     const row: Record<string, unknown> = { value: before.value, type: before.type, kind: before.kind, ...patch };
     // A new address is detected afresh; only a kind given with it counts as a hint.
@@ -62,12 +65,13 @@ export const resourcesEntity: Entity = {
   },
 };
 
+const GROUP_HELP = 'The name (or id) of a group of the project or category; a new name makes a group';
 const itemInput = z.object({
   value: z.string().min(1).describe('A web address (Google Docs, Sheets, Drive ...), email, phone number or text'),
   title: z.string().optional().describe('Defaults to a guess from the address, such as "Google Sheet"'),
   type: z.enum(RESOURCE_TYPES).optional().describe('Guessed from the value when left out'),
   kind: z.enum(RESOURCE_KINDS).optional().describe('Only a hint for Drive files: file, pdf, image or folder'),
-  group: z.string().optional(),
+  group: z.string().optional().describe(GROUP_HELP),
   note: z.string().optional(),
 });
 type Item = z.infer<typeof itemInput>;
@@ -100,7 +104,7 @@ export async function addResources(ctx: Ctx, owner: Owner, items: Item[], defaul
         value,
         type: d.type,
         kind: it.kind,
-        grp: it.group ?? defaultGroup ?? null,
+        group_id: await groupNamed(ctx, ownerOf(owner), it.group ?? defaultGroup),
         note: it.note ?? null,
       }),
     );
@@ -179,7 +183,7 @@ export const resourcesModule: Module = {
         if (folder_id && !project_id && !category_id) {
           const value = item.value.trim();
           const d = detectResource(value, item.type === 'link' ? undefined : item.type);
-          return create(ctx, resourcesEntity, { folder_id, title: item.title?.trim() || guessTitle(value, d.kind), value, type: d.type, kind: item.kind, grp: item.group ?? null, note: item.note ?? null });
+          return create(ctx, resourcesEntity, { folder_id, title: item.title?.trim() || guessTitle(value, d.kind), value, type: d.type, kind: item.kind, note: item.note ?? null });
         }
         const r = await addResources(ctx, { project_id, category_id }, [item]);
         if (!r.created.length) throw bad(`Not added: ${r.skipped[0].reason}`);
@@ -194,7 +198,7 @@ export const resourcesModule: Module = {
         project_id: z.string().optional(),
         category_id: z.string().optional().describe('Share with a category instead of one project'),
         text: z.string().min(1),
-        group: z.string().optional(),
+        group: z.string().optional().describe(GROUP_HELP),
       }),
       run: async (ctx, { project_id, category_id, text, group }) => {
         const { items, ignored } = parseResourceText(text);

@@ -28,6 +28,7 @@ import { projectLabelsModule } from './project-labels';
 import { commentsModule } from './comments';
 import { categoryButtonsModule } from './category-buttons';
 import { projectsModule } from './projects';
+import { resourceGroupsModule } from './resource-groups';
 import { resourcesModule } from './resources';
 import { sessionsModule } from './sessions';
 import { settingScopeModule } from './setting-scope';
@@ -55,6 +56,7 @@ export const MODULES: Module[] = [
   categoriesModule,
   profilesModule,
   resourcesModule,
+  resourceGroupsModule,
   relationsModule,
   listsModule,
   todosModule,
