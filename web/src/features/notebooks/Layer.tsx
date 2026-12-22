@@ -9,7 +9,7 @@
 // either page is rolled up: a long page's layer shows only on its flat part, and nothing hangs
 // over a rolled page, whose paper moves under it.
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { pathD, stacked, type Item, type Layer } from './layer-model';
+import { isPressed, pathD, pressedD, stacked, type Item, type Layer, type Stroke } from './layer-model';
 import type { LayerStore } from './layer-store';
 
 /** The part of a long page where its layer shows (page px from the top), as a clip-path. */
@@ -32,6 +32,14 @@ export function useScrollFollow(el: { current: HTMLElement | null }, store: Laye
 }
 
 export const poseStyle = (it: { x: number; y: number; w: number; rot: number }) => `--x: ${it.x}; --y: ${it.y}; --w: ${it.w}; --rot: ${it.rot}deg`;
+
+const paths = new WeakMap<Stroke, { cls: string; d: string }>();
+/** How a kept stroke is drawn; worked out once, as a kept stroke never changes. */
+function strokePath(s: Stroke) {
+  let p = paths.get(s);
+  if (!p) paths.set(s, (p = isPressed(s) ? { cls: `${s.kind} pressed`, d: pressedD(s.pts, s.w) } : { cls: s.kind, d: pathD(s.pts) }));
+  return p;
+}
 
 export function LayerView({ layer, store, k, overlay, dropId, editing, onText, reach }: {
   layer: Layer;
@@ -56,9 +64,10 @@ export function LayerView({ layer, store, k, overlay, dropId, editing, onText, r
           <ItemView key={it.id} it={it} drop={it.id === dropId} editing={editing === it.id} onText={onText} />
         ))}
         <svg class="nb-ink" viewBox="0 0 1000 1000" aria-hidden="true">
-          {layer.strokes.map((s) => (
-            <path key={s.id} class={s.kind} data-c={s.c} data-sid={s.id} d={pathD(s.pts)} stroke-width={s.w} />
-          ))}
+          {layer.strokes.map((s) => {
+            const { cls, d } = strokePath(s);
+            return <path key={s.id} class={cls} data-c={s.c} data-sid={s.id} d={d} stroke-width={s.w} />;
+          })}
         </svg>
       </div>
     </div>

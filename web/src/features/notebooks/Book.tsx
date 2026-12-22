@@ -424,7 +424,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
   };
 
   // Dragging and tapping pages (pointer events: touch, pen and mouse alike).
-  const drag = useRef<{ x: number; y: number; t: number; face: HTMLElement | null; slot: Face | null; leaf: number; fwd: boolean; moving: boolean; a: number; v: number; lx: number; lt: number; ui: boolean; roll: PageCtl | null; scroll: boolean; ly: number; sv: number } | null>(null);
+  const drag = useRef<{ pid: number; x: number; y: number; t: number; face: HTMLElement | null; slot: Face | null; leaf: number; fwd: boolean; moving: boolean; a: number; v: number; lx: number; lt: number; ui: boolean; roll: PageCtl | null; scroll: boolean; ly: number; sv: number } | null>(null);
   const dragEnded = useRef(0);
   const faceAt = (el: HTMLElement | null) => el?.closest<HTMLElement>('.nb-face[data-face]') ?? null;
   const keyOf = (f: Face | null | undefined) => (f?.kind === 'page' ? layerKey(f.file.type, f.file.id) : null);
@@ -439,12 +439,23 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     const idx = face ? Number(face.dataset.face) : -1;
     const slot = idx >= 0 ? faces[idx] : null;
     const roll = hub.get(keyOf(slot)) ?? null;
-    drag.current = { x: e.clientX, y: e.clientY, t: performance.now(), face, slot, leaf: -1, fwd: true, moving: false, a: 0, v: 0, lx: e.clientX, lt: performance.now(), ui: !!t.closest('[data-nb-ui]'), roll, scroll: false, ly: e.clientY, sv: 0 };
+    drag.current = { pid: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), face, slot, leaf: -1, fwd: true, moving: false, a: 0, v: 0, lx: e.clientX, lt: performance.now(), ui: !!t.closest('[data-nb-ui]'), roll, scroll: false, ly: e.clientY, sv: 0 };
     // With a drawing tool the drawing surface lies over the page beside this edge strip: keep the
     // pointer, or its moves would go to the surface once it leaves the strip.
     if (scrap.tool !== 'hand' && !drag.current.ui) bookEl.current?.setPointerCapture(e.pointerId);
   };
+  /** A palm on the page while the pen is at the screen (palm.ts) turns and opens nothing; a page
+   *  already on the move is still followed to its end. */
+  const isPalm = (e: PointerEvent) => {
+    const d = drag.current;
+    if (e.pointerType !== 'touch' || !d) return false;
+    if (d.pid !== e.pointerId) return scrap.palm.ignores(e.pointerId);
+    if (d.moving || d.scroll || !scrap.palm.penNear(performance.now())) return false;
+    drag.current = null;
+    return true;
+  };
   const onMove = (e: PointerEvent) => {
+    if (isPalm(e)) return;
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x;
@@ -509,6 +520,7 @@ function OpenBook({ book, mode, face: at }: { book: Book; mode: Mode; face: numb
     l.style.setProperty('--sh', (Math.sin((-d.a * Math.PI) / 180) * 0.55).toFixed(3));
   };
   const onUp = (e: PointerEvent) => {
+    if (isPalm(e)) return;
     const d = drag.current;
     drag.current = null;
     if (!d) return;
