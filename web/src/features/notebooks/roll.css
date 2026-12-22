@@ -27,7 +27,7 @@
 .nb-flat-shade { position: absolute; left: 0; right: 0; top: var(--flat-t); bottom: var(--flat-b); pointer-events: none; background: linear-gradient(var(--nb-shade), transparent 18px), linear-gradient(0deg, var(--nb-shade), transparent 18px); opacity: 0.45; }
 
 /* the rolls, one size, with turned wooden knobs; drawn in the page (turning with it) and, at rest,
-   in .nb-rollover above the gutter and the ribbon, so the inner knob lies over the middle */
+   in .nb-rollover above the gutter, so the inner knob lies over the middle */
 .nb-rolls { --knob-w: calc(var(--roll-r) * 1.3 + 2px); position: absolute; inset: 0; pointer-events: none; }
 .nb-rollbar { position: absolute; left: -4px; right: -4px; height: calc(var(--roll-r) * 2); border-radius: 999px; background: linear-gradient(180deg, var(--nb-roll-edge), var(--nb-roll-mid) 30%, var(--nb-roll-hi) 48%, var(--nb-roll-low) 75%, var(--nb-roll-deep)); box-shadow: 0 4px 8px -2px var(--nb-shade-deep); }
 .nb-rollbar.t { top: 0; transform-origin: 50% 0; }
@@ -43,6 +43,7 @@
 .nb-rollpane { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 .nb-wrap.two .nb-rollpane.l { width: 50%; }
 .nb-wrap.two .nb-rollpane.r { left: 50%; width: 50%; }
+.nb-wrap.two .nb-rollpane.full { left: 0; width: 100%; }
 .nb-scene.nb-moving .nb-rollover, .nb-book.closed ~ .nb-rollover { visibility: hidden; }
 .nb-scene:not(.nb-leafy) .nb-face.nb-on .nb-rp > .nb-rolls { visibility: hidden; }
 /* with a drawing tool, a long page's rolls are left uncovered: a drag there scrolls it */
@@ -55,6 +56,8 @@
 /* on a right-hand page the type label keeps clear of ↗ in the same corner */
 .nb-paper.r .nb-kind { right: max(7%, 46px); }
 .nb-paper.l .nb-open { left: 6px; }
+/* ＋ under it: a new page after this one (on a divider, under its ⋯) */
+.nb-open.nb-add-page { top: 102px; font-size: 18px; }
 @media (hover: hover) { .nb-open:hover { color: var(--nb-ink); } }
 
 /* writing on the page */

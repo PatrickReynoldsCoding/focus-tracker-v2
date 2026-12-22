@@ -41,6 +41,16 @@ describe('page layers: checking', () => {
     expect(JSON.parse(layerText({ v: 1 }))).toEqual({ v: 1, strokes: [], items: [] });
   });
 
+  it('takes any ink colour as lower-case #rrggbb, and refuses other ways of writing one', () => {
+    const back = JSON.parse(layerText(layer([stroke('s1', { c: '#1a2b3c' }), stroke('s2', { kind: 'hl', c: '#ffffff' })], [])));
+    expect(back.strokes.map((s: any) => s.c)).toEqual(['#1a2b3c', '#ffffff']);
+    for (const c of ['#1A2B3C', '#fff', '#12345g', '1a2b3c', '#1a2b3c4d', 'rgb(1,2,3)', ' #1a2b3c', 7]) {
+      const r = refused(layer([stroke('s1', { c })], []));
+      expect(r.status, String(c)).toBe(400);
+      expect(r.message).toMatch(/strokes\[0\]\.c must be one of: ink, .*#rrggbb in lower case/);
+    }
+  });
+
   it('lets a sticky note or photo hang over the gutter (x -1000..2000), never a stroke', () => {
     const back = JSON.parse(layerText(layer([stroke('s1')], [sticky('i1', { x: -400 }), sticky('i2', { x: 1650.555 })])));
     expect(back.items.map((i: any) => i.x)).toEqual([-400, 1650.56]);

@@ -20,7 +20,7 @@ export function tocEntries(faces: Face[]): TocEntry[] {
   return faces.flatMap((f, face): TocEntry[] => {
     if (f.kind === 'contents') return [{ kind: 'contents', face }];
     if (f.kind === 'divider') return (inSection = true), [{ kind: 'section', face, section: f.section }];
-    if (f.kind === 'page') return [{ kind: 'page', face, file: f.file, num: f.num, inSection }];
+    if (f.kind === 'page' && f.half !== 'r') return [{ kind: 'page', face, file: f.file, num: f.num, inSection }];
     return [];
   });
 }

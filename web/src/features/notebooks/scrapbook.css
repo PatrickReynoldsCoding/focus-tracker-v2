@@ -29,13 +29,6 @@
 .nb-ink path.hl { stroke-linecap: butt; stroke-opacity: 0.45; mix-blend-mode: multiply; }
 /* a line as wide as the pen pressed is an outline, filled */
 .nb-ink path.pressed { fill: var(--c); stroke: none; }
-.nb-ink path[data-c='ink'] { --c: var(--nb-c-ink); }
-.nb-ink path[data-c='black'] { --c: var(--nb-c-black); }
-.nb-ink path[data-c='red'] { --c: var(--nb-c-red); }
-.nb-ink path[data-c='green'] { --c: var(--nb-c-green); }
-.nb-ink path[data-c='yellow'] { --c: var(--nb-c-yellow); }
-.nb-ink path[data-c='pink'] { --c: var(--nb-c-pink); }
-.nb-ink path[data-c='mint'] { --c: var(--nb-c-mint); }
 
 .nb-item, .nb-chrome { position: absolute; left: calc(var(--x) * 0.1cqw); top: calc(var(--y) * 0.1cqw); width: calc(var(--w) * 0.1cqw); transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); }
 .nb-item.drop { animation: nb-drop 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.25); }
@@ -54,7 +47,7 @@
 .nb-sticky-txt { display: block; width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; border: 0; background: none; color: inherit; font: inherit; resize: none; outline: none; }
 textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto; user-select: text; -webkit-user-select: text; }
 
-/* ---------- the overlay: the open pages' layers above the ribbon (z 9800), while the book is at rest ---------- */
+/* ---------- the overlay: the open pages' layers above the pages (z 9700 and below), while the book is at rest ---------- */
 .nb-over { position: absolute; inset: 0; z-index: 9850; pointer-events: none; }
 .nb-scene.nb-moving .nb-over, .nb-book.closed ~ .nb-over { visibility: hidden; }
 /* the copy inside the leaf hides while the overlay draws that page, and shows while it turns
@@ -70,6 +63,8 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 .nb-draw { position: absolute; top: 0; bottom: 0; left: 0; right: var(--turn-edge, 40px); pointer-events: auto; touch-action: none; cursor: crosshair; }
 .nb-pane.l .nb-draw { left: var(--turn-edge, 40px); right: 0; }
 .nb-draw.eraser { cursor: cell; }
+.nb-over.two .nb-pane.full { left: 0; width: 100%; }
+.nb-pane.full .nb-draw { left: var(--turn-edge, 40px); }
 
 /* a selected thing: dashed ring, round turn-and-resize handle, ×, and a sticky note's colours */
 .nb-chrome { top: calc((var(--y) - var(--sy, 0)) * 0.1cqw); pointer-events: none; }
@@ -86,28 +81,22 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 
 /* ---------- the tool tray: slim, floating over the foot of the book ---------- */
 .nb-tray-wrap { position: absolute; z-index: 9900; left: 50%; bottom: calc(4px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 6px; transform: translateX(-50%); }
-.nb-tray, .nb-inks { display: flex; align-items: center; gap: 2px; padding: 6px; border: 1px solid var(--nb-glass-line); border-radius: 18px; background: linear-gradient(var(--nb-glass), var(--nb-glass)), var(--nb-dim); color: var(--nb-tray-ink); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 10px 30px var(--nb-shade); }
-.nb-inks { position: absolute; bottom: calc(100% + 6px); padding: 4px; border-radius: 14px; }
-.nb-tray button, .nb-inks button { display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; cursor: pointer; }
+.nb-tray { display: flex; align-items: center; gap: 2px; padding: 6px; border: 1px solid var(--nb-glass-line); border-radius: 18px; background: linear-gradient(var(--nb-glass), var(--nb-glass)), var(--nb-tray); color: var(--nb-tray-ink); box-shadow: 0 10px 30px var(--nb-shade); }
+.nb-tray button { display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; cursor: pointer; }
 .nb-tray button.on { background: var(--nb-tray-on); color: var(--nb-tray-on-ink); }
 .nb-tray svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.nb-tray button:focus-visible, .nb-inks button:focus-visible { outline: 2px solid var(--nb-tray-ink); outline-offset: -2px; }
+.nb-tray button:focus-visible { outline: 2px solid var(--nb-tray-ink); outline-offset: -2px; }
 .nb-sep { flex: none; width: 1px; height: 28px; margin: 0 4px; background: var(--nb-tray-line); }
-.nb-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; }
-.nb-dot[data-c='ink'] { --c: var(--nb-c-ink); }
-.nb-dot[data-c='black'] { --c: var(--nb-c-black); }
-.nb-dot[data-c='red'] { --c: var(--nb-c-red); }
-.nb-dot[data-c='green'] { --c: var(--nb-c-green); }
-.nb-dot[data-c='yellow'] { --c: var(--nb-c-yellow); }
-.nb-dot[data-c='pink'] { --c: var(--nb-c-pink); }
-.nb-dot[data-c='mint'] { --c: var(--nb-c-mint); }
-.nb-dot { background: var(--c); }
-.nb-inks button.on .nb-dot { border-color: var(--nb-tray-on-ink); box-shadow: 0 0 0 2px var(--c); }
-/* On a phone the nine buttons share the screen's width (inside the safe area, 4 px from each
-   edge): 44 px wide where there is room, about 40 px on a 390 px phone, 32 px at 320 px. */
+/* each pen's button shows the colour it writes in */
+.nb-penbtn { position: relative; }
+.nb-penbtn::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 4px; height: 4px; border: 1px solid var(--nb-tray-line); border-radius: 3px; background: var(--c); }
+.nb-penbtn svg { margin-bottom: 5px; }
+.nb-inks-at { position: absolute; left: 50%; bottom: calc(100% + 6px); max-width: calc(100vw - 16px); transform: translateX(-50%); }
+/* On a phone the ten or eleven buttons share the screen's width (inside the safe area, 4 px from each
+   edge): 44 px wide where there is room, about 32 px on a 390 px phone, 25 px at 320 px. */
 @media (max-width: 480px) {
   .nb-tray { gap: 0; padding: 4px; }
-  .nb-tray button { flex: none; width: clamp(30px, calc((100vw - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)) - 33px) / var(--buttons, 9)), 44px); }
+  .nb-tray button { flex: none; width: clamp(24px, calc((100vw - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)) - 33px) / var(--buttons, 10)), 44px); }
   .nb-sep { margin: 0 2px; }
 }
 

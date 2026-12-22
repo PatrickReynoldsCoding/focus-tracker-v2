@@ -1,0 +1,76 @@
+/* The colour bar, palettes, pen menu and colour wheel above the drawing tray (InkBar.tsx). Glass
+   like .nb-tray. Colours are tokens; the owner's own come in as --c. The wheel's gradients are the
+   colour itself, so they are written as hsl(). */
+.nb-inkbar { display: flex; flex-direction: column; align-items: center; gap: 6px; width: max-content; max-width: calc(100vw - 8px); outline: none; pointer-events: none; color: var(--nb-tray-ink); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.nb-ib-bar, .nb-ib-pop { box-sizing: border-box; max-width: 100%; border: 1px solid var(--nb-glass-line); background: linear-gradient(var(--nb-glass), var(--nb-glass)), var(--nb-tray); box-shadow: 0 10px 30px var(--nb-shade); pointer-events: auto; }
+.nb-inkbar button { min-height: 0; margin: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.nb-inkbar button:focus-visible, .nb-inkbar input:focus-visible, .nb-wheel-disc:focus-visible { outline: 2px solid var(--nb-tray-ink); outline-offset: -2px; }
+
+/* ---------- the bar ---------- */
+.nb-ib-bar { display: flex; align-items: center; padding: 4px; border-radius: 14px; }
+.nb-ib-colors { display: flex; flex: 0 1 auto; min-width: 0; overflow-x: auto; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; }
+.nb-ib-colors button, .nb-ib-more { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 12px; }
+.nb-ib-dot { box-sizing: border-box; width: 24px; height: 24px; border: 1px solid var(--nb-tray-line); border-radius: 50%; background: var(--c); transition: transform 0.15s; }
+.nb-ib-colors button.on .nb-ib-dot { border: 2px solid var(--nb-tray-on-ink); box-shadow: 0 0 0 2px var(--c); transform: scale(1.08); }
+.nb-inkbar .nb-ib-more.on { background: var(--nb-tray-on); color: var(--nb-tray-on-ink); }
+.nb-ib-more svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; }
+.nb-ib-more.on svg { transform: rotate(180deg); }
+
+/* ---------- what opens above it ---------- */
+.nb-ib-pop { display: flex; flex-direction: column; gap: 8px; width: min(320px, calc(100vw - 8px)); max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px); padding: 10px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; border-radius: 16px; }
+.nb-ib-pop h4 { margin: 2px 4px; font: 700 12px system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.8; }
+.nb-inkbar .nb-ib-btn { flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--nb-tray-line); border-radius: 10px; font: 600 14px system-ui, sans-serif; }
+.nb-inkbar .nb-ib-btn.main { background: var(--nb-tray-on); color: var(--nb-tray-on-ink); }
+.nb-inkbar .nb-ib-btn:disabled { opacity: 0.5; cursor: default; }
+.nb-inkbar .nb-ib-text { box-sizing: border-box; flex: 1; min-width: 0; min-height: 40px; margin: 0; padding: 0 10px; border: 1px solid var(--nb-tray-line); border-radius: 10px; background: var(--nb-tray-on); color: var(--nb-tray-on-ink); font: 16px system-ui, sans-serif; user-select: text; -webkit-user-select: text; }
+
+/* palettes */
+.nb-pals-list { display: flex; flex: 0 1 auto; flex-direction: column; gap: 4px; min-height: 80px; max-height: min(50vh, 360px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.nb-pal { flex: none; padding: 0 4px 2px; border: 1px solid transparent; border-radius: 12px; cursor: pointer; }
+.nb-pal.on { border-color: var(--nb-tray-line); background: var(--nb-tray-on); }
+.nb-pal-head { display: flex; align-items: center; }
+.nb-inkbar .nb-pal-name { flex: 1; min-width: 0; min-height: 40px; padding: 0 4px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font: 600 14px system-ui, sans-serif; }
+.nb-inkbar .nb-pal-x { flex: none; width: 44px; height: 40px; padding: 0; font-size: 20px; }
+.nb-pal-colors { display: flex; }
+.nb-inkbar .nb-pal-colors button { display: grid; flex: 1 1 0; place-items: center; min-width: 0; max-width: 40px; height: 40px; padding: 0 2px; }
+.nb-pal-colors span { width: 100%; max-width: 26px; height: 26px; border: 1px solid var(--nb-tray-line); border-radius: 8px; background: var(--c); box-sizing: border-box; }
+.nb-pals-save { display: flex; gap: 6px; }
+
+/* the pen menu */
+.nb-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.nb-inkbar .nb-kinds button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 0; border: 1px solid transparent; border-radius: 12px; font: 600 12px system-ui, sans-serif; }
+.nb-inkbar .nb-kinds button.on { border-color: var(--nb-tray-line); background: var(--nb-tray-on); color: var(--nb-tray-on-ink); }
+.nb-sample { display: block; max-width: 100%; }
+.nb-sample path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.nb-sample.pen path { fill: currentColor; stroke: none; }
+.nb-sample.hl path { stroke-linecap: butt; opacity: 0.45; }
+.nb-pen-try { display: grid; flex: none; justify-items: center; border-radius: 10px; background: var(--nb-paper); color: var(--c); }
+.nb-inkbar .nb-pen-width { flex: none; width: 100%; height: 40px; margin: 0; accent-color: var(--nb-tray-ink); touch-action: none; }
+
+/* the wheel */
+.nb-wheel { align-items: center; width: min(280px, calc(100vw - 8px)); }
+.nb-wheel-disc { position: relative; flex: none; width: min(200px, 34vh); aspect-ratio: 1; margin: 6px 0; border-radius: 50%; background: radial-gradient(circle closest-side, hsl(0 0% 100%), hsl(0 0% 100% / 0)), conic-gradient(hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%), hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%)); cursor: crosshair; touch-action: none; }
+.nb-wheel-disc::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: hsl(0 0% 0% / var(--dim)); }
+.nb-wheel-thumb { position: absolute; width: 18px; height: 18px; border: 3px solid var(--nb-tray-on-ink); border-radius: 50%; background: var(--c); box-shadow: 0 1px 5px var(--nb-shade-deep); transform: translate(-50%, -50%); pointer-events: none; }
+.nb-inkbar .nb-wheel-bright { flex: none; width: 100%; height: 40px; margin: 0; padding: 0; border: 0; background: none; appearance: none; -webkit-appearance: none; touch-action: none; cursor: pointer; }
+.nb-wheel-bright::-webkit-slider-runnable-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, hsl(0 0% 0%), var(--c)); }
+.nb-wheel-bright::-moz-range-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, hsl(0 0% 0%), var(--c)); }
+.nb-wheel-bright::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -6px; border: 3px solid var(--nb-tray-on-ink); border-radius: 50%; background: transparent; box-shadow: 0 1px 5px var(--nb-shade-deep); }
+.nb-wheel-bright::-moz-range-thumb { width: 20px; height: 20px; border: 3px solid var(--nb-tray-on-ink); border-radius: 50%; background: transparent; box-shadow: 0 1px 5px var(--nb-shade-deep); }
+.nb-wheel-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+.nb-wheel-row.end { justify-content: flex-end; }
+.nb-wheel-swatch { display: flex; flex: none; width: 72px; height: 40px; overflow: hidden; border: 1px solid var(--nb-tray-line); border-radius: 10px; }
+.nb-wheel-swatch span { flex: 1; background: var(--c); }
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-ib-dot, .nb-ib-more svg { transition: none; }
+}
+html[data-theme='eink'] :is(.nb-ib-bar, .nb-ib-pop) { border: 2px solid #000; background: #fff; box-shadow: none; }
+html[data-theme='eink'] :is(.nb-ib-dot, .nb-pal-colors span, .nb-wheel-swatch, .nb-ib-btn, .nb-ib-text) { border: 2px solid #000; transition: none; }
+html[data-theme='eink'] .nb-ib-colors button.on .nb-ib-dot { outline: 3px solid #000; outline-offset: 2px; box-shadow: none; }
+html[data-theme='eink'] .nb-inkbar :is(.nb-ib-text, .nb-ib-btn:not(.main)) { background: #fff; color: #000; }
+html[data-theme='eink'] :is(.nb-pal.on, .nb-kinds button.on) { border: 2px solid #000; }
+html[data-theme='eink'] .nb-inkbar .nb-kinds button.on { background: #000; color: #fff; }
+html[data-theme='eink'] .nb-pal.on { background: #fff; }
+html[data-theme='eink'] .nb-ib-more svg { transition: none; }
+html[data-theme='eink'] .nb-wheel-thumb { border-color: #000; box-shadow: 0 0 0 2px #fff; }

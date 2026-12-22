@@ -42,13 +42,16 @@ const MAX_ESCAPED_BYTES = 1_900_000;
 
 export const STROKE_KINDS = ['pen', 'hl'] as const;
 export const INK_COLORS = ['ink', 'black', 'red', 'green', 'yellow', 'pink', 'mint'] as const;
+/** Besides the named inks, a stroke may be any colour, written like this. */
+const HEX_RE = /^#[0-9a-f]{6}$/;
 export const ITEM_KINDS = ['img', 'sticky'] as const;
 export const STICKY_COLORS = ['yellow', 'pink', 'mint', 'blue'] as const;
 const IMAGE_RE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
 
 /** x, y and, from a pen that feels pressure, how hard it pressed (0 to 1). */
 export type Point = [x: number, y: number, pressure?: number];
-export type Stroke = { id: string; kind: (typeof STROKE_KINDS)[number]; c: (typeof INK_COLORS)[number]; w: number; pts: Point[] };
+export type InkColor = (typeof INK_COLORS)[number] | `#${string}`;
+export type Stroke = { id: string; kind: (typeof STROKE_KINDS)[number]; c: InkColor; w: number; pts: Point[] };
 export type Item = {
   id: string;
   kind: (typeof ITEM_KINDS)[number];
@@ -88,6 +91,11 @@ function oneOf<T extends string>(v: unknown, where: string, allowed: readonly T[
   return v as T;
 }
 
+function inkOf(v: unknown, where: string): InkColor {
+  if (typeof v === 'string' && ((INK_COLORS as readonly string[]).includes(v) || HEX_RE.test(v))) return v as InkColor;
+  throw bad(`${where} must be one of: ${INK_COLORS.join(', ')}, or any colour as #rrggbb in lower case`);
+}
+
 function idOf(v: unknown, where: string, seen: Set<string>): string {
   if (typeof v !== 'string' || !v || v.length > 16) throw bad(`${where}.id must be text of 1 to 16 characters`);
   if (seen.has(v)) throw bad(`${where}.id “${v}” is used twice`);
@@ -103,7 +111,7 @@ function checkStroke(s: unknown, i: number, seen: Set<string>): Stroke {
   onlyKeys(s, ['id', 'kind', 'c', 'w', 'pts'], where);
   const id = idOf(s.id, where, seen);
   const kind = oneOf(s.kind, `${where}.kind`, STROKE_KINDS);
-  const c = oneOf(s.c, `${where}.c`, INK_COLORS);
+  const c = inkOf(s.c, `${where}.c`);
   const w = num(s.w, `${where}.w`, 1, 60);
   if (!Array.isArray(s.pts) || !s.pts.length) throw bad(`${where}.pts must be a list of 1 to ${MAX_POINTS} [x, y] or [x, y, pressure] points`);
   if (s.pts.length > MAX_POINTS) throw bad(`${where} has ${s.pts.length} points; a stroke can have at most ${MAX_POINTS} (split it)`);

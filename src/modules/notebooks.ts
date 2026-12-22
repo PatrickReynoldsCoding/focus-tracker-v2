@@ -7,7 +7,8 @@
 // A notebook's pages are notes, lists, to-dos and whiteboards; links cannot go in one, and a link
 // put in before that rule is left alone but is not a page. What is drawn on a page is in
 // page-layers.ts. Sections (optional groups of pages, each starting at a divider) are kept in the
-// meta too: `sections` and a "section:<id>" marker in the order where each divider lies.
+// meta too: `sections` and a "section:<id>" marker in the order where each divider lies. So is how a
+// page looks (`looks`: its paper, or that it is a full spread).
 
 import { z } from 'zod';
 import type { Ctx } from '../core/ctx';
@@ -17,7 +18,7 @@ import { requireFeature } from '../core/features';
 import { entity, type Module } from '../core/registry';
 import { newId } from '../core/ids';
 import { create, get, getRaw, list, remove, update } from '../core/store';
-import { fileCounts, foldersEntity, listFiles, projectFolder } from './files';
+import { fileCounts, foldersEntity, listFiles, moveFiles, projectFolder } from './files';
 import { readTree, type TreeFolder } from './files-tree';
 
 export const NOTEBOOKS_FLAG = 'notebooks';
@@ -33,7 +34,13 @@ const NO_LINKS = 'A notebook holds notes, lists, to-dos and whiteboards, not lin
 /** A section of a notebook: a named, coloured group of pages that starts at a divider. Kept in the
  *  notebook's meta; where its divider lies is a marker "section:<id>" in the page order. */
 export type Section = { id: string; name: string; color: string };
-export type NotebookMeta = { color: string; material: string; stack_id?: string | null; order?: string[]; ribbon?: string | null; sections?: Section[] };
+/** The paper a page is written on. The first is the default and is not stored. */
+export const PAPERS = ['lined', 'grid', 'dots', 'plain'] as const;
+/** How a page looks, when not the usual: its paper, and `spread` for one big page across both sides
+ *  of the open book. */
+export type Look = { paper?: Exclude<(typeof PAPERS)[number], 'lined'>; spread?: true };
+export type NotebookMeta = { color: string; material: string; stack_id?: string | null; order?: string[]; ribbon?: string | null; sections?: Section[]; looks?: Record<string, Look> };
+const PAGE_KEY_RE = /^(note|list|todo|whiteboard):[A-Za-z0-9_-]{1,64}$/;
 
 /** The bookmark ribbon: the page a notebook was last left open at ("<type>:<id>" of a page,
  *  "section:<id>" of a divider, or "contents"). Kept in the notebook's meta, set by the web app when
@@ -62,6 +69,22 @@ function cleanSections(v: unknown): Section[] {
     if (out.length >= MAX_SECTIONS) break;
   }
   return out;
+}
+
+/** The looks worth keeping: of page keys only, without the defaults and anything unknown. */
+function cleanLooks(v: unknown): Record<string, Look> {
+  if (!v || typeof v !== 'object') return {};
+  const out: [string, Look][] = [];
+  for (const [key, look] of Object.entries(v)) {
+    if (!PAGE_KEY_RE.test(key) || !look || typeof look !== 'object') continue;
+    const { paper, spread } = look as Record<string, unknown>;
+    const clean: Look = {};
+    if (paper !== PAPERS[0] && (PAPERS as readonly unknown[]).includes(paper)) clean.paper = paper as Look['paper'];
+    if (spread === true) clean.spread = true;
+    if (clean.paper || clean.spread) out.push([key, clean]);
+    if (out.length >= MAX_ORDER) break;
+  }
+  return Object.fromEntries(out);
 }
 
 export function parseMeta(m: unknown): Partial<NotebookMeta> {
@@ -93,6 +116,8 @@ function cleanMeta(m: Partial<NotebookMeta>): NotebookMeta {
   }
   if (sections.length) out.sections = sections;
   if (typeof m.ribbon === 'string' && RIBBON_RE.test(m.ribbon) && (!isMarker(m.ribbon) || sections.some((s) => marker(s.id) === m.ribbon))) out.ribbon = m.ribbon;
+  const looks = cleanLooks(m.looks);
+  if (Object.keys(looks).length) out.looks = looks;
   return out;
 }
 
@@ -242,9 +267,13 @@ export async function readNotebook(ctx: Ctx, id: string) {
   const notebook = notebooks.find((n) => n.id === id);
   if (!notebook) throw notFound('notebook', id);
   const { files } = await listFiles(ctx, { folder: id, limit: 2000 });
+  const looks = cleanLooks(parseMeta((await getRaw(ctx, foldersEntity, id))?.meta).looks);
   const at = new Map(notebook.order.map((k, i) => [k, i]));
   const pos = (f: { type: string; id: string }) => at.get(`${f.type}:${f.id}`) ?? Infinity;
-  const pages = files.filter((f) => isPageType(f.type)).sort((a, b) => pos(a) - pos(b) || a.created.localeCompare(b.created));
+  const pages = files
+    .filter((f) => isPageType(f.type))
+    .sort((a, b) => pos(a) - pos(b) || a.created.localeCompare(b.created))
+    .map((f) => ({ ...f, ...looks[`${f.type}:${f.id}`] }));
   const marks = notebook.sections.map((s) => ({ s, at: at.get(marker(s.id)) ?? Infinity })).sort((a, b) => a.at - b.at);
   let p = 0;
   const sections: BookSection[] = marks.map(({ s, at: m }) => {
@@ -406,9 +435,11 @@ function pageName(names: Set<string>, count: number): string {
 
 const newPageInput = z.object({
   type: z.enum(PAGE_TYPES).describe('note, list, todo or whiteboard'),
-  after: z.string().nullable().optional().describe('Put it after this page ("<type>:<id>"); none = last'),
+  after: z.string().nullable().optional().describe('Put it after this page ("<type>:<id>") or divider ("section:<id>"), or "contents" = first; none = last'),
   section: z.string().nullable().optional().describe('Put it last in this section (its id; null = last of the pages before the first section). Ignored with `after`.'),
   id: z.string().optional().describe('An id for the new file (made by the client, for offline)'),
+  paper: z.enum(PAPERS).optional().describe('Its paper (none = lined)'),
+  spread: z.boolean().optional().describe('A full spread: one big page across both sides of the open book'),
 });
 
 /**
@@ -422,8 +453,9 @@ export async function addPage(ctx: Ctx, notebookId: string, input: z.infer<typeo
   const order = fullOrder(pages, sections);
   let at = order.length;
   if (input.after) {
-    const i = isMarker(input.after) ? -1 : order.indexOf(input.after);
-    if (i < 0) throw bad(`after: “${input.after}” is not a page of this notebook`);
+    // After Contents is first; after a divider is first in its section.
+    const i = order.indexOf(input.after);
+    if (i < 0 && input.after !== RIBBON_CONTENTS) throw bad(`after: “${input.after}” is not a page of this notebook`);
     at = i + 1;
   } else if (input.section !== undefined) at = sectionEnd(order, sections, input.section);
   const name = pageName(new Set(pages.map((p) => p.name)), pages.length);
@@ -433,7 +465,9 @@ export async function addPage(ctx: Ctx, notebookId: string, input: z.infer<typeo
     input.type === 'whiteboard' ? await create(ctx, entity('whiteboards'), row) : await create(ctx, entity('lists'), { ...row, kind: input.type });
   const key = `${input.type}:${made.id}`;
   order.splice(at, 0, key);
-  await update(ctx, foldersEntity, notebookId, { meta: cleanMeta({ ...parseMeta(nb.meta), order }) });
+  const before = parseMeta(nb.meta);
+  const meta = cleanMeta({ ...before, order, looks: { ...before.looks, [key]: { paper: input.paper, spread: input.spread } as Look } });
+  await update(ctx, foldersEntity, notebookId, { meta });
   const file = {
     type: input.type,
     id: made.id,
@@ -443,9 +477,49 @@ export async function addPage(ctx: Ctx, notebookId: string, input: z.infer<typeo
     show_today: false,
     created: String(made.created),
     updated_at: String(made.updated_at),
+    ...meta.looks?.[key],
     ...(input.type === 'whiteboard' ? { thumbnail: false } : input.type === 'note' ? { preview: '' } : { count: 0 }),
   };
   return { file, order };
+}
+
+// ---------- moving to another notebook ----------
+
+const moveToInput = z.object({
+  pages: z.array(z.string()).min(1).max(500).describe('The pages to move, as "<type>:<id>", in the order they should go'),
+  to: z.string().min(1).describe('The notebook to move them to (its id)'),
+});
+
+/** Move pages to the end of another notebook, in the order given, with their looks. What is drawn on
+ *  them is kept by file, so it goes too. One undo step. */
+export async function movePagesToNotebook(ctx: Ctx, notebookId: string, input: z.infer<typeof moveToInput>) {
+  const row = await notebookRow(ctx, notebookId);
+  if (input.to === notebookId) throw bad('to: the pages are in that notebook already');
+  const target = await getRaw(ctx, foldersEntity, input.to);
+  if (!target || target.mode !== ctx.mode || target.kind !== NOTEBOOK) throw bad(`to: “${input.to}” is not a notebook`);
+  const from = await readNotebook(ctx, notebookId);
+  const known = new Set(from.pages.map((p) => `${p.type}:${p.id}`));
+  const moving = [...new Set(input.pages)];
+  for (const k of moving) if (!known.has(k)) throw bad(`“${k}” is not a page of this notebook`);
+  const into = await readNotebook(ctx, input.to);
+  const items = moving.map((k) => ({ type: k.slice(0, k.indexOf(':')), id: k.slice(k.indexOf(':') + 1) }));
+  await moveFiles(ctx, items, input.to);
+
+  const leaving = new Set(moving);
+  const meta = parseMeta(row.meta);
+  const targetMeta = parseMeta(target.meta);
+  const looks = { ...meta.looks };
+  const targetLooks = { ...targetMeta.looks };
+  for (const k of moving) {
+    delete targetLooks[k];
+    if (looks[k]) targetLooks[k] = looks[k];
+    delete looks[k];
+  }
+  const order = [...fullOrder(into.pages, into.sections).filter((k) => !leaving.has(k)), ...moving];
+  await update(ctx, foldersEntity, input.to, { meta: cleanMeta({ ...targetMeta, order, looks: targetLooks }) });
+  const ribbon = meta.ribbon && leaving.has(meta.ribbon) ? null : meta.ribbon;
+  await update(ctx, foldersEntity, notebookId, { meta: cleanMeta({ ...meta, order: meta.order?.filter((k) => !leaving.has(k)), looks, ribbon }) });
+  return { moved: moving.length, book: await readNotebook(ctx, notebookId) };
 }
 
 // ---------- sections ----------
@@ -652,6 +726,12 @@ export const notebooksModule: Module = {
       ctx.label = 'new page';
       const input = newPageInput.parse(await c.req.json());
       return c.json(await addPage(ctx, c.req.param('id'), input), 201);
+    });
+    api.post('/notebooks/:id/pages/move', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      ctx.label = 'move pages to another notebook';
+      return c.json(await movePagesToNotebook(ctx, c.req.param('id'), moveToInput.parse(await c.req.json())));
     });
     api.post('/notebooks/:id/sections', async (c) => {
       const ctx = c.get('ctx');

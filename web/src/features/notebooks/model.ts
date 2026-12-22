@@ -10,6 +10,17 @@ export const MATERIALS = [
   { id: 'kraft', label: 'Kraft' },
 ] as const;
 
+/** The papers a page can have; lined is the usual, and is not kept on the page (D96). */
+export const PAPERS = [
+  { id: 'lined', label: 'Lined', cls: 'nb-lined' },
+  { id: 'grid', label: 'Squared', cls: 'nb-grid' },
+  { id: 'dots', label: 'Dotted', cls: 'nb-dotted' },
+  { id: 'plain', label: 'Plain', cls: 'nb-bare-paper' },
+] as const;
+export type Paper = (typeof PAPERS)[number]['id'];
+/** A page of a notebook: a file, its paper, and whether it is a full spread (one big page across both sides). */
+export type PageFile = FileItem & { paper?: Paper; spread?: boolean };
+
 export type Notebook = {
   id: string;
   name: string;
@@ -33,7 +44,7 @@ export type Notebooks = { notebooks: Notebook[]; stacks: Stack[] };
 /** A section of a notebook, in book order: `first` is the index in `pages` of its first page (the
  *  number of pages before its divider), `count` how many pages it has. */
 export type Section = { id: string; name: string; color: string; first: number; count: number };
-export type Book = { notebook: Notebook; stack: Stack | null; pages: FileItem[]; sections?: Section[] };
+export type Book = { notebook: Notebook; stack: Stack | null; pages: PageFile[]; sections?: Section[] };
 
 /** Each cover colour's E-ink pattern (eink.css has one per tag colour). */
 const PATTERN: Record<string, string> = { green: 'green', red: 'red', blue: 'blue', teal: 'teal', mustard: 'yellow', plum: 'purple', orange: 'orange', brown: 'pink', charcoal: 'grey' };
@@ -64,6 +75,9 @@ export const pagesLabel = (n: number) => `${n} page${n === 1 ? '' : 's'}`;
 let flight: { rect: DOMRect; at: number } | null = null;
 let cameFrom: string | null = null;
 const lastFace = new Map<string, number>();
+/** The page on that face: a full spread takes one face on a phone and two on a computer, so the same
+ *  page can be another face once the screen has turned. */
+const lastKey = new Map<string, string | null>();
 
 /** Open a notebook. `from`: the cover tapped, which the book flies up from. */
 export function openNotebook(id: string, from?: Element | null) {
@@ -79,8 +93,9 @@ export function takeFlight(): DOMRect | null {
   return f && Date.now() - f.at < 2500 ? f.rect : null;
 }
 /** Keep the face on show in the address (no new history entry), so Back from a page returns to it. */
-export function rememberFace(id: string, face: number) {
+export function rememberFace(id: string, face: number, key: string | null) {
   lastFace.set(id, face);
+  lastKey.set(id, key);
   history.replaceState(history.state, '', `#/nb/${id}/${face}`);
 }
 /** The face to open at: the one last shown here, else the address's; null: open from the cover. */
@@ -90,12 +105,14 @@ export function resumeFace(id: string, param: string | undefined): number | null
   const n = param === undefined ? NaN : Number(param);
   return Number.isFinite(n) ? n : null;
 }
+export const resumeKey = (id: string) => (lastFace.has(id) ? (lastKey.get(id) ?? null) : null);
 /** The book was closed: the next opening starts from the cover, at the ribbon. */
 export function forgetFace(id: string) {
   lastFace.delete(id);
 }
 
-// ---------- the ribbon: the page a notebook was last left open at, kept on the server ----------
+// ---------- the ribbon: the page a notebook was last left open at, kept on the server. It is not
+// drawn (D96: the owner had the ribbon taken off the page), but the book still opens there. ----------
 
 export const RIBBON_CONTENTS = 'contents';
 /** The ribbon as last moved on this device, before the server (or the saved copy) has it. */

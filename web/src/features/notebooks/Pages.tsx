@@ -1,19 +1,27 @@
 // What a notebook's pages show (D79), drawn on paper: a note's text, a list's or to-do's items, a
 // whiteboard's picture, the Contents and a last page to add one. A page's file is loaded only while
 // the page is near the open spread; further away it is blank paper with its title.
-import { Fragment } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { useFileTypes, type FileItem, type FileTypeDef } from '../../core/registry';
+import { useFileTypes, type FileTypeDef } from '../../core/registry';
 import { layerKey, PAGE_KINDS } from './layer-model';
 import type { LayerStore } from './layer-store';
-import { pagesLabel, patternOf, type Section } from './model';
+import { pagesLabel, PAPERS, patternOf, type PageFile, type Section } from './model';
 import { OpenButton, RollPage, type RollHub } from './Roll';
 
-export type Face = { kind: 'contents' } | { kind: 'page'; file: FileItem; num: number } | { kind: 'divider'; section: Section } | { kind: 'new' } | { kind: 'blank' };
+export type Face =
+  | { kind: 'contents' }
+  /** `half`: the side of a full spread this face is, when the book lies open at two pages (D96). */
+  | { kind: 'page'; file: PageFile; num: number; half?: 'l' | 'r' }
+  | { kind: 'divider'; section: Section }
+  | { kind: 'new' }
+  | { kind: 'blank' };
 
 /** The faces of a book: Contents, the pages with each section's divider before its first page, and
- *  the New page last. `pageFace[i]` is the face of page i. Dividers are not numbered. */
-export function bookFaces(pages: FileItem[], sections: Section[]): { faces: Face[]; pageFace: number[]; dividerFace: number[] } {
+ *  the New page last. `pageFace[i]` is the face of page i. Dividers are not numbered. With two
+ *  pages side by side (`double`) a full spread is two faces, the first on the left (an even index):
+ *  a blank page comes before it where it would fall on the right. */
+export function bookFaces(pages: PageFile[], sections: Section[], double = false): { faces: Face[]; pageFace: number[]; dividerFace: number[] } {
   const faces: Face[] = [{ kind: 'contents' }];
   const pageFace: number[] = [];
   const dividerFace: number[] = [];
@@ -26,8 +34,11 @@ export function bookFaces(pages: FileItem[], sections: Section[]): { faces: Face
   };
   pages.forEach((file, i) => {
     dividers(i);
+    const halves = double && file.spread;
+    if (halves && faces.length % 2) faces.push({ kind: 'blank' });
     pageFace.push(faces.length);
-    faces.push({ kind: 'page', file, num: i + 1 });
+    if (halves) faces.push({ kind: 'page', file, num: i + 1, half: 'l' }, { kind: 'page', file, num: i + 1, half: 'r' });
+    else faces.push({ kind: 'page', file, num: i + 1 });
   });
   dividers(pages.length);
   faces.push({ kind: 'new' });
@@ -37,15 +48,21 @@ export function bookFaces(pages: FileItem[], sections: Section[]): { faces: Face
 const LISTED = new Set(['note', 'list', 'todo']);
 
 /** The paper a face is drawn on. */
-export const paperOf = (f: Face) => (f.kind === 'divider' ? 'nb-card' : f.kind === 'page' && f.file.type === 'whiteboard' ? 'nb-dots' : f.kind === 'blank' || f.kind === 'new' ? 'nb-plain' : 'nb-lined');
+export function paperOf(f: Face): string {
+  if (f.kind === 'divider') return 'nb-card';
+  if (f.kind === 'blank' || f.kind === 'new') return 'nb-plain';
+  if (f.kind !== 'page') return 'nb-lined';
+  const own = PAPERS.find((p) => p.id === f.file.paper)?.cls;
+  return own ?? (f.file.type === 'whiteboard' ? 'nb-dots' : 'nb-lined');
+}
 
-function PageBody({ file, type }: { file: FileItem; type?: FileTypeDef }) {
+function PageBody({ file, type }: { file: PageFile; type?: FileTypeDef }) {
   if (file.type === 'whiteboard') return file.thumbnail ? <img class="nb-wb" src={`/api/whiteboards/${file.id}/thumbnail`} alt="" draggable={false} /> : <p class="nb-faint">An empty whiteboard.</p>;
   return type?.preview?.(file) ?? (file.url ? <p class="nb-pre">{file.url}</p> : null);
 }
 
 /** One face's content. `near`: load and draw the file; otherwise only its title. */
-export function FaceContent({ face, near, side, notebookName, pages, sections, onJump, onJumpSection, onSection, onNew, onNewSection, hub, store, top, pw, onOpen }: {
+export function FaceContent({ face, near, side, notebookName, pages, sections, onJump, onJumpSection, onSection, onNew, onNewSection, hub, store, top, pw, onOpen, onAdd, copy }: {
   face: Face;
   hub: RollHub;
   store: LayerStore;
@@ -54,10 +71,14 @@ export function FaceContent({ face, near, side, notebookName, pages, sections, o
   pw: number;
   /** ↗: lift the page into the file's own page. */
   onOpen: (face: HTMLElement) => void;
+  /** ＋: a new page after this one, on the paper chosen. */
+  onAdd: () => void;
+  /** A still copy of a page that is drawn live elsewhere (the halves of a full spread, in the leaves). */
+  copy?: boolean;
   near: boolean;
   side: 'l' | 'r';
   notebookName: string;
-  pages: FileItem[];
+  pages: PageFile[];
   sections: Section[];
   onJump: (index: number) => void;
   /** A section's heading on Contents: turn to it. */
@@ -68,7 +89,8 @@ export function FaceContent({ face, near, side, notebookName, pages, sections, o
   onNewSection: () => void;
 }) {
   const types = useFileTypes();
-  if (face.kind === 'blank') return null;
+  const add = <AddButton onAdd={onAdd} />;
+  if (face.kind === 'blank') return add;
   if (face.kind === 'contents')
     return (
       <div class="nb-contents">
@@ -90,13 +112,14 @@ export function FaceContent({ face, near, side, notebookName, pages, sections, o
           ))}
           {sections.filter((s) => s.first >= pages.length).map((s) => <ContentsHeading key={s.id} s={s} onJump={onJumpSection} />)}
         </ol>
+        {add}
       </div>
     );
-  if (face.kind === 'new') return <NewPage onNew={onNew} onNewSection={onNewSection} side={side} />;
-  if (face.kind === 'divider') return <Divider s={face.section} pages={pages} side={side} onJump={onJump} onMenu={onSection} />;
+  if (face.kind === 'new') return <NewPage onNew={onNew} onNewSection={onNewSection} onAdd={onAdd} side={side} />;
+  if (face.kind === 'divider') return <Divider s={face.section} pages={pages} side={side} onJump={onJump} onMenu={onSection} add={add} />;
   const type = types.find((t) => t.type === face.file.type);
   // Notes, lists and to-dos: written on in place, and rolled up when they are longer than the page (Roll.tsx).
-  if (LISTED.has(face.file.type)) return <RollPage hub={hub} store={store} top={top} file={face.file} near={near} label={type?.label ?? face.file.type} num={face.num} side={side} onOpen={onOpen} />;
+  if (LISTED.has(face.file.type)) return <RollPage hub={hub} store={store} top={top} file={face.file} near={near} label={type?.label ?? face.file.type} num={face.num} side={side} onOpen={onOpen} paper={paperOf(face)} copy={copy} add={add} />;
   return (
     <>
       <span class="nb-kind">{type?.label ?? face.file.type}</span>
@@ -105,6 +128,7 @@ export function FaceContent({ face, near, side, notebookName, pages, sections, o
       <span class="nb-pn">{face.num}</span>
       <span class="nb-curl" aria-hidden="true" />
       <OpenButton name={face.file.name} onOpen={onOpen} />
+      {add}
       <LayerTop store={store} k={layerKey(face.file.type, face.file.id)} units={(top * 1000) / pw} />
     </>
   );
@@ -122,13 +146,14 @@ function ContentsHeading({ s, onJump }: { s: Section; onJump: (s: Section) => vo
 }
 
 /** A section's divider: card of the section's colour with its name in large handwriting and its pages. */
-function Divider({ s, pages, side, onJump, onMenu }: { s: Section; pages: FileItem[]; side: 'l' | 'r'; onJump: (index: number) => void; onMenu: (s: Section) => void }) {
+function Divider({ s, pages, side, onJump, onMenu, add }: { s: Section; pages: PageFile[]; side: 'l' | 'r'; onJump: (index: number) => void; onMenu: (s: Section) => void; add: ComponentChildren }) {
   const own = pages.slice(s.first, s.first + s.count);
   return (
     <div class="nb-divider">
       <button type="button" class="nb-div-more" data-nb-ui aria-label={`Change the section ${s.name}`} title="Change the section" onClick={() => onMenu(s)}>
         ⋯
       </button>
+      {add}
       <h3 class="nb-div-name">{s.name}</h3>
       <p class="nb-div-count">{own.length ? pagesLabel(own.length) : 'No pages yet'}</p>
       {own.length > 0 && (
@@ -149,6 +174,15 @@ function Divider({ s, pages, side, onJump, onMenu }: { s: Section; pages: FileIt
   );
 }
 
+/** ＋ on every page: a new page after it (NewPage.tsx). */
+function AddButton({ onAdd }: { onAdd: () => void }) {
+  return (
+    <button type="button" class="nb-open nb-add-page" data-nb-ui aria-label="New page after this one" title="New page after this one" onClick={onAdd}>
+      ＋
+    </button>
+  );
+}
+
 /** A page that does not roll: its drawings start where its content does, `units` below the page's top. */
 function LayerTop({ store, k, units }: { store: LayerStore; k: string; units: number }) {
   useLayoutEffect(() => store.setScroll(k, -units, null), [store, k, units]);
@@ -156,7 +190,7 @@ function LayerTop({ store, k, units }: { store: LayerStore; k: string; units: nu
 }
 
 /** The last page: one tap makes a page of that kind and turns to it (no name, no dialog). */
-function NewPage({ onNew, onNewSection, side }: { onNew: (type: string) => Promise<void>; onNewSection: () => void; side: 'l' | 'r' }) {
+function NewPage({ onNew, onNewSection, onAdd, side }: { onNew: (type: string) => Promise<void>; onNewSection: () => void; onAdd: () => void; side: 'l' | 'r' }) {
   const types = useFileTypes();
   const kinds = PAGE_KINDS.map((k) => types.find((t) => t.type === k)).filter((t): t is FileTypeDef => !!t);
   const [busy, setBusy] = useState<string | null>(null);
@@ -178,6 +212,9 @@ function NewPage({ onNew, onNewSection, side }: { onNew: (type: string) => Promi
             {t.create?.[0]?.icon} {t.label}
           </button>
         ))}
+        <button type="button" class="nb-newpage-sec" disabled={!!busy} onClick={onAdd}>
+          <span aria-hidden="true">▦</span> Choose the paper…
+        </button>
         <button type="button" class="nb-newpage-sec" disabled={!!busy} onClick={onNewSection}>
           <span aria-hidden="true">▍</span> New section
         </button>

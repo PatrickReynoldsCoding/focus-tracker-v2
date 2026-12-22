@@ -243,4 +243,82 @@ describe('notebooks', () => {
     expect(book.notebook.ribbon).toBe(`note:${a.id}`);
     expect(book.pages.map((p: any) => p.id)).toEqual([b.id]);
   });
+
+  it('keep how a page looks: paper and full spread, stored with the new page in one undo step', async () => {
+    const { mode } = await fresh();
+    const nb = await call('POST', '/notebooks', { name: 'Looks' }, { mode });
+    const add = (body: Record<string, unknown>, expect_ = 201) => call('POST', `/notebooks/${nb.id}/pages`, body, { mode, expect: expect_ });
+    const a = (await add({ type: 'note', paper: 'grid', spread: true })).file;
+    expect(a).toMatchObject({ paper: 'grid', spread: true });
+    const b = (await add({ type: 'list', paper: 'lined', spread: false })).file;
+    expect(b).not.toHaveProperty('paper');
+    expect(b).not.toHaveProperty('spread');
+    await add({ type: 'note', paper: 'squared' }, 400);
+    await add({ type: 'note', spread: 'yes' }, 400);
+    const looks = async () => (await call('GET', `/notebooks/${nb.id}`, undefined, { mode })).pages.map((p: any) => [p.paper, p.spread]);
+    expect(await looks()).toEqual([['grid', true], [undefined, undefined]]);
+    // Every other change to the notebook keeps them.
+    await call('PATCH', `/notebooks/${nb.id}`, { ribbon: `note:${a.id}` }, { mode });
+    await call('PATCH', `/notebooks/${nb.id}`, { color: 'plum', order: [`list:${b.id}`, `note:${a.id}`] }, { mode });
+    await call('POST', `/notebooks/${nb.id}/sections`, { name: 'One' }, { mode, expect: 201 });
+    expect(await looks()).toEqual([[undefined, undefined], ['grid', true]]);
+    // Undo takes a new page and its look away together.
+    await add({ type: 'whiteboard', paper: 'dots' });
+    await call('POST', '/undo', undefined, { mode });
+    expect(await looks()).toEqual([[undefined, undefined], ['grid', true]]);
+    // Only page keys and known values are stored; nothing left means no `looks` at all.
+    const odd = { 'note:ok': { paper: 'plain', colour: 'red' }, 'link:x': { paper: 'grid' }, 'note:bad id': { spread: true }, 'list:y': { paper: 'lined' }, 'todo:z': { paper: 'wavy', spread: 1 } };
+    const stored = async (meta: unknown) => {
+      const f = await call('POST', '/folders', { name: `Meta ${++n}`, kind: 'notebook', meta }, { mode });
+      return JSON.parse((await env.DB.prepare('SELECT meta FROM folders WHERE id = ?').bind(f.id).first<{ meta: string }>())!.meta);
+    };
+    expect((await stored({ looks: odd })).looks).toEqual({ 'note:ok': { paper: 'plain' } });
+    expect(await stored({ looks: { 'list:y': {} } })).not.toHaveProperty('looks');
+  });
+
+  it('move pages to another notebook, with their looks and drawings, as one undo step', async () => {
+    const { mode } = await fresh();
+    const from = await call('POST', '/notebooks', { name: 'From' }, { mode });
+    const to = await call('POST', '/notebooks', { name: 'To' }, { mode });
+    const add = async (nb: string, body: Record<string, unknown>) => (await call('POST', `/notebooks/${nb}/pages`, body, { mode, expect: 201 })).file;
+    const a = await add(from.id, { type: 'note', paper: 'dots' });
+    const b = await add(from.id, { type: 'whiteboard', spread: true });
+    const c = await add(from.id, { type: 'todo' });
+    await add(to.id, { type: 'list' });
+    await call('POST', `/notebooks/${to.id}/sections`, { name: 'Last', id: 'last' }, { mode, expect: 201 });
+    await call('PATCH', `/notebooks/${from.id}`, { ribbon: `note:${a.id}` }, { mode });
+    const layer = { v: 1, strokes: [{ id: 's1', kind: 'pen', c: '#123456', w: 3, pts: [[1, 2]] }], items: [] };
+    await call('PUT', `/layers/note/${a.id}`, { data: layer }, { mode });
+    const read = (id: string) => call('GET', `/notebooks/${id}`, undefined, { mode });
+    const before = [await read(from.id), await read(to.id)];
+
+    const move = (body: unknown, expect_ = 200, id = from.id) => call('POST', `/notebooks/${id}/pages/move`, body, { mode, expect: expect_ });
+    const res = await move({ pages: [`whiteboard:${b.id}`, `note:${a.id}`], to: to.id });
+    expect(res.moved).toBe(2);
+    expect(res.book.pages.map((p: any) => p.id)).toEqual([c.id]);
+    expect(res.book.notebook.order).toEqual([`todo:${c.id}`]);
+    expect(res.book.notebook.ribbon).toBeNull();
+    const there = await read(to.id);
+    expect(there.pages.map((p: any) => [p.type, p.paper, p.spread])).toEqual([['list', undefined, undefined], ['whiteboard', undefined, true], ['note', 'dots', undefined]]);
+    expect(there.sections[0]).toMatchObject({ id: 'last', first: 1, count: 2 });
+    expect((await call('GET', `/layers/note/${a.id}`, undefined, { mode })).data).toEqual(layer);
+
+    await call('POST', '/undo', undefined, { mode });
+    const after = [await read(from.id), await read(to.id)];
+    for (const [i, book] of after.entries()) {
+      expect(book.pages.map((p: any) => [p.id, p.paper, p.spread])).toEqual(before[i].pages.map((p: any) => [p.id, p.paper, p.spread]));
+      expect(book.notebook.order).toEqual(before[i].notebook.order);
+      expect(book.notebook.ribbon).toBe(before[i].notebook.ribbon);
+    }
+
+    // Refused, moving nothing.
+    const plain = await call('POST', '/folders', { name: 'Plain' }, { mode });
+    const other = await fresh();
+    const elsewhere = await call('POST', '/notebooks', { name: 'Elsewhere' }, other);
+    for (const target of [from.id, plain.id, elsewhere.id, 'nope']) await move({ pages: [`note:${a.id}`], to: target }, 400);
+    expect((await move({ pages: [`note:${a.id}`, 'list:nope'], to: to.id }, 400)).error).toMatch(/not a page of this notebook/);
+    await move({ pages: [], to: to.id }, 400);
+    await move({ pages: Array.from({ length: 501 }, () => `note:${a.id}`), to: to.id }, 400);
+    expect((await read(from.id)).pages.length).toBe(3);
+  });
 });

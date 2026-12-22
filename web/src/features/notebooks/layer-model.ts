@@ -5,7 +5,8 @@
 // content, so 1000 is one page width down. y can pass the foot of the page: a long page will
 // scroll, and the layer moves with its content (`scrollY`, in the same units).
 
-export type Ink = 'ink' | 'black' | 'red' | 'green' | 'yellow' | 'pink' | 'mint';
+/** One of the named inks (a token in styles.css, black on E-ink), or any colour as '#rrggbb' (D96). */
+export type Ink = string;
 /** x, y and, from a pen that feels pressure, how hard it pressed (0..1). */
 export type Pt = [x: number, y: number, pressure?: number];
 export type Stroke = { id: string; kind: 'pen' | 'hl'; c: Ink; w: number; pts: Pt[] };
@@ -29,8 +30,9 @@ export type Item = {
 export type Layer = { v: 1; strokes: Stroke[]; items: Item[] };
 
 export const UNITS = 1000;
-export const PENS: Ink[] = ['ink', 'black', 'red', 'green'];
-export const HIGHLIGHTS: Ink[] = ['yellow', 'pink', 'mint'];
+const INKS = new Set(['ink', 'black', 'red', 'green', 'yellow', 'pink', 'mint']);
+const HEX = /^#[0-9a-f]{6}$/;
+export const isInk = (c: unknown): c is Ink => typeof c === 'string' && (INKS.has(c) || HEX.test(c));
 export const STICKIES: StickyColor[] = ['yellow', 'pink', 'mint', 'blue'];
 export const PEN_W = 4.5;
 export const HL_W = 30;
@@ -41,9 +43,18 @@ export const PAGE_KINDS = ['note', 'list', 'todo', 'whiteboard'] as const;
 /** What the server keeps on one page (src/modules/page-layers.ts); more is refused. */
 export const LIMITS = { maxY: 20_000, strokes: 3000, points: 2000, items: 60, photos: 12, photoChars: 400 * 1024, layerBytes: 1_800_000, itemMinX: -1000, itemMaxX: 2000 } as const;
 
-const INKS = new Set<string>([...PENS, ...HIGHLIGHTS]);
 const SIZES = { img: { min: 150, max: 1100, start: 550 }, sticky: { min: 120, max: 800, start: 360 } } as const;
 export const startWidth = (kind: Item['kind']) => SIZES[kind].start;
+/** A full spread is 1000 units across both sides of the book, so a unit is twice as big there: pens,
+ *  the eraser and new things are drawn at half the units, to look the same as on one page (D96). */
+export const unitScale = (spread: boolean | undefined) => (spread ? 0.5 : 1);
+/** The lowest thing on a page (page units), so a shorter window can roll the page and still show it. */
+export function footOf(l: Layer): number {
+  let y = 0;
+  for (const s of l.strokes) for (const p of s.pts) if (p[1] > y) y = p[1];
+  for (const it of l.items) y = Math.max(y, it.y + it.w / 2);
+  return y;
+}
 
 export const emptyLayer = (): Layer => ({ v: 1, strokes: [], items: [] });
 export const isEmpty = (l: Layer) => !l.strokes.length && !l.items.length;
@@ -68,7 +79,7 @@ export function normalize(raw: unknown): Layer {
     const pts = (s.pts as unknown[]).filter((p): p is Pt => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p): Pt => (isPressure(p[2]) ? [p[0], p[1], p[2]] : [p[0], p[1]]));
     if (!pts.length) continue;
     const kind = s.kind === 'hl' ? 'hl' : 'pen';
-    strokes.push({ id: String(s.id ?? itemId()), kind, c: INKS.has(s.c) ? s.c : kind === 'hl' ? 'yellow' : 'ink', w: num(s.w, kind === 'hl' ? HL_W : PEN_W), pts });
+    strokes.push({ id: String(s.id ?? itemId()), kind, c: isInk(s.c) ? s.c : kind === 'hl' ? 'yellow' : 'ink', w: num(s.w, kind === 'hl' ? HL_W : PEN_W), pts });
   }
   const items: Item[] = [];
   for (const it of Array.isArray(o.items) ? o.items : []) {

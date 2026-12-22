@@ -1,0 +1,59 @@
+/* All pages of the open notebook (Overview.tsx): the desk with small sheets of paper on it. */
+.nb-ov { position: absolute; inset: 0; z-index: 9970; display: flex; flex-direction: column; background: var(--nb-desk); color: var(--nb-on-desk); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); outline: none; animation: nb-ov-in 0.2s ease-out; }
+@keyframes nb-ov-in { from { opacity: 0; } }
+.nb-ov-head, .nb-ov-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; }
+.nb-ov-head h2 { margin: 0; font-size: 1.15rem; }
+.nb-ov-count { margin-right: auto; opacity: 0.75; }
+.nb-ov-foot { border-top: 1px solid var(--nb-glass-line); }
+.nb-ov-foot span { margin-right: auto; }
+.nb-ov-btn { min-height: 44px; padding: 6px 14px; border: 1px solid var(--nb-glass-line); border-radius: 10px; background: var(--nb-glass); color: inherit; cursor: pointer; }
+.nb-ov-x { width: 44px; padding: 0; font-size: 1.5rem; line-height: 1; }
+.nb-ov-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 4px 10px 32px; }
+.nb-ov-none { text-align: center; opacity: 0.75; }
+.nb-ov-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 12px; align-items: start; max-width: 1200px; margin: 0 auto; padding: 0; list-style: none; }
+.nb-ov-sec { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 12px; border-radius: 8px; background: var(--sec); color: var(--nb-label); }
+.nb-ov-sec h3 { margin: 0 auto 0 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 1.5rem/1.2 'Caveat', 'Segoe Print', cursive; }
+.nb-ov-sec .nb-sec-chip { border: 1px solid var(--nb-label); }
+.nb-ov-item { position: relative; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 150px auto 215px; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.nb-ov-item.spread { grid-column: span 2; }
+.nb-ov-item.lifted { opacity: 0.35; }
+.nb-ov-open { display: block; width: 100%; min-height: 0; padding: 3px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: pan-y; }
+.nb-ov-open:focus-visible { outline: 2px solid var(--nb-on-desk); outline-offset: -2px; }
+.nb-ov-sheet { position: relative; display: flex; flex-direction: column; gap: 4px; width: 100%; aspect-ratio: 1 / 1.25; overflow: hidden; padding: 8% 8% 8% 13%; border-radius: 3px; background-color: var(--nb-paper); color: var(--nb-ink); text-align: left; box-shadow: 0 6px 12px -6px var(--nb-shade-deep); }
+.spread .nb-ov-sheet { aspect-ratio: 2.05 / 1.25; padding-left: 7%; }
+.nb-ov-lined { background-image: linear-gradient(90deg, transparent 9.5%, var(--nb-margin) 9.5%, var(--nb-margin) calc(9.5% + 1px), transparent calc(9.5% + 1px)), linear-gradient(transparent 9px, var(--nb-rule) 9px); background-size: 100% 100%, 100% 10px; }
+.nb-ov-dots { background-image: radial-gradient(circle, var(--nb-edge-line) 0 0.8px, transparent 1.2px); background-size: 9px 9px; }
+.nb-ov-sheet.nb-ov-squared { background-image: linear-gradient(transparent 9px, var(--nb-rule) 9px), linear-gradient(90deg, transparent 9px, var(--nb-rule) 9px); background-size: 10px 10px; }
+.nb-ov-title { flex: none; max-height: 2.4em; overflow: hidden; overflow-wrap: anywhere; font: 700 1.15rem/1.2 'Caveat', 'Segoe Print', cursive; color: var(--nb-head); }
+.nb-ov-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; font: 0.68rem/1.45 Georgia, 'Times New Roman', serif; }
+.nb-ov-wb { max-width: 100%; min-height: 0; margin: auto; mix-blend-mode: multiply; }
+/* A thumbnail shows its page from the top, however far the page itself is scrolled. */
+.nb-ov-sheet .nb-layer { --sy: 0 !important; clip-path: inset(0) !important; }
+.nb-ov-cap { display: block; margin-top: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.8rem; text-align: center; }
+.nb-ov-open[aria-current] .nb-ov-sheet { outline: 3px solid var(--nb-ribbon); }
+.nb-ov-item.sel .nb-ov-sheet { outline: 3px solid var(--nb-on-desk); }
+.nb-ov-tick { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.nb-ov-tick span { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--nb-faint); border-radius: 50%; background: var(--nb-paper); color: transparent; }
+.nb-ov-tick[aria-pressed='true'] span { border-color: var(--nb-ink); background: var(--nb-ink); color: var(--nb-paper); }
+.nb-ov-bar { position: absolute; border-radius: 3px; background: var(--nb-on-desk); box-shadow: 0 0 6px var(--nb-shade-deep); pointer-events: none; }
+.nb-ov-bar[hidden] { display: none; }
+.nb-ov.dragging { cursor: grabbing; }
+.nb-ov-ghost { position: fixed; left: 0; top: 0; z-index: 2; width: 130px; pointer-events: none; opacity: 0.92; filter: drop-shadow(0 18px 16px var(--nb-shade-deep)); }
+.nb-ov-ghost.spread { width: 230px; }
+.nb-ov-ghost > b { position: absolute; top: -10px; right: -10px; min-width: 26px; padding: 2px 6px; border-radius: 13px; background: var(--nb-ink); color: var(--nb-paper); text-align: center; }
+.nb-ov-books { margin: 0; padding: 0; list-style: none; }
+.nb-ov-books button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-bottom: 6px; text-align: left; }
+.nb-ov-books button span:not(.nb-mini) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .nb-ov-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 6px; }
+  .nb-ov-title { font-size: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nb-ov { animation: none; }
+}
+html[data-theme='eink'] .nb-ov { animation: none; }
+html[data-theme='eink'] :is(.nb-ov-sheet, .nb-ov-btn, .nb-ov-sec, .nb-ov-tick span) { border: 2px solid #000; box-shadow: none; }
+html[data-theme='eink'] .nb-ov-sec { background: #fff; color: #000; }
+html[data-theme='eink'] .nb-ov-sec .nb-sec-chip { width: 28px; height: 28px; }
+html[data-theme='eink'] .nb-ov-ghost { filter: none; opacity: 1; }
+html[data-theme='eink'] .nb-ov-bar { background: #000; box-shadow: none; }

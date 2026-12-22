@@ -4,7 +4,7 @@
 // palm often lands before the pen comes near). The tray's finger button lets them draw again.
 // Nothing from the browser here, so the tests can use it (Scrapbook.tsx feeds it).
 /** A pen hovering or writing reports all the time; this long after its last word it has gone away. */
-export const PEN_GONE = 1000;
+export const PEN_GONE = 500;
 /** A pen held still on the glass may say nothing; past this, its lifting must have been missed. */
 export const PEN_LOST = 5000;
 

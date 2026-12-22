@@ -181,9 +181,10 @@ html:has(.nb-scene:not(.leaving)), html:has(.nb-scene:not(.leaving)) body { back
 .nb-bar, .nb-turn, .nb-show, .nb-tray-wrap { will-change: transform; }
 @keyframes nb-in { from { opacity: 0; } }
 .nb-stage { display: grid; place-items: center; min-height: 0; }
-/* The controls float over the book (owner, step 5) on smoky glass, readable over paper and desk;
+/* The controls float over the book (owner, step 5) on smoky glass, readable over paper and desk
+   (with no blur behind it: blurring what moves under it made page turns slow, D96);
    they fade while a page turns, and ◌ hides them all but a dot in the corner. */
-.nb-glass { border: 1px solid var(--nb-glass-line); background: linear-gradient(var(--nb-glass), var(--nb-glass)), var(--nb-dim); color: var(--nb-on-desk); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 6px 18px var(--nb-shade); }
+.nb-glass { border: 1px solid var(--nb-glass-line); background: linear-gradient(var(--nb-glass), var(--nb-glass)), var(--nb-tray); color: var(--nb-on-desk); box-shadow: 0 6px 18px var(--nb-shade); }
 .nb-bar { position: absolute; z-index: 9900; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); display: flex; align-items: center; gap: 8px; pointer-events: none; }
 .nb-bar > * { pointer-events: auto; }
 .nb-close, .nb-contents-btn { display: grid; place-items: center; min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 12px; font-size: 1rem; }
@@ -303,6 +304,10 @@ html[data-theme='eink'] .nb-toc-pop { animation: none; }
 .nb-paper.nb-lined { background-position: 0 var(--nb-top, 0px); }
 .nb-paper.nb-plain { cursor: default; }
 .nb-lined { background-image: linear-gradient(90deg, transparent 9.5%, var(--nb-margin) 9.5%, var(--nb-margin) calc(9.5% + 1px), transparent calc(9.5% + 1px)), linear-gradient(transparent calc(1.65em - 1px), var(--nb-rule) calc(1.65em - 1px)); background-size: 100% 100%, 100% 1.65em; }
+/* Squared and dotted paper (D96): two squares to a ruled line, so writing sits on them too. */
+.nb-grid { background-image: linear-gradient(transparent calc(0.825em - 1px), var(--nb-rule) calc(0.825em - 1px)), linear-gradient(90deg, transparent calc(0.825em - 1px), var(--nb-rule) calc(0.825em - 1px)); background-size: 0.825em 0.825em; }
+.nb-dotted { background-image: radial-gradient(circle at 50% calc(100% - 1px), var(--nb-edge-line) 0 1px, transparent 1.6px); background-size: 0.825em 0.825em; }
+.nb-paper.nb-grid, .nb-paper.nb-dotted { background-position: 0 var(--nb-top, 0px); }
 .nb-dots { background-image: radial-gradient(circle, var(--nb-edge-line) 0 1px, transparent 1.5px); background-size: 16px 16px; }
 .nb-paper.r { box-shadow: inset 18px 0 18px -14px var(--nb-shade); }
 .nb-paper.l { box-shadow: inset -18px 0 18px -14px var(--nb-shade); }
@@ -355,12 +360,39 @@ html[data-theme='eink'] .nb-toc-pop { animation: none; }
 .nb-newpage-kinds .nb-newpage-sec { border-style: dashed; background: none; color: var(--nb-faint); }
 .nb-newpage-sec span { color: var(--nb-ribbon); }
 .nb-newpage-kinds button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--nb-edge-line); border-radius: 10px; background: var(--nb-paper); color: var(--nb-ink); font: 1rem system-ui, sans-serif; }
-/* the ribbon stays on top of every page, turning or not; its tail swings (Book.tsx) */
-.nb-ribbon { position: absolute; z-index: 9800; left: calc(50% + 11px); top: -7px; overflow: visible; opacity: 0; pointer-events: none; transition: opacity 0.3s; filter: drop-shadow(1px 2px 2px var(--nb-shade-deep)); }
-.nb-wrap.one .nb-ribbon { left: 11px; }
-.nb-book:not(.closed) .nb-ribbon { opacity: 1; }
-.nb-ribbon .fill { fill: var(--nb-ribbon); }
-.nb-ribbon .hi { fill: none; stroke: var(--nb-shine); stroke-width: 2; }
+/* A full spread (D96): one page across both sides. Its halves in the leaves (.nb-half) are still
+   copies, each a window on a page twice as wide; at rest the live page (.nb-live) lies over them.
+   Side margins are half of a page's, as they are measured on twice the width. */
+.nb-half-in { position: absolute; top: 0; bottom: 0; width: 200%; }
+.nb-half-in.l { left: 0; }
+.nb-half-in.r { left: -100%; }
+.nb-half-in > .nb-paper, .nb-live > .nb-paper { position: absolute; inset: 0; }
+.nb-ll.half { overflow: hidden; }
+.nb-live { z-index: 9700; overflow: visible; }
+.nb-scene.nb-moving .nb-live, .nb-book.closed .nb-live { visibility: hidden; }
+.nb-paper.nb-spread { padding: calc(1.65em + var(--nb-top, 0px)) 4% 4.5% 6.5%; box-shadow: none; }
+.nb-paper.nb-spread .nb-sheet { padding: 1.65em 4% 4.5% 6.5%; }
+.nb-spread.nb-lined, .nb-spread .nb-lined { background-image: linear-gradient(90deg, transparent 4.75%, var(--nb-margin) 4.75%, var(--nb-margin) calc(4.75% + 1px), transparent calc(4.75% + 1px)), linear-gradient(transparent calc(1.65em - 1px), var(--nb-rule) calc(1.65em - 1px)); }
+.nb-wrap.nb-foot .nb-paper.nb-spread .nb-pn, .nb-paper.nb-spread .nb-rp.long > .nb-pn { width: 4%; }
+
+/* Leaves away from the open pages keep their place but are not painted (Book.tsx, cull). */
+.nb-leaf.nb-far, .nb-leaf.nb-far * { visibility: hidden !important; }
+/* zoomed in: what it is at, and the way back to life size */
+.nb-scene.nb-zooming .nb-wrap { will-change: transform; }
+.nb-zoom { position: absolute; z-index: 9900; top: calc(60px + env(safe-area-inset-top)); left: 50%; min-height: 44px; padding: 0 14px; border-radius: 12px; font-size: 1rem; font-variant-numeric: tabular-nums; transform: translateX(-50%); }
+
+/* the New page dialog (NewPage.tsx) */
+.nb-np-where { margin: 0 0 10px; }
+.nb-np-set { margin: 0 0 14px; padding: 0; border: 0; }
+.nb-np-set legend { margin-bottom: 6px; }
+.nb-np-set .chip { min-height: 44px; }
+.nb-np-papers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.nb-np-paper { display: grid; justify-items: center; gap: 6px; min-height: 44px; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font-size: 0.85rem; }
+.nb-np-paper.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.nb-np-sheet { width: 100%; max-width: 72px; aspect-ratio: 1 / 1.2; border: 1px solid var(--nb-edge-line); border-radius: 2px; background-color: var(--nb-paper); font-size: 6px; }
+.nb-np-size { width: 34px; height: 42px; border: 1px solid var(--nb-edge-line); border-radius: 2px; background: var(--nb-paper); }
+.nb-np-size.both { width: 68px; }
+html[data-theme='eink'] .nb-np-paper.on { outline: 3px solid #000; }
 
 /* a page lifted into its file's own page */
 .nb-lift { position: fixed; z-index: 100; inset: auto; transform: none !important; backface-visibility: visible; border-radius: 3px; box-shadow: 0 40px 90px var(--nb-shade-deep); transition: left 0.42s cubic-bezier(0.3, 0.9, 0.2, 1), top 0.42s cubic-bezier(0.3, 0.9, 0.2, 1), width 0.42s cubic-bezier(0.3, 0.9, 0.2, 1), height 0.42s cubic-bezier(0.3, 0.9, 0.2, 1), background-color 0.42s, border-radius 0.42s; }

@@ -2,7 +2,7 @@
 // a photo can be circled). Positions are in page units, drawn with container units (1 unit is
 // 0.1cqw of the page), so the same layer draws the same on any screen. The layer moves with the
 // page's content as a long page scrolls (the store's `setScroll`, D79 step 5). Drawn twice: inside each page (it turns with the
-// page) and, while the book is at rest, in the overlay above the ribbon (Scrapbook.tsx).
+// page) and, while the book is at rest, in the overlay above the pages (Scrapbook.tsx).
 //
 // On a two-page spread a sticky note or photo may hang over the gutter onto the facing page
 // (`reach`: the layer is clipped to its page and, beyond the gutter, the facing page), unless
@@ -11,6 +11,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { isPressed, pathD, pressedD, stacked, type Item, type Layer, type Stroke } from './layer-model';
 import type { LayerStore } from './layer-store';
+import { inkCss } from './pens';
 
 /** The part of a long page where its layer shows (page px from the top), as a clip-path. */
 export const clipCss = (clip: [number, number] | null) => (clip ? `inset(${clip[0].toFixed(1)}px 0 calc(100% - ${clip[1].toFixed(1)}px) 0)` : '');
@@ -66,7 +67,7 @@ export function LayerView({ layer, store, k, overlay, dropId, editing, onText, r
         <svg class="nb-ink" viewBox="0 0 1000 1000" aria-hidden="true">
           {layer.strokes.map((s) => {
             const { cls, d } = strokePath(s);
-            return <path key={s.id} class={cls} data-c={s.c} data-sid={s.id} d={d} stroke-width={s.w} />;
+            return <path key={s.id} class={cls} style={`--c: ${inkCss(s.c)}`} data-sid={s.id} d={d} stroke-width={s.w} />;
           })}
         </svg>
       </div>
