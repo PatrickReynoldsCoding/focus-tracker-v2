@@ -1,4 +1,4 @@
-// The ＋ on every page (D96): a new page straight after it, on the paper chosen, of any kind, or a
+// The ＋ on every page (D97): a new page straight after it, on the paper chosen, of any kind, or a
 // full spread: one big page across both sides of the open book, with no crease.
 import { useState } from 'preact/hooks';
 import { localStorageGet, localStorageSet } from '../../core/api';

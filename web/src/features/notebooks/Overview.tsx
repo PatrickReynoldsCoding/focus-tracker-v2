@@ -162,6 +162,7 @@ export function Overview({ book, store, shown, onPick, onClose, onNewPage }: {
     cancelAnimationFrame(g.frame ?? 0);
     g.stop();
     if (!g.on) return;
+    if (bar.current) bar.current.hidden = true;
     setDrag(null);
     if (drop && g.to) save(moveKeys(order, g.keys, g.to));
   };

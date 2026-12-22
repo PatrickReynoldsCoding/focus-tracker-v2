@@ -11,7 +11,7 @@ import { OpenButton, RollPage, type RollHub } from './Roll';
 
 export type Face =
   | { kind: 'contents' }
-  /** `half`: the side of a full spread this face is, when the book lies open at two pages (D96). */
+  /** `half`: the side of a full spread this face is, when the book lies open at two pages (D97). */
   | { kind: 'page'; file: PageFile; num: number; half?: 'l' | 'r' }
   | { kind: 'divider'; section: Section }
   | { kind: 'new' }

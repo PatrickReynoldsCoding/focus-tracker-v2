@@ -218,7 +218,7 @@ export function InkBar({ box, change, pen, menu, onMenu }: { box: PenBox; change
                 onInput={(e) => setName((e.target as HTMLInputElement).value)}
                 onKeyDown={(e) => e.key === 'Enter' && save()}
               />
-              <button type="button" class="nb-ib-btn main" disabled={!name.trim()} onClick={save}>
+              <button type="button" class="nb-ib-btn go" disabled={!name.trim()} onClick={save}>
                 Save
               </button>
             </div>

@@ -1166,3 +1166,19 @@ Code: web `core/item-menu.ts` (the press: `useMenuPress`), `core/menu.tsx` (`Men
 - **Our own timer as well as the phone's long press** (550 ms): Safari on an iPhone sends no `contextmenu`. Whichever comes first opens the menu.
 - **Left alone**: note text, whiteboards, notebooks, sticky notes.
 - **Adding lines**: `registerCardMenuItem` (a `dialog`, or `lines` that draw themselves) puts a line in every card's menu. A new kind of item: `press(open)` on it and a `<Menu anchor at>`.
+
+## D97. The notebook's studio: fit, spreads, zoom, pens, palettes, all pages (owner, 2026-12-22: "update to notebooks": fit this laptop, no ribbon, a new page button on every page with the paper to pick, all pages at once, swiping "unresponsive", a full spread "with no crease", pinch and zoom, a third pen, palettes, a colour wheel, full screen; changes D79)
+
+Code: web `features/notebooks/`: `view.ts` (zoom and swipe maths), `Book.tsx`, `NewPage.tsx`, `Overview.tsx` with `overview-model.ts`, `pens.ts`, `usePens.ts`, `InkBar.tsx`, `ColorWheel.tsx`, `useFullscreen.ts`; server `modules/notebooks.ts` (`paper`, `spread`, `POST /notebooks/:id/pages/move`), `page-layers.ts` (a colour may be `#rrggbb`). Tests `notebook-view`, `notebook-pens`, `notebook-overview`, `notebooks`, `page-layers`; browser checks `notebook-studio.mjs`, `notebook-pen.mjs`. No migration: looks are in the notebook's own data, pens in the setting `notebooks.pens`.
+
+- **Fit**: two pages fill the window's width as well as its height, but a page is never wider than it is tall.
+- **Ribbon**: not drawn any more. Where the book was left open is still kept, so it opens there on any device.
+- **Why swiping felt dead** (measured before the change, 40 pages, 1680 px): flicks of 90 and 200 px, a 250 px swipe and slanting ones did not turn the page, only a slow 350 px drag did; with a pen in hand a finger could not turn a page at all; and every leaf was painted, so frames took 43 to 60 ms. Now a page turns when the finger is still moving that way as it lifts (0.1 px a ms), or after a fifth of the page (at most 140 px); a finger that does not draw turns, scrolls and pans; leaves far from the open ones are not painted and the controls have no blur behind them (18 to 20 ms in the same measurement). A resting palm is waited out for half a second after the pen, not one.
+- **＋ on every page** makes a page straight after it: lined, squared, dotted or plain, one page or a full spread, any kind. The last paper and kind are remembered on the device.
+- **A full spread** is one page over both sides, with no crease. It starts on a left page: the side before it stays blank when it must. On one-page screens it is one page. Its width is still 1000 units, so pens draw at half scale there to look the same.
+- **All pages**: every page as a small sheet. Drag (hold first with a finger) or Alt and the arrow keys rearrange; the round ticks pick several to move to the end of another notebook, with one undo.
+- **Zoom**: two fingers, Ctrl and the wheel, `+` `-` `0`; up to 6 times. One finger pans, and at the book's edge turns the page. Two fingers on a photo or sticky note still move that.
+- **Pens**: three; a tap on the one in hand opens its menu (pen, marker, highlighter; width). They follow to other devices.
+- **Palettes**: the arrow on the colour bar opens them. Hold any colour for the wheel; the bar can be saved as a palette. The ready-made ones come from Shutterstock's "10 Gorgeous Color Schemes For Websites", read through search results as the page itself refuses to be fetched: nine, one of them named by us (Mauve), and Harbor's colours are uncertain.
+- **Full screen**: the button or `f`; Esc leaves it. Not shown where the browser has none (an iPhone).
+- **Limits**: a page's paper and spread are chosen when it is made. A page moved out with the Files tools, or a list turned into a to-do, goes back to lined. A whiteboard page does not roll for ink below its foot.

@@ -3,7 +3,7 @@
 // on a wide screen, one at a time on a phone. Pages turn by dragging or swiping (touch, pen or
 // mouse), tapping a corner, the arrows, the slider (a quick riffle), the scroll wheel or ← →.
 // ↗ lifts a page into the file's own page; Back comes back to the same page. The page the book was
-// left open at is kept on the notebook (its `ribbon`, no longer drawn, D96), so on every device:
+// left open at is kept on the notebook (its `ribbon`, no longer drawn, D97), so on every device:
 // opening the book from its cover riffles to it. ＋ on a page puts a new one after it (NewPage.tsx);
 // ▦ shows every page at once (Overview.tsx). Two fingers, or Ctrl and the wheel, zoom the book
 // (view.ts); zoomed in, a drag pans it, and turns the page at the book's edge. A note, list or
@@ -11,13 +11,13 @@
 // be written on, with sticky notes and photos stuck on it (step 4, Scrapbook.tsx). Sections start
 // at a divider page of their colour and have index tabs on the book's edge (Tabs.tsx).
 //
-// A full spread (D96) is one page across both sides, with no crease. In the leaves it is two still
+// A full spread (D97) is one page across both sides, with no crease. In the leaves it is two still
 // halves, which turn like any pages; at rest one live page lies over both (`live`), and is the one
 // written, drawn and scrolled on. On a phone it is a page like the others.
 //
 // The leaves are moved by hand (classes and styles set on the elements), not by re-rendering, so
 // a riffle through many pages stays smooth; the render only draws what is on each face. Leaves away
-// from the open pages are not painted at all (`cull`): every leaf painted made a turn slow (D96).
+// from the open pages are not painted at all (`cull`): every leaf painted made a turn slow (D97).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { api, change, localStorageGet, localStorageSet, post } from '../../core/api';
 import { useFileTypes, type FileItem } from '../../core/registry';
@@ -53,7 +53,7 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 // Fitting the book to the screen (D79). The book reaches the window's top and bottom edges, and
 // the controls float over it (owner, step 5). Two pages show when the screen is wider than tall and
 // each can be 280px wide: together they fill it, so a 16:10 laptop has no empty desk at the sides
-// (D96), but a page is never wider than it is tall (a very wide screen). Otherwise one page fills
+// (D97), but a page is never wider than it is tall (a very wide screen). Otherwise one page fills
 // the window, edge to edge. A long note rolls, so any shape will do.
 const MIN_TWO = 280;
 /** Paper margin above and below two pages (the cover board shows 7px of it). */
@@ -509,7 +509,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     const idx = face ? Number(face.dataset.face) : -1;
     const slot = idx >= 0 ? faces[idx] : null;
     const roll = hub.get(keyOf(slot)) ?? (slot ? null : (rollAt(e.clientX, e.clientY) ?? null));
-    drag.current = { pid: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), face, slot, leaf: -1, fwd: true, moving: false, a: 0, trail: [[e.clientX, performance.now()]], lt: performance.now(), ui: !!t.closest('[data-nb-ui]'), roll, scroll: false, ly: e.clientY, sv: 0, pan: null };
+    drag.current = { pid: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), face, slot, leaf: -1, fwd: true, moving: false, a: 0, trail: [[e.clientX, e.timeStamp]], lt: performance.now(), ui: !!t.closest('[data-nb-ui]'), roll, scroll: false, ly: e.clientY, sv: 0, pan: null };
     // With a drawing tool the drawing surface lies over the page beside this edge strip: keep the
     // pointer, or its moves would go to the surface once it leaves the strip.
     if (scrap.tool !== 'hand' && !drag.current.ui) bookEl.current?.setPointerCapture(e.pointerId);
@@ -528,7 +528,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     if (isPalm(e)) return;
     const d = drag.current;
     if (!d || e.pointerId !== d.pid) return;
-    track(d.trail, e.clientX, performance.now());
+    track(d.trail, e.clientX, e.timeStamp);
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     const zoom = view.current.z;
@@ -641,7 +641,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
       } else if (d.face && d.slot?.kind !== 'contents' && d.slot?.kind !== 'new') turnTo(cur.current + (d.face.dataset.side === 'r' ? 1 : -1));
       return;
     }
-    letLeafGo(d, turnsPage(e.clientX - d.x, speed(d.trail, performance.now()), d.fwd ? -1 : 1, mode.pw * view.current.z));
+    letLeafGo(d, turnsPage(e.clientX - d.x, speed(d.trail, e.timeStamp), d.fwd ? -1 : 1, mode.pw * view.current.z));
   };
   /** A page let go falls to one side or the other. */
   const letLeafGo = (d: NonNullable<typeof drag.current>, done: boolean) => {

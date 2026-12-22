@@ -102,7 +102,7 @@ export function ColorWheel({ value, onPick, onClose }: { value: string; onPick: 
         <button type="button" class="nb-ib-btn" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" class="nb-ib-btn main" onClick={use}>
+        <button type="button" class="nb-ib-btn go" onClick={use}>
           Use this colour
         </button>
       </div>

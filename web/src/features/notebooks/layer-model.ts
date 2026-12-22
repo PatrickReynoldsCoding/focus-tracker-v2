@@ -5,7 +5,7 @@
 // content, so 1000 is one page width down. y can pass the foot of the page: a long page will
 // scroll, and the layer moves with its content (`scrollY`, in the same units).
 
-/** One of the named inks (a token in styles.css, black on E-ink), or any colour as '#rrggbb' (D96). */
+/** One of the named inks (a token in styles.css, black on E-ink), or any colour as '#rrggbb' (D97). */
 export type Ink = string;
 /** x, y and, from a pen that feels pressure, how hard it pressed (0..1). */
 export type Pt = [x: number, y: number, pressure?: number];
@@ -46,7 +46,7 @@ export const LIMITS = { maxY: 20_000, strokes: 3000, points: 2000, items: 60, ph
 const SIZES = { img: { min: 150, max: 1100, start: 550 }, sticky: { min: 120, max: 800, start: 360 } } as const;
 export const startWidth = (kind: Item['kind']) => SIZES[kind].start;
 /** A full spread is 1000 units across both sides of the book, so a unit is twice as big there: pens,
- *  the eraser and new things are drawn at half the units, to look the same as on one page (D96). */
+ *  the eraser and new things are drawn at half the units, to look the same as on one page (D97). */
 export const unitScale = (spread: boolean | undefined) => (spread ? 0.5 : 1);
 /** The lowest thing on a page (page units), so a shorter window can roll the page and still show it. */
 export function footOf(l: Layer): number {

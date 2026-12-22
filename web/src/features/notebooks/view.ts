@@ -1,4 +1,4 @@
-// Zooming the open book, and when a swipe turns a page (D96). Pure maths (tested in
+// Zooming the open book, and when a swipe turns a page (D97). Pure maths (tested in
 // test/notebook-view.test.ts); Book.tsx and Scrapbook.tsx feed it.
 //
 // A view is a scale `z` and a shift `x`, `y` (px) of the book, drawn as translate(x, y) scale(z)
@@ -67,11 +67,13 @@ export function track(trail: Trail, x: number, t: number) {
 export function speed(trail: Trail, now: number): number {
   const last = trail[trail.length - 1];
   if (!last || now - last[1] > LATELY) return 0;
-  const first = trail.find(([, t]) => now - t <= LATELY) ?? trail[0];
+  // The oldest of the last moments, or the one before the last when a busy screen gave only that.
+  const lately = trail.findIndex(([, t]) => now - t <= LATELY);
+  const first = trail[Math.max(0, Math.min(lately, trail.length - 2))];
   return (last[0] - first[0]) / Math.max(8, now - first[1]);
 }
 /** A flick this quick turns the page however short it was. */
-const FLICK = 0.2;
+const FLICK = 0.1;
 /** Without a flick, this much of the page's width (at most FAR px) turns it. */
 const PART = 0.2;
 const FAR = 140;

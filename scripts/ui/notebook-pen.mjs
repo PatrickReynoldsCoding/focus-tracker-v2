@@ -5,7 +5,7 @@
 // a device without a pen has no button and its fingers draw. 1280 px and 390 px, light and E-ink.
 // The pen and fingers are Chrome's own simulated input (CDP), not a real stylus.
 // Needs a seeded server; it removes the notebook it makes.
-// Usage: FT_URL=http://localhost:8787 node scripts/ui/notebook-pen.mjs
+// Usage: FT_URL=http://localhost:8787 node scripts/ui/notebook-pen.mjs  (FT_ONLY=light-1280 runs one)
 import { mkdirSync } from 'node:fs';
 import { apiCtx, B, launch, open, OUT } from './lib.mjs';
 
@@ -35,7 +35,7 @@ async function check(name, viewport, theme) {
   const pen = (type, x, y, force = 0) => cdp.send('Input.dispatchMouseEvent', { type, x, y, force, pointerType: 'pen', button: type === 'mouseMoved' && !force ? 'none' : 'left', buttons: force ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 });
   const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   const strokes = () => page.$$eval('.nb-over .nb-ink:not(.nb-live) path', (ps) => ps.map((p) => ({ cls: p.getAttribute('class'), d: p.getAttribute('d'), h: p.getBBox().height })));
-  const live = () => page.locator('.nb-live path').count();
+  const live = () => page.locator('.nb-over .nb-live path').count();
   const settle = () => page.waitForTimeout(120);
   const penGone = () => page.waitForTimeout(1300);
   const address = () => page.evaluate(() => location.hash);
@@ -56,7 +56,7 @@ async function check(name, viewport, theme) {
   };
 
   ok((await page.locator('[aria-label="Draw with fingers too"]').count()) === 0, `${name}: no finger button before a pen is used`);
-  await tool('Pen');
+  await tool('Pen 1');
   await fingerLine(0.2);
   let s = await strokes();
   ok(s.length === 1 && s[0].cls === 'pen', `${name}: a finger draws, one width`);
@@ -95,9 +95,13 @@ async function check(name, viewport, theme) {
   ok((await address()) === was, `${name}: nor turn the page`);
 
   await penGone();
-  await fingerLine(0.7);
+  // Down the page: a sideways finger turns it now (D97, checked in notebook-studio.mjs).
+  await touch('touchStart', at(0.5, 0.6));
+  for (let i = 1; i <= 10; i++) await touch('touchMove', at(0.5, 0.6 + i * 0.01));
+  await touch('touchEnd');
+  await settle();
   ok((await strokes()).length === 5, `${name}: fingers no longer draw`);
-  await tool('Highlighter');
+  await tool('Pen 2');
   await penLine(0.55, (t) => t);
   s = await strokes();
   ok(s.length === 6 && s[5].cls === 'hl', `${name}: the highlighter keeps one width`);
@@ -109,7 +113,7 @@ async function check(name, viewport, theme) {
   await touch('touchEnd');
   ok((await strokes()).length === 6, `${name}: a finger does not rub out`);
   await tool('Draw with fingers too');
-  await tool('Pen');
+  await tool('Pen 1');
   await fingerLine(0.7);
   ok((await strokes()).length === 7, `${name}: with the finger button on, fingers draw again`);
   await touch('touchStart', at(0.3, 0.6));
@@ -146,6 +150,7 @@ async function check(name, viewport, theme) {
 
 try {
   for (const [name, viewport, theme] of [['light-1280', { width: 1280, height: 800 }], ['light-390', { width: 390, height: 844 }], ['eink-1280', { width: 1280, height: 800 }, 'eink']]) {
+    if (process.env.FT_ONLY && process.env.FT_ONLY !== name) continue;
     await check(name, viewport, theme);
     for (const p of pages) await api.call('DELETE', `/layers/note/${p.id ?? p.file?.id ?? p.page?.id}`);
   }

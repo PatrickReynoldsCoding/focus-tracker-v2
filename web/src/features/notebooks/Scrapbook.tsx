@@ -2,7 +2,7 @@
 // after the 2009 Courier concept): a slim tool tray (hand, three pens, eraser | sticky note,
 // picture, pocket | undo), a pocket of the notebook's pictures and sticky-note pads, and the open
 // pages' layers drawn in an overlay above the pages while the book is at rest. The pens and the
-// colours are the owner's to change (pens.ts, InkBar.tsx, D96).
+// colours are the owner's to change (pens.ts, InkBar.tsx, D97).
 //
 // Gestures:
 // - Hand: one finger or the mouse turns pages on paper (as before) and moves the thing it lands
@@ -11,9 +11,9 @@
 // - Pens, eraser: one finger or the mouse draws; a page then turns only from its outer edge (a
 //   40 px strip) or the ‹ › buttons.
 // - A stylus draws lines as wide as it presses, and once it has drawn, fingers do not (palm.ts):
-//   a finger then turns, scrolls and pans the pages as with the hand (D96).
+//   a finger then turns, scrolls and pans the pages as with the hand (D97).
 // - Two fingers on a photo or a sticky note move, pinch and twist it, whatever the tool; anywhere
-//   else on the book they zoom it (view.ts, D96).
+//   else on the book they zoom it (view.ts, D97).
 // - Across the gutter (two pages side by side): a thing belongs to the page its centre is over,
 //   and goes over to the facing page (in the same change) when its centre does; it may hang over
 //   the gutter. A stroke drawn across the gutter is split there, one stroke a page, in one change

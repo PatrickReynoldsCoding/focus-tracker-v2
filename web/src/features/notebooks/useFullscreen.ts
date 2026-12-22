@@ -1,4 +1,4 @@
-// The open book on the whole screen (D96), with no browser or desktop bars. Esc leaves it (the
+// The open book on the whole screen (D97), with no browser or desktop bars. Esc leaves it (the
 // browser's own); closing the book does too. Not offered where the browser cannot (an iPhone).
 import { useEffect, useState } from 'preact/hooks';
 import { say } from '../../core/api';

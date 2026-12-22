@@ -10,7 +10,7 @@ export const MATERIALS = [
   { id: 'kraft', label: 'Kraft' },
 ] as const;
 
-/** The papers a page can have; lined is the usual, and is not kept on the page (D96). */
+/** The papers a page can have; lined is the usual, and is not kept on the page (D97). */
 export const PAPERS = [
   { id: 'lined', label: 'Lined', cls: 'nb-lined' },
   { id: 'grid', label: 'Squared', cls: 'nb-grid' },
@@ -112,7 +112,7 @@ export function forgetFace(id: string) {
 }
 
 // ---------- the ribbon: the page a notebook was last left open at, kept on the server. It is not
-// drawn (D96: the owner had the ribbon taken off the page), but the book still opens there. ----------
+// drawn (D97: the owner had the ribbon taken off the page), but the book still opens there. ----------
 
 export const RIBBON_CONTENTS = 'contents';
 /** The ribbon as last moved on this device, before the server (or the saved copy) has it. */

@@ -1,4 +1,4 @@
-// Zooming the open notebook, when a swipe turns a page, and where a full spread lies (D96).
+// Zooming the open notebook, when a swipe turns a page, and where a full spread lies (D97).
 import { describe, expect, it } from 'vitest';
 import { atEdge, clampView, HOME, limits, MAX_ZOOM, pinch, settleView, speed, track, turnsPage, zoomAbout, type Frame, type Trail } from '../web/src/features/notebooks/view';
 
