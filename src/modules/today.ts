@@ -254,7 +254,7 @@ async function habitGroupsOf(ctx: Ctx, habitIds: string[]): Promise<{ id: string
   if (!habitIds.length) return [];
   const [categories, rows] = await Promise.all([list(ctx, categoriesEntity), list(ctx, habitsEntity, { limit: 500 })]);
   const categoryOf = new Map(rows.map((r) => [String(r.id), r.category_id as string | null]));
-  const known = categories.map((c) => ({ id: String(c.id), label: String(c.label), color: (c.color as string | null) ?? null }));
+  const known = categories.map((c) => ({ id: String(c.id), label: String(c.label), color: (c.color as string | null) ?? null, habit_ord: c.habit_ord as number | null }));
   const groups = groupByCategory(habitIds, (id) => categoryOf.get(id), known);
   return isFlat(groups) ? [] : groups.map((g) => ({ id: g.id, label: g.label, habit_ids: g.items }));
 }

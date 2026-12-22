@@ -1,6 +1,7 @@
 // Browser check: habits grouped by category with headings that fold (features/habits/Groups.tsx):
 // on Today, Plan my week and Insights (the Habits tab has tiles with its own grouping, D75: habit-tiles.mjs), at 390 and 1280 px, light, dark and E-ink;
 // a heading is 44 px tall, folds and unfolds, the fold is kept after a reload and only for its screen.
+// A hold or right click on a heading moves its group (D98), also after a reload and in /api/status.
 // Needs a seeded server (seed.mjs); removes the category it makes.
 // Usage: FT_URL=http://localhost:8787 node scripts/ui/habit-groups.mjs
 import { mkdirSync } from 'node:fs';
@@ -56,6 +57,55 @@ try {
       ok((await group.textContent()).includes(habits[0].name), `${name} ${screen}: a tap opens it again`);
       ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= viewport.width + 1, `${name} ${screen}: no sideways scroll`);
     }
+    await ctx.close();
+  }
+  // A hold (a right click) on a heading moves its group (D98): on the screen, on the server and on the other screens.
+  const daily = await api.post('/categories', { label: 'Daily' });
+  madeCategories.push(daily.id);
+  await api.call('PATCH', `/habits/${habits[1].id}`, { category_id: daily.id });
+  for (const [name, viewport, touch] of [
+    ['phone', { width: 390, height: 844 }, true],
+    ['desk', { width: 1280, height: 900 }, false],
+  ]) {
+    await api.put('/categories/habit-order', { ids: [] });
+    const { page, ctx } = await open(browser, viewport, errors, { name: `order-${name}`, touch });
+    const cdp = await ctx.newCDPSession(page);
+    const named = async () => (await page.locator('.today-list .hg-label').allTextContents()).filter((x) => x === 'Health' || x === 'Daily').join();
+    const menuOf = async (label) => {
+      const head = page.locator('.today-list .hg-head').filter({ hasText: label });
+      await head.scrollIntoViewIfNeeded();
+      const r = await head.boundingBox();
+      const at = { x: r.x + 100, y: r.y + r.height / 2 };
+      if (!touch) return page.mouse.click(at.x, at.y, { button: 'right' });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+      await page.waitForTimeout(700);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(200);
+    };
+    const line = (text) => page.locator('.files-menu [role="menuitem"]').filter({ hasText: text });
+    await page.goto(`${B}/#/today`);
+    await page.waitForSelector('.today-list .hg-head');
+    ok((await named()) === 'Health,Daily', `${name} order: the categories' own order at first`);
+    await menuOf('Daily');
+    await page.screenshot({ path: `${OUT}/habit-groups-order-${name}.png` });
+    ok((await line('Move up').count()) === 1 && (await line('Move to the top').count()) === 1, `${name} order: a ${touch ? 'hold' : 'right click'} on a heading offers to move it`);
+    await line('Move to the top')[touch ? 'tap' : 'click']();
+    await page.waitForTimeout(500);
+    ok((await named()) === 'Daily,Health', `${name} order: Move to the top puts it first`);
+    ok((await page.locator('.today-list .hg-head').filter({ hasText: 'Daily' }).getAttribute('aria-expanded')) === 'true', `${name} order: the hold did not fold it`);
+    ok((await api.get('/status')).habit_groups[0].label === 'Daily', `${name} order: the widget's feed has it first`);
+    await page.reload();
+    await page.waitForSelector('.today-list .hg-head');
+    ok((await named()) === 'Daily,Health', `${name} order: kept after a reload`);
+    await menuOf('Daily');
+    ok((await line('Move up').count()) === 0 && (await line('Move down').count()) === 1, `${name} order: at the top it can only go down`);
+    await line('Move down')[touch ? 'tap' : 'click']();
+    await page.waitForTimeout(500);
+    ok((await named()) === 'Health,Daily', `${name} order: Move down`);
+    await page.goto(`${B}/#/plan`);
+    await page.waitForSelector('.plan-picker .hg-head');
+    const plan = (await page.locator('.plan-picker .hg-label').allTextContents()).filter((x) => x === 'Health' || x === 'Daily').join();
+    ok(plan === 'Health,Daily', `${name} order: Plan my week has the same order`);
     await ctx.close();
   }
   // "+ New category…" in a habit's settings and in + New: Enter makes the category and picks it, without saving the habit.

@@ -49,6 +49,19 @@ export async function categoryUsage(ctx: Ctx, id?: string): Promise<Record<strin
   return out;
 }
 
+/** Put the habit groups in this order (D98). A category not named goes after them; one that is gone is skipped. One undo step. */
+export async function setHabitOrder(ctx: Ctx, ids: string[]) {
+  const wanted = [...new Set(ids)];
+  const rows = await list(ctx, categoriesEntity);
+  const known = wanted.filter((id) => rows.some((r) => r.id === id));
+  for (const row of rows) {
+    const at = known.indexOf(String(row.id));
+    const place = at < 0 ? null : at + 1;
+    if ((row.habit_ord ?? null) !== place) await update(ctx, categoriesEntity, String(row.id), { habit_ord: place });
+  }
+  return list(ctx, categoriesEntity);
+}
+
 /** Delete a category; what used it is left with none . */
 export async function deleteCategory(ctx: Ctx, id: string) {
   const row = await get(ctx, categoriesEntity, id);
@@ -70,6 +83,13 @@ export const categoriesModule: Module = {
   routes(api) {
     // The web app's Manage categories dialog (before the generic routes).
     api.get('/categories/usage', async (c) => c.json(await categoryUsage(c.get('ctx'))));
+    // The habit groups' order, from their headings and the Android widget's settings.
+    api.put('/categories/habit-order', async (c) => {
+      const ctx = c.get('ctx');
+      const { ids } = z.object({ ids: z.array(z.string()).max(500) }).parse(await c.req.json());
+      ctx.label = 'reorder habit categories';
+      return c.json(await setHabitOrder(ctx, ids));
+    });
     api.post('/categories/:id/delete', async (c) => {
       const ctx = c.get('ctx');
       ctx.label = 'delete category';
@@ -112,6 +132,12 @@ export const categoriesModule: Module = {
       description: 'Put a category in a new place among the categories: before_id, after_id or index (0 = first).',
       input: z.object({ id: z.string(), before_id: z.string().optional(), after_id: z.string().optional(), index: z.number().int().optional() }),
       run: (ctx, { id, ...t }) => move(ctx, categoriesEntity, id, t),
+    },
+    {
+      name: 'order_habit_categories',
+      description: 'Set the order of the habit groups (Today list, habit panels, the Android Today widget): category ids, first on top. Categories left out come after. The categories’ order elsewhere (projects) stays as it is.',
+      input: z.object({ ids: z.array(z.string()) }),
+      run: (ctx, a) => setHabitOrder(ctx, a.ids),
     },
     {
       name: 'delete_category',

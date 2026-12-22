@@ -1182,3 +1182,13 @@ Code: web `features/notebooks/`: `view.ts` (zoom and swipe maths), `Book.tsx`, `
 - **Palettes**: the arrow on the colour bar opens them. Hold any colour for the wheel; the bar can be saved as a palette. The ready-made ones come from Shutterstock's "10 Gorgeous Color Schemes For Websites", read through search results as the page itself refuses to be fetched: nine, one of them named by us (Mauve), and Harbor's colours are uncertain.
 - **Full screen**: the button or `f`; Esc leaves it. Not shown where the browser has none (an iPhone).
 - **Limits**: a page's paper and spread are chosen when it is made. A page moved out with the Files tools, or a list turned into a to-do, goes back to lined. A whiteboard page does not roll for ink below its foot.
+
+## D98. The habit groups have an order of their own (owner, 2026-12-22: "update android today android widget and panel so you can reorder the categories of habits. IE, so I can put daily at the top"; changes "Categories keep their own order" in D70)
+
+Code: `src/core/habit-groups.ts` (`inHabitOrder`, `moveGroup`), `src/modules/categories.ts` (`PUT /api/categories/habit-order`, Claude's `order_habit_categories`), web `features/habits/Groups.tsx`, Android `HabitOrder.kt` and `WidgetSetupActivity.kt` (app 0.11.0). Migration 0040 (`categories.habit_ord`). Tests `habit-groups.test.ts`, `HabitOrderTest.kt`; browser check `habit-groups.mjs`.
+
+- **Its own order**, not the categories' order: that one also sorts the Projects tab, which the owner had arranged.
+- **One order per profile**, on the server: every habit list in the app, the Android widget and `habit_groups` in `/api/status` follow it.
+- **In the app**: hold a category's heading (right click on a computer) for Move to the top, Move up, Move down (flag `item-menus`). It moves past the next group on screen, so a category with nothing today is never a move that shows nothing. Works offline; one undo.
+- **On the widget**: ⚙ → Category order, with ▲ ▼, shown while habits are grouped by category or both. Save sends it; when the server cannot be reached the screen stays open and says so.
+- A category that was never placed (a new one) comes after the placed ones. No category stays last.

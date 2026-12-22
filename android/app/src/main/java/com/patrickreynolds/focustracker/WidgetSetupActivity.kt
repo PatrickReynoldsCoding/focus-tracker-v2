@@ -28,7 +28,7 @@ import kotlin.concurrent.thread
 
 /**
  * The settings of a widget: which profile (every widget keeps its own, D51; the Today widget asks this and whether its
- * to-dos go above or below the habits, D71), and for a
+ * to-dos go above or below the habits, D71, and the order of the habit categories, D98), and for a
  * Files or Single file widget what it shows (a folder, a tag or
  * everything; or one file, found by search, folder or tag), how much of each file, and the order.
  * Android opens it when the widget is added; ⚙ on the widget (and a long press on Android 12+) opens it again.
@@ -58,6 +58,8 @@ class WidgetSetupActivity : Activity() {
     private lateinit var blocks: RadioGroup
     private lateinit var habitLook: RadioGroup
     private lateinit var groupBy: RadioGroup
+    private lateinit var orderBox: LinearLayout
+    private lateinit var orderRows: LinearLayout
     private lateinit var perRow: RadioGroup
     private lateinit var tileSize: RadioGroup
     private lateinit var tileShow: RadioGroup
@@ -73,6 +75,9 @@ class WidgetSetupActivity : Activity() {
     private var lookChoices = listOf<Choice>()
     private var searchRun = 0
     private var listsFor: String? = null
+    /** The habit categories' order on screen, and as the server has it (saved only when they differ). Null: not loaded. */
+    private var habitOrder: HabitOrder? = null
+    private var savedOrder: HabitOrder? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -169,6 +174,12 @@ class WidgetSetupActivity : Activity() {
             radio(groupBy, ID_GROUP_NONE, "No headings")
             groupBy.check(when (c?.groupBy) { WidgetConfig.GROUP_FREQ -> ID_GROUP_FREQ; WidgetConfig.GROUP_BOTH -> ID_GROUP_BOTH; WidgetConfig.GROUP_NONE -> ID_GROUP_NONE; else -> ID_GROUP_CATEGORY })
             col.addView(groupBy)
+            orderRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            orderBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+            orderBox.addView(label("Category order (the app's habit lists use it too)"))
+            orderBox.addView(orderRows)
+            col.addView(orderBox)
+            groupBy.setOnCheckedChangeListener { _, _ -> showOrder() }
             col.addView(label("Tiles to a row"))
             radio(perRow, ID_PER_1, "1")
             radio(perRow, ID_PER_2, "2")
@@ -312,7 +323,7 @@ class WidgetSetupActivity : Activity() {
 
     /** The profile's folders (with their paths) and tags. */
     private fun loadLists() {
-        if (today) return
+        if (today) return loadOrder()
         val mode = profile.chosenId(profiles) ?: return
         if (mode == listsFor) return // the spinner reports its first choice too
         listsFor = mode
@@ -338,6 +349,49 @@ class WidgetSetupActivity : Activity() {
                     if (single) findFiles()
                 }
             }
+        }
+    }
+
+    /** Today widget: the profile's habit categories, in the order its widgets and the app show them. */
+    private fun loadOrder() {
+        val mode = profile.chosenId(profiles) ?: return
+        if (mode == listsFor) return
+        listsFor = mode
+        habitOrder = null
+        savedOrder = null
+        showOrder()
+        thread {
+            val r = runCatching {
+                val api = Api(prefs, mode = mode)
+                HabitOrder.parse(JSONArray(api.get("/api/categories")), JSONObject(api.get("/api/categories/usage")))
+            }
+            runOnUiThread {
+                if (profile.chosenId(profiles) != mode) return@runOnUiThread
+                r.onFailure { status.text = "Cannot load the habit categories: ${it.message}"; listsFor = null }
+                r.onSuccess { savedOrder = it; habitOrder = it; showOrder() }
+            }
+        }
+    }
+
+    /** One row a category with ▲ ▼; hidden when the headings are not categories or there is nothing to reorder. */
+    private fun showOrder() {
+        val order = habitOrder
+        val byCategory = groupBy.checkedRadioButtonId == ID_GROUP_CATEGORY || groupBy.checkedRadioButtonId == ID_GROUP_BOTH
+        orderBox.visibility = if (byCategory && order != null && order.shown.size > 1) View.VISIBLE else View.GONE
+        orderRows.removeAllViews()
+        order?.shown?.forEachIndexed { n, c ->
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            row.addView(TextView(this).apply { text = c.label; textSize = 16f; setTextColor(getColor(R.color.fg)) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            fun arrow(mark: String, way: String, by: Int, can: Boolean) = row.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+                text = mark
+                contentDescription = "Move ${c.label} $way"
+                isEnabled = can
+                alpha = if (can) 1f else 0.3f
+                setOnClickListener { habitOrder = habitOrder?.move(c.id, by); showOrder() }
+            }, LinearLayout.LayoutParams(dp(56), dp(48)))
+            arrow("▲", "up", -1, n > 0)
+            arrow("▼", "down", 1, n < order.shown.size - 1)
+            orderRows.addView(row)
         }
     }
 
@@ -432,11 +486,29 @@ class WidgetSetupActivity : Activity() {
                 sort = if (sort.checkedRadioButtonId == ID_NAME) "name" else "changed",
             )
         }
+        val order = habitOrder?.takeIf { today && it != savedOrder }
+        if (order == null) return finishWith(cfg)
+        // The order is the server's: the screen stays open until it has it, so a change is never lost in silence.
+        save.isEnabled = false
+        status.text = "Saving…"
+        thread {
+            val r = runCatching { Api(prefs, mode = mode).put(HabitOrder.PATH, order.body()) }
+            runOnUiThread {
+                save.isEnabled = true
+                r.onFailure { status.text = "Cannot save the category order: ${it.message}" }
+                r.onSuccess { savedOrder = order; if (!isFinishing) finishWith(cfg, everyWidget = true) }
+            }
+        }
+    }
+
+    /** `everyWidget`: the other Today widgets show the change too. */
+    private fun finishWith(cfg: WidgetConfig, everyWidget: Boolean = false) {
         WidgetStore(this).setConfig(widgetId, cfg)
         val app = applicationContext
         val id = widgetId
         thread {
             when {
+                today && everyWidget -> TodayWidget.refresh(app)
                 today -> TodayWidget.refresh(app, intArrayOf(id))
                 single -> SingleFileWidget.refresh(app, intArrayOf(id))
                 else -> FilesWidget.refresh(app, intArrayOf(id))

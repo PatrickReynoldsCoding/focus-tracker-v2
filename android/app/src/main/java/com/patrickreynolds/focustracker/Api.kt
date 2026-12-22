@@ -53,6 +53,7 @@ class ApiException(val status: Int, message: String, val code: String? = null) :
 class Api(private val prefs: Prefs, private val fast: Boolean = false, private val mode: String? = null) {
     fun get(path: String): String = call("GET", path, null)
     fun post(path: String, body: JSONObject = JSONObject()): String = call("POST", path, body.toString())
+    fun put(path: String, body: JSONObject): String = call("PUT", path, body.toString())
 
     fun status(): Status {
         val text = get("/api/status?client=android")

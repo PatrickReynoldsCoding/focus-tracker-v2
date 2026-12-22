@@ -81,6 +81,7 @@ export const categoriesEntity: Entity = {
   fields: {
     label: { type: 'text', required: true },
     color: COLOR,
+    habit_ord: { type: 'real', desc: 'Its place among the habit groups, lowest first (D98). Empty = after those that have one, in the categories’ own order. It does not change the order of the categories elsewhere.' },
   },
   async onDelete(ctx, row) {
     // A category in use cannot be deleted: say what uses it, so the owner can move those first.

@@ -224,6 +224,8 @@ const QUEUE_RULES: [method: string, path: RegExp][] = [
   ['POST', /^\/habits\/[\w-]+\/(check|not-today)$/],
   // moving a resource or a group of them in its outline (D91)
   ['POST', /^\/resource-outline\/move$/],
+  // the order of the habit groups (all of it each time, so the last one wins)
+  ['PUT', /^\/categories\/habit-order$/],
   // moving files between folders (Files tab)
   ['POST', /^\/files\/move$/],
   // a file's tags (Tags…: one tag added or taken off each time)

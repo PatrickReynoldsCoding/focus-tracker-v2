@@ -32,6 +32,7 @@ import m0036 from '../../migrations/0036_habit_remind_missed.sql';
 import m0037 from '../../migrations/0037_criteria_to_todos.sql';
 import m0038 from '../../migrations/0038_resource_groups.sql';
 import m0039 from '../../migrations/0039_resource_outline_order.sql';
+import m0040 from '../../migrations/0040_category_habit_order.sql';
 
 /** Every migration, in order. A new file in migrations/ needs a line here (a test checks). */
 export const MIGRATIONS: [name: string, sql: string][] = [
@@ -65,6 +66,7 @@ export const MIGRATIONS: [name: string, sql: string][] = [
   ['0037_criteria_to_todos.sql', m0037],
   ['0038_resource_groups.sql', m0038],
   ['0039_resource_outline_order.sql', m0039],
+  ['0040_category_habit_order.sql', m0040],
 ];
 
 let done = false;
