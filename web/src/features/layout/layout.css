@@ -272,3 +272,41 @@ html[data-theme='eink'] .fr-grab, html[data-theme='eink'] .fr-x, html[data-theme
 html[data-theme='eink'] .fr-arranging .fr-body { outline: 2px solid #000; }
 html[data-theme='eink'] .fr-ghost { background: none; border: 3px dashed #000; }
 
+
+/* ---------- a computer's sections (sections.tsx, D90) ---------- */
+.secs { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.secs-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.secs-own { margin-right: auto; color: var(--muted); }
+.sec { position: relative; min-width: 0; border-radius: var(--radius); }
+.sec-head { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.sec-head h2 { flex: none; max-width: 70%; min-width: 0; }
+.sec-fold { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px 4px 4px; border: 0; background: transparent; font-weight: 650; text-align: left; overflow-wrap: anywhere; }
+.sec-chev { width: 14px; color: var(--muted); transition: rotate 0.15s; }
+.sec-shut .sec-chev { rotate: -90deg; }
+.sec-rest .sec-fold { color: var(--muted); }
+.sec-count { white-space: nowrap; }
+.sec-rule { flex: 1; min-width: 10px; height: 1px; background: var(--line); }
+.sec-tools { position: absolute; right: 0; display: flex; align-items: center; gap: 2px; padding-left: 8px; background: var(--bg); opacity: 0; transition: opacity 0.12s; }
+.sec-head:hover .sec-tools, .sec-tools:focus-within, .sec-tools.open, .sec-moving .sec-tools { opacity: 1; }
+@media (hover: none) { .sec-tools { position: static; opacity: 1; } }
+.sec-tools button { border: 0; color: var(--muted); }
+.sec-tools button:hover { background: var(--surface-2); color: var(--fg); }
+.sec-grip { padding: 6px 8px; color: var(--muted); cursor: grab; touch-action: none; user-select: none; white-space: nowrap; }
+.sec-empty { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; border: 1.5px dashed var(--line); border-radius: var(--radius); }
+.sec-new { border-style: dashed; color: var(--muted); margin-top: 8px; }
+.sec-same { margin: 0; }
+/* A panel held over a section it can go in. */
+.sec-drop { outline: 2px dashed var(--accent); outline-offset: 2px; background: var(--accent-soft); }
+.sec-drop .sec-tools { background: transparent; }
+/* Moving a section: a line where it will go. */
+.secs-sorting, .secs-sorting * { cursor: grabbing !important; user-select: none; }
+.sec-moving { opacity: 0.5; }
+.sec-before::before, .sec-after::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--accent); z-index: 5; }
+.sec-before::before { top: -5px; }
+.sec-after::after { bottom: -5px; }
+@media (prefers-reduced-motion: reduce) { .sec-chev { transition: none; } }
+html[data-theme='eink'] .sec-rule { height: 2px; background: #000; }
+html[data-theme='eink'] .sec-chev { transition: none; }
+html[data-theme='eink'] .sec-tools { opacity: 1; transition: none; }
+html[data-theme='eink'] .sec-drop { outline: 3px dashed #000; background: transparent; }
+html[data-theme='eink'] .sec-empty { border: 2px dashed #000; }

@@ -8,6 +8,7 @@
 import { get, post, say, undo, version } from '../../core/api';
 import { lookupPanel, type FileItem, type PanelAdderTarget, type PanelDef } from '../../core/registry';
 import { isEink } from '../../core/theme';
+import { isProject, LINKED } from './members';
 import { layoutNow, PINNED, saveLayout, titleOf, type Pill } from './store';
 
 /** Panels a feature registers (not notes, lists and whiteboards, which Add file offers). */
@@ -73,11 +74,13 @@ function withFocus(place: string, all: PanelDef<any>[], target: PanelAdderTarget
 }
 
 /** Add panel inside one of Today's pills. `pills` is the list on screen; `saved` whether it is saved. */
-export function pillTarget(place: string, pill: Pill, all: PanelDef<any>[], pills: () => Pill[], saved: boolean): PanelAdderTarget {
+export function pillTarget(place: string, pill: Pill, all: PanelDef<any>[], pills: () => Pill[], saved: boolean, opts: { noun?: string; props?: any } = {}): PanelAdderTarget {
+  const noun = opts.noun ?? 'pill';
   const put = async (panel: string, body: Record<string, unknown>, msg: string) => {
     const list = pills();
+    const grid = layoutNow(place).grid;
     const next = list.map((x) => (x.id === pill.id && !x.panels.includes(panel) ? { ...x, panels: [...x.panels, panel] } : x));
-    const ok = await saveLayout(place, { pills: next }, () =>
+    const ok = await saveLayout(place, { pills: next, ...(grid?.removed.includes(panel) ? { grid: { ...grid, removed: grid.removed.filter((x) => x !== panel) } } : {}) }, () =>
       post(`/layout/${place}/add`, {
         ...body,
         pill: pill.id,
@@ -86,14 +89,15 @@ export function pillTarget(place: string, pill: Pill, all: PanelDef<any>[], pill
     );
     if (!ok) return;
     version.value++;
-    done(msg);
+    if (msg) done(msg);
     reveal(panel);
   };
   return withFocus(place, all, {
-    where: `the pill “${pill.name}”`,
+    where: `the ${noun} “${pill.name}”`,
     panels: featurePanels(all).filter((p) => !holds(pill.panels, p)),
     addPanel: (p) => put(p.id, { panel: p.id }, `${titleOf(p)} is in “${pill.name}”.`),
-    files: {
+    // A file goes on a project's page by going in the project's folder, whatever the pill.
+    files: isProject(place) ? filesOfProject(opts.props, (f) => (f.type === 'list' || f.type === 'todo') && !pill.panels.includes(LINKED) ? put(`list-${f.id}`, { panel: `list-${f.id}` }, '') : null) : {
       accepts: (t) => !!t.panel,
       has: (_f, panel) => !!panel && pill.panels.includes(panel),
       add: (f, panel) => (panel ? put(panel, { file: { type: f.type, id: f.id } }, `${f.name} is on Today, in “${pill.name}”.`) : Promise.resolve()),
@@ -102,48 +106,44 @@ export function pillTarget(place: string, pill: Pill, all: PanelDef<any>[], pill
   });
 }
 
+/** Add file on a project's page: the folder decides the project (D31), so the file moves into the project's
+ *  folder. `first` runs before that (so one Undo takes the move back, then the rest). */
+function filesOfProject(props: any, first?: (f: FileItem) => Promise<unknown> | null): PanelAdderTarget['files'] {
+  const project = props?.project as { id: string; name: string } | undefined;
+  if (!project) return null;
+  return {
+    // A note is not a panel on a project page (D72): the project's ✎ Notes is.
+    accepts: (t) => !t.fixed && t.type !== 'note',
+    has: (f) => f.project_id === project.id,
+    add: async (f) => {
+      try {
+        const { folder } = await get<{ folder: { id: string } | null }>(`/files?project=${encodeURIComponent(project.id)}&limit=1`);
+        if (!folder) return;
+        await first?.(f);
+        await post('/files/move', { items: [{ type: f.type, id: f.id }], folder_id: folder.id });
+        version.value++;
+        done(`${f.name} is in ${project.name}’s folder, so it shows on this page.`);
+      } catch (err) {
+        say(`Not saved: ${(err as Error).message}`, 'error');
+      }
+    },
+    hint: `It goes in ${project.name}’s folder and shows on this page.`,
+  };
+}
+
 /** Add panel on a page's own grid: Today (the All pill, or Today without pills) or project pages. */
 export function pageTarget(place: string, all: PanelDef<any>[], props: any): PanelAdderTarget {
+  const onProject = isProject(place);
   const removed = new Set(layoutNow(place).grid?.removed ?? []);
   const addPanel = async (p: PanelDef<any>) => {
     const g = layoutNow(place).grid ?? { items: {}, removed: [] };
     const ok = await saveLayout(place, { grid: { ...g, removed: g.removed.filter((x) => x !== p.id) } }, () => post(`/layout/${place}/add`, { panel: p.id }));
     if (!ok) return;
-    done(`${titleOf(p)} is back${place === 'project' ? ' on project pages' : ' on Today'}.`);
+    done(`${titleOf(p)} is back${onProject ? ' on project pages' : ' on Today'}.`);
     reveal(p.id);
   };
   const panels = featurePanels(all).filter((p) => removed.has(p.id));
-  if (place === 'project') {
-    const project = props?.project as { id: string; name: string } | undefined;
-    return {
-      where: 'project pages',
-      panels,
-      addPanel,
-      files: project
-        ? {
-            // A note is not a panel on a project page (D72): the project's ✎ Notes is.
-            accepts: (t) => !t.fixed && t.type !== 'note',
-            has: (f) => f.project_id === project.id,
-            add: async (f) => {
-              // The folder decides the project (D31): moving it into the project's folder files it here.
-              try {
-                const { folder } = await get<{ folder: { id: string } | null }>(`/files?project=${encodeURIComponent(project.id)}&limit=1`);
-                if (!folder) return;
-                await post('/files/move', {
-                  items: [{ type: f.type, id: f.id }],
-                  folder_id: folder.id,
-                });
-                version.value++;
-                done(`${f.name} is in ${project.name}’s folder, so it shows on this page.`);
-              } catch (err) {
-                say(`Not saved: ${(err as Error).message}`, 'error');
-              }
-            },
-            hint: `It goes in ${project.name}’s folder and shows on this page.`,
-          }
-        : null,
-    };
-  }
+  if (onProject) return { where: 'project pages', panels, addPanel, files: filesOfProject(props) };
   return withFocus(place, all, {
     where: 'Today',
     panels,

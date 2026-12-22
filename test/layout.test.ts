@@ -136,7 +136,7 @@ describe('Today pills', () => {
     expect(await bad([pill(), pill()])).toContain('Two pills');
     expect(await bad([pill({ id: 'has space' })])).toContain('no valid id');
     expect(await bad([pill({ panels: ['ok', 'not ok'] })])).toContain('not a panel id');
-    expect(await bad([pill({ panels: Array.from({ length: 41 }, (_, i) => `p${i}`) })])).toContain('at most 40');
+    expect(await bad([pill({ panels: Array.from({ length: 201 }, (_, i) => `p${i}`) })])).toContain('at most 200');
     expect(await bad(Array.from({ length: 13 }, (_, i) => pill({ id: `p${i}` })))).toContain('At most 12');
     expect(await bad('nope')).toContain('list');
   });

@@ -21,6 +21,7 @@ import { AddFeature } from './AddFeature';
 import { AddPanelButton, isFilePanel, pageTarget, removeFilePanel } from './adding';
 import { GridScope, type GridStore } from './scope';
 import { FreeBoard } from './free';
+import { isProject } from './members';
 import { Stack } from './stack';
 import { COLS, DESKTOP, layoutNow, saveGrid, saveLayout, titleOf, useLayout, useMedia, type Grid as GridData, type Pos } from './store';
 
@@ -122,27 +123,33 @@ export function GridLayout({ place, props, panels }: PanelLayoutProps) {
   const free = useFlag('free-panels');
   const removed = new Set(scope ? [] : (data?.grid?.removed ?? []));
   const shown = panels.filter((p) => p.fixed || p.alwaysShown || !removed.has(p.id));
-  const store: GridStore = scope ?? {
+  const store: GridStore = scope ?? pageStore(place, panels, props, data?.grid ?? null, adder);
+  if (free) return <FreeBoard key={store.key} place={place} props={props} panels={shown} all={panels} store={store} />;
+  if (!desktop && !store.grid) return <Stack key={store.key} place={place} props={props} panels={shown} all={panels} store={store} own={!scope} />;
+  return <Grid key={store.key} place={place} props={props} panels={shown} all={panels} store={store} own={!scope} />;
+}
+
+/** A page's own grid (Today's All pill, a page without pills, project pages). */
+export function pageStore(place: string, panels: PanelDef<any>[], props: any, saved: GridData | null, adder: boolean): GridStore {
+  const project = isProject(place);
+  return {
     key: place,
-    label: place === 'project' ? 'every project page' : 'Today',
-    saved: data?.grid ?? null,
+    label: project ? (place === 'project' ? 'every project page' : 'this project’s page') : 'Today',
+    saved,
     read: () => layoutNow(place).grid,
     save: (g) => saveGrid(place, g),
     remove: (p, base) => (adder && place === 'today' && isFilePanel(p) ? removeFilePanel(place, p) : removeFromPage(place, p, base)),
-    removeLabel: place === 'project' ? 'Remove from project pages' : 'Remove from Today',
+    removeLabel: project ? 'Remove from project pages' : 'Remove from Today',
     add: () => {},
     addLabel: adder ? 'Add panel…' : 'Add panels…',
     target: pageTarget(place, panels, props),
     reset: () => resetPage(place),
     resetLabel: 'Reset this page’s layout',
   };
-  if (free) return <FreeBoard key={store.key} place={place} props={props} panels={shown} all={panels} store={store} />;
-  if (!desktop && !store.grid) return <Stack key={store.key} place={place} props={props} panels={shown} all={panels} store={store} own={!scope} />;
-  return <Grid key={store.key} place={place} props={props} panels={shown} all={panels} store={store} own={!scope} />;
 }
 
 /** Remove on a page's own grid: a note or list leaves Today; another panel is stored in `removed`. */
-function removeFromPage(place: string, p: PanelDef<any>, base?: GridData) {
+export function removeFromPage(place: string, p: PanelDef<any>, base?: GridData) {
   if (p.onRemove) return p.onRemove();
   const g = base ?? layoutNow(place).grid ?? { items: {}, removed: [] };
   saveGrid(place, { ...g, removed: [...g.removed.filter((x) => x !== p.id), p.id] }).then(

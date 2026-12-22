@@ -3,6 +3,9 @@ const browser = await launch();
 const { post, put, get } = await apiCtx(browser);
 // The checks click through Today's pills on a computer, which are off by default (flag desktop-pills).
 await put('/features/desktop-pills', { enabled: true });
+// Sections (D90) take the place of that row; sections.mjs turns these two on for its own checks.
+await put('/features/desktop-sections', { enabled: false });
+await put('/features/project-pills', { enabled: false });
 const cat = await post('/categories', { label: 'Coding', color: 'blue' });
 const p1 = await post('/projects', { name: 'Focus Tracker v2', category_id: cat.id });
 const p2 = await post('/projects', { name: 'Garden shed' });

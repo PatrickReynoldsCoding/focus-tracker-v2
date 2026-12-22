@@ -28,8 +28,8 @@ export const GLOBAL_SETTINGS = ['timezone', 'default_mode', 'profiles.follow_ope
 export const PER_PROFILE_SETTINGS = ['features', 'notify', 'session.length', 'links.types'] as const;
 
 /** A profile's own state or data, not a preference: never copied to a new profile. The usual
- *  rotation names categories, which are the other profile's data. */
-const NOT_COPIED = /^(session\.current$|pomodoro\.current$|nottoday$|focus\.|rotation\.|week\.|next\.)/;
+ *  rotation names categories, and a project’s own pills a project: the other profile's data. */
+const NOT_COPIED = /^(session\.current$|pomodoro\.current$|nottoday$|focus\.|rotation\.|week\.|next\.|layout\.project-)/;
 
 /** Tables with a `mode` column that are not entities, cleared when a profile is purged. */
 const OTHER_MODE_TABLES = ['settings', 'undo'];

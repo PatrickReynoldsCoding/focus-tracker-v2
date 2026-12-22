@@ -19,17 +19,19 @@ import type { Module } from '../core/registry';
 import { setSettingWithUndo } from '../core/store';
 import { DESKTOP_USUAL, FLAG as DESKTOP_FLAG, readDesktopPanels, saveDesktopPanels } from './desktop';
 import { fileSources } from './files';
-import { cleanPills, PANEL_ID, PILL_PANELS_MAX, pillId, readLayout, savePills, type Grid, type Pill } from './layout';
+import { cleanPills, isProjectPage, page as pageKey, PANEL_ID, PILL_PANELS_MAX, pillId, pillsFlag, readLayout, savePills, type Grid, type Pill } from './layout';
 
 export const FLAG = 'add-panel';
 const PAGES = ['today', 'project', 'desktop'] as const;
-type Page = (typeof PAGES)[number];
+/** One of PAGES, or one project's own page ('project-<id>', D90). */
+type Page = string;
 
-type Target = { page: Page; panel?: string; file?: { type: string; id: string }; pill?: string; pills?: unknown };
+/** off: a panel leaving a pill leaves the page too, when no other pill names it (sections and project pages). */
+type Target = { page: Page; panel?: string; file?: { type: string; id: string }; pill?: string; pills?: unknown; off?: boolean };
 
 function pageOf(raw: string): Page {
-  if (!(PAGES as readonly string[]).includes(raw)) throw bad('Panels can be added to today, project or desktop pages');
-  return raw as Page;
+  if (!(PAGES as readonly string[]).includes(raw) && !isProjectPage(raw)) throw bad('Panels can be added to today, project or desktop pages');
+  return pageKey(raw);
 }
 
 async function activeTodaySources(ctx: Ctx): Promise<FileSource[]> {
@@ -66,10 +68,9 @@ export async function addPanel(ctx: Ctx, t: Target) {
   const { panel, file } = await resolve(ctx, t);
   if (page === 'desktop') return addToDesktop(ctx, t, panel, file);
   const layout = await readLayout(ctx, page);
-  if (page === 'project') {
+  if (isProjectPage(page)) {
     // A linked list's panel id (list-<id>) may come back as a panel; only adding a file is refused.
     if (t.file) throw bad('A file goes on a project by moving it into the project’s folder (Files, or move_files).');
-    if (t.pill) throw bad('Project pages have no pills');
   }
   if (file && page === 'today') await file.source.today!.set(ctx, file.id, true);
   // Today's focus card is pinned above the pills, so it is never in a pill or removed from the grid: only
@@ -84,12 +85,12 @@ export async function addPanel(ctx: Ctx, t: Target) {
   }
   let pills: Pill[] | null = null;
   if (t.pill) {
-    await requireFeature(ctx, 'today-pills');
+    await requireFeature(ctx, pillsFlag(page));
     const id = pillId(t.pill);
     const base = layout.pills ?? (t.pills != null ? cleanPills({ pills: t.pills }) : null);
     if (!base) {
       // No pills saved: the app works them out, and a note, list or whiteboard on Today is in its usual Notes pill.
-      if (!file) throw bad('Today has no saved pills yet (the app shows its usual ones). Save them with set_today_pills first, or leave out pill.');
+      if (!file) throw bad('The page has no saved pills yet (the app shows its usual ones). Save them with set_today_pills first, or leave out pill.');
     } else {
       const pill = base.find((p) => p.id === id);
       if (!pill) throw bad(`No pill with id ${id}`);
@@ -99,8 +100,9 @@ export async function addPanel(ctx: Ctx, t: Target) {
         await savePills(ctx, page, pills);
       } else if (!layout.pills) await savePills(ctx, page, (pills = base));
     }
-  } else if (layout.grid?.removed.includes(panel)) {
-    // On the page's own grid (Today's All pill, Today without pills, project pages): bring it back.
+  }
+  if (layout.grid?.removed.includes(panel)) {
+    // Taken off the page before: it is back, on the page's own grid too (the All pill, a page without pills).
     await saveGridUndoable(ctx, page, { ...layout.grid, removed: layout.grid.removed.filter((x) => x !== panel) });
   }
   return { page, panel, pill: t.pill ?? null, file: file ? { type: file.source.type, id: file.id, on_today: page === 'today' } : null };
@@ -118,16 +120,38 @@ export async function removePanel(ctx: Ctx, t: Target) {
     return { page, panel, file: { type: file.source.type, id: file.id, on_today: false } };
   }
   if (t.pill) {
-    await requireFeature(ctx, 'today-pills');
+    await requireFeature(ctx, pillsFlag(page));
     const id = pillId(t.pill);
-    if (!layout.pills) throw bad('Today has no saved pills yet');
-    if (!layout.pills.some((p) => p.id === id)) throw bad(`No pill with id ${id}`);
-    await savePills(ctx, page, layout.pills.map((p) => (p.id === id ? { ...p, panels: p.panels.filter((x) => x !== panel) } : p)));
-    return { page, panel, pill: id };
+    // With none saved the app works its pills out from what is on the page, so taking it off the page is enough.
+    if (!layout.pills && !t.off) throw bad('The page has no saved pills yet');
+    if (layout.pills) {
+      if (!layout.pills.some((p) => p.id === id)) throw bad(`No pill with id ${id}`);
+      const left = layout.pills.map((p) => (p.id === id ? { ...p, panels: p.panels.filter((x) => x !== panel) } : p));
+      await savePills(ctx, page, left);
+      if (!t.off || left.some((p) => p.panels.includes(panel))) return { page, panel, pill: id };
+    }
   }
   const g = layout.grid ?? { items: {}, removed: [] };
   if (!g.removed.includes(panel)) await saveGridUndoable(ctx, page, { ...g, removed: [...g.removed, panel] });
   return { page, panel };
+}
+
+/** Delete a pill and keep what was in it: a file shown only there goes on Today, so it is in All (and in
+ *  the computer's last section). One undo step. */
+export async function deletePill(ctx: Ctx, page: Page, pill: string, shown: unknown) {
+  await requireFeature(ctx, pillsFlag(page));
+  const base = (await readLayout(ctx, page)).pills ?? (shown != null ? cleanPills({ pills: shown }) : null);
+  const gone = base?.find((p) => p.id === pillId(pill));
+  if (!base || !gone) throw bad(`No pill with id ${pill}`);
+  const pills = base.filter((p) => p !== gone);
+  if (page === 'today')
+    for (const panel of gone.panels) {
+      if (pills.some((p) => p.panels.includes(panel))) continue;
+      const { file } = await resolve(ctx, { page, panel });
+      if (file) await file.source.today!.set(ctx, file.id, true);
+    }
+  await savePills(ctx, page, pills);
+  return pills;
 }
 
 type Resolved = Awaited<ReturnType<typeof resolve>>['file'];
@@ -155,6 +179,7 @@ const body = z.object({
   file: z.object({ type: z.string(), id: z.string() }).optional(),
   pill: z.string().nullable().optional(),
   pills: z.array(z.unknown()).nullable().optional(),
+  off: z.boolean().optional(),
 });
 
 export const addPanelModule: Module = {
@@ -182,14 +207,20 @@ export const addPanelModule: Module = {
       await requireFeature(ctx, FLAG);
       const b = body.parse(await c.req.json());
       ctx.label = 'remove a panel';
-      return c.json(await removePanel(ctx, { page: pageOf(c.req.param('page')), panel: b.panel, file: b.file, pill: b.pill ?? undefined }));
+      return c.json(await removePanel(ctx, { page: pageOf(c.req.param('page')), panel: b.panel, file: b.file, pill: b.pill ?? undefined, off: b.off }));
+    });
+    api.post('/layout/:page/pills/:pill/delete', async (c) => {
+      const ctx = c.get('ctx');
+      const b = z.object({ pills: z.array(z.unknown()).nullable().optional() }).parse(await c.req.json());
+      ctx.label = 'delete a pill';
+      return c.json(await deletePill(ctx, pageOf(c.req.param('page')), c.req.param('pill'), b.pills));
     });
   },
   tools: [
     {
       name: 'add_panel',
       description:
-        'Add a panel to Today, to one of Today’s pills (pill: an id from get_today_pills), back onto project pages, or to the Desktop page (page "desktop": its own panels, a file put there is not put on Today). Give a panel id (feature panels such as today-list, habits, neglected; see get_today_pills) or a file (file_type and file_id from list_files: a note, list, to-do list, whiteboard or a project’s notes); on Today or in a pill a file is put on Today. ' +
+        'Add a panel to Today, to a pill of Today or of project pages (pill: an id from get_today_pills), back onto project pages, or to the Desktop page (page "desktop": its own panels, a file put there is not put on Today). Give a panel id (feature panels such as today-list, habits, neglected; see get_today_pills) or a file (file_type and file_id from list_files: a note, list, to-do list, whiteboard or a project’s notes); on Today or in a pill a file is put on Today. ' +
         'With no pills saved, a file on Today shows in the usual Notes pill, so leave out pill. A file goes on a project by moving it into the project’s folder (move_files) instead. Can be undone.',
       feature: FLAG,
       input: z.object({
@@ -207,7 +238,7 @@ export const addPanelModule: Module = {
     {
       name: 'remove_panel',
       description:
-        'Take a panel off Today, out of one of Today’s pills, off project pages, or off the Desktop page (page "desktop": only off the Desktop). On Today a file (file_type and file_id, or its panel id such as list-<id>, wb-<id>, pnote-<project id>) leaves Today and every pill. Another panel leaves the pill given, else the page (Add panel brings it back). Can be undone.',
+        'Take a panel off Today, out of a pill of Today or of project pages, off project pages, or off the Desktop page (page "desktop": only off the Desktop). On Today a file (file_type and file_id, or its panel id such as list-<id>, wb-<id>, pnote-<project id>) leaves Today and every pill. Another panel leaves the pill given, else the page (Add panel brings it back). Can be undone.',
       feature: FLAG,
       input: z.object({
         page: z.enum(PAGES).default('today'),

@@ -11,9 +11,13 @@ import { OwnValue, scopedChange, ScopeChoice, useScopeStates } from '../../core/
 import { Dialog } from '../../core/ui';
 import { groupByKind, useAddable } from './AddFeature';
 import { readingOrder } from './grid';
-import { layoutNow, MAX_PILLS, newPill, PILL_ICONS, PILL_NAME_MAX, PINNED, saveLayout, savePillGrid, savePills, saveView, titleOf, type Pill, type View } from './store';
+import { isProject, LINKED } from './members';
+import { deletePill, layoutNow, MAX_PILLS, newPill, PILL_ICONS, PILL_NAME_MAX, PINNED, saveLayout, savePillGrid, savePills, saveView, titleOf, type Pill, type View } from './store';
 
 type Option = { id: string; title: string; kind?: string; description?: string };
+
+/** What a pill holds by an id that is not on this page. */
+const AWAY = 'A list of another project';
 
 /** Everything a pill can hold: Today's panels (not the pinned focus card), then what could go on Today. */
 function usePillOptions(place: string, panels: PanelDef<any>[]) {
@@ -22,11 +26,13 @@ function usePillOptions(place: string, panels: PanelDef<any>[]) {
   const files = useFlag('add-panel');
   const loaded = useAddable(files ? '' : place);
   const offered = files ? [] : loaded;
+  const project = isProject(place);
   const options: Option[] = [
+    ...(project ? [{ id: LINKED, title: 'Linked lists (each project’s own)', description: 'Every list linked to the project on screen that is in no other pill' }] : []),
     ...panels.filter((p) => !p.fixed && p.id !== PINNED).map((p) => ({ id: p.id, title: titleOf(p), kind: p.kind, description: p.description })),
     ...(offered ?? []).filter((a) => !panels.some((p) => p.id === a.id)),
   ];
-  const nameOf = (id: string) => options.find((o) => o.id === id)?.title ?? lookupPanel(place, id, flags)?.title ?? 'Panel';
+  const nameOf = (id: string) => options.find((o) => o.id === id)?.title ?? (project && id.startsWith('list-') ? AWAY : lookupPanel(place, id, flags)?.title) ?? 'Panel';
   return { options, nameOf, loading: offered === null, files };
 }
 
@@ -46,6 +52,8 @@ async function savePill(place: string, pills: Pill[], p: Pill, isNew: boolean): 
 /** The sheet that makes or changes one pill, on its own (from the pill row) or over Today settings. */
 export function PillSheet({
   place,
+  page = place,
+  noun = 'pill',
   panels,
   pills,
   start,
@@ -54,6 +62,10 @@ export function PillSheet({
   onDone,
 }: {
   place: string;
+  /** Where the pills are kept, when not under `place` (a project's own pills). */
+  page?: string;
+  /** What a pill is called here: a computer shows them as sections. */
+  noun?: string;
   panels: PanelDef<any>[];
   pills: Pill[];
   start: Pill;
@@ -63,7 +75,7 @@ export function PillSheet({
   onDone: (undoable: string | null, show?: string) => void;
 }) {
   const { options, nameOf, loading, files } = usePillOptions(place, panels);
-  const grid = layoutNow(place).grids[start.id];
+  const grid = layoutNow(page).grids[start.id];
   const ordered = grid ? readingOrder(start.panels, grid) : start.panels;
   // An old id a newer panel replaces (PanelDef.replaces) is edited as that panel.
   const ids = ordered.map((id) => standIn(panels, id)?.id ?? id).filter((id, i, all) => all.indexOf(id) === i);
@@ -71,6 +83,7 @@ export function PillSheet({
   return (
     <PillEditor
       start={first}
+      noun={noun}
       isNew={isNew}
       options={options}
       fileHint={files}
@@ -79,27 +92,30 @@ export function PillSheet({
       onClose={onClose}
       onSave={async (p) => {
         onDone(null, isNew ? p.id : undefined);
-        await savePill(place, pills, p, isNew);
+        await savePill(page, pills, p, isNew);
       }}
       onDelete={
         isNew
           ? undefined
           : async () => {
-              const ok = await savePills(place, pills.filter((x) => x.id !== start.id));
-              onDone(ok ? `Pill “${start.name}” deleted` : null);
+              const ok = await deletePill(page, pills, start, (id) => !!standIn(panels, id));
+              onDone(ok ? `${cap(noun)} “${start.name}” deleted` : null);
             }
       }
     />
   );
 }
 
-export function TodaySettings({ place, panels, pills, saved, view, plain, onClose }: { plain?: boolean; place: string; panels: PanelDef<any>[]; pills: Pill[]; saved: boolean; view: View; onClose: () => void }) {
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function TodaySettings({ place, page = place, noun = 'pill', project, panels, pills, saved, view, plain, onClose }: { plain?: boolean; page?: string; noun?: string; project?: { name: string; own: boolean; setOwn: (own: boolean) => void }; place: string; panels: PanelDef<any>[]; pills: Pill[]; saved: boolean; view: View; onClose: () => void }) {
   const [editing, setEditing] = useState<{ pill: Pill; isNew: boolean } | null>(null);
   const { nameOf } = usePillOptions(place, panels);
   // Today's view switches can go to this profile or to every profile (D46); the pills stay this profile's.
   const { states, of, reload } = useScopeStates();
   const VIEW = 'today-view';
   const setView = async (change: View) => {
+    if (project) return saveView(place, change);
     const sent = await scopedChange(VIEW, Object.keys(change).map((k) => `${VIEW}.${k}`), states, (scope) => saveView(place, change, scope));
     if (sent !== false) reload();
     return sent;
@@ -108,8 +124,8 @@ export function TodaySettings({ place, panels, pills, saved, view, plain, onClos
 
   // The sheet sits above the page's messages, so what can be undone is said here, with its Undo.
   const [notice, setNotice] = useState<string | null>(null);
-  const save = (list: Pill[], done?: string) => savePills(place, list).then((ok) => setNotice(ok && done ? done : null));
-  const reset = () => saveLayout(place, { pills: null }, () => del(`/layout/${place}/pills`)).then((ok) => setNotice(ok ? 'Pills are back to the usual ones.' : null));
+  const save = (list: Pill[], done?: string) => savePills(page, list).then((ok) => setNotice(ok && done ? done : null));
+  const reset = () => saveLayout(page, { pills: null }, () => del(`/layout/${page}/pills`)).then((ok) => setNotice(ok ? `${cap(noun)}s are back to the usual ones.` : null));
   const moveBy = (i: number, d: -1 | 1) => {
     const j = i + d;
     if (j < 0 || j >= pills.length) return;
@@ -142,17 +158,30 @@ export function TodaySettings({ place, panels, pills, saved, view, plain, onClos
   };
 
   return (
-    <Dialog title="Today settings" onClose={onClose} wide>
+    <Dialog title={project ? 'Project page settings' : 'Today settings'} onClose={onClose} wide>
       <div class="pl-settings">
         {plain ? (
           <section>
             <h3>Pills</h3>
-            <p class="muted small">This computer shows every panel on one page, with no pills. Pills are for the phone, which follows Settings → Features → Today pills. To see them here too, turn on Settings → Features → Today pills on a computer; Edit pill, + New pill and this list of pills then appear.</p>
+            <p class="muted small">This computer shows every panel on one page, with no pills. Pills are for the phone. To see them here too, turn on Settings → Features → Sections on a computer.</p>
           </section>
         ) : (
         <section>
-          <h3>Pills</h3>
-          <p class="muted small">Each pill is a tab of Today with the panels you put in it, the same on every device. On a computer each pill has its own layout: drag a panel by its title, resize it from its corner, ⋯ for more. On a phone its panels stack: press and hold one to move it, change its height or remove it, and swipe on them to go to the next pill.</p>
+          <h3>{cap(noun)}s</h3>
+          {project && (
+            <div class="pl-seg" role="radiogroup" aria-label={`${cap(noun)}s are for`}>
+              {([false, true] as const).map((own) => (
+                <button key={String(own)} role="radio" aria-checked={project.own === own} class={project.own === own ? 'on' : ''} onClick={() => project.setOwn(own)}>
+                  {own ? 'Only this project' : 'All projects'}
+                </button>
+              ))}
+            </div>
+          )}
+          {noun === 'section' ? (
+            <p class="muted small">Your phone shows each section as a pill, and the two always match. Hold a panel’s edge to arrange; drag it into another section to move it there.</p>
+          ) : (
+          <p class="muted small">Each pill is a tab with the panels you put in it, the same on every device. On a computer each pill is a section of the page. On a phone its panels stack: press and hold one to move it, change its height or remove it, and swipe on them to go to the next pill.</p>
+          )}
           <ul class="pl-cards">
             {pills.map((pill, i) => (
               <li key={pill.id} class="pl-card">
@@ -203,16 +232,16 @@ export function TodaySettings({ place, panels, pills, saved, view, plain, onClos
           )}
           <div class="row">
             <button class="primary" disabled={full} onClick={() => setEditing({ pill: newPill(), isNew: true })}>
-              + New pill
+              + New {noun}
             </button>
-            {saved && (
+            {saved && !project?.own && (
               <button class="ghost" onClick={reset}>
-                Back to the usual pills
+                Back to the usual {noun}s
               </button>
             )}
           </div>
-          {full && <span class="muted small">At most {MAX_PILLS} pills.</span>}
-          {sw('pillAll', 'Show the All pill', 'at the end: every panel on Today, so nothing is out of reach')}
+          {full && <span class="muted small">At most {MAX_PILLS} {noun}s.</span>}
+          {noun === 'pill' && sw('pillAll', 'Show the All pill', 'at the end: every panel on the page, so nothing is out of reach')}
         </section>
         )}
 
@@ -223,6 +252,7 @@ export function TodaySettings({ place, panels, pills, saved, view, plain, onClos
           </section>
         )}
 
+        {!project && (
         <section>
           <h3>
             Focus card
@@ -242,23 +272,26 @@ export function TodaySettings({ place, panels, pills, saved, view, plain, onClos
             ))}
           </div>
           <p class="muted small">
-            {plain ? 'Above the panels' : 'Above the pills'}, on every device.{' '}
+            {plain ? 'Above the panels' : `Above the ${noun}s`}, on every device.{' '}
             {card === 'compact' ? 'The project and its session; More shows the rest.' : card === 'full' ? 'The whole focus card.' : 'No focus card on Today. The corner timer still shows a running session.'}
           </p>
         </section>
+        )}
 
-        {!plain && (
+        {!plain && noun === 'pill' && (
         <section>
           <h3>Pill row</h3>
           {sw('pillCounts', 'Show counts on pills', 'such as to-dos still open')}
           {sw('pillSwipe', 'Swipe between pills', 'on a phone, on the panels; off: a swipe there changes tab')}
-          {sw('pillLast', 'Open on the pill I used last', 'off: the first pill')}
+          {!project && sw('pillLast', 'Open on the pill I used last', 'off: the first pill')}
         </section>
         )}
       </div>
       {editing && (
         <PillSheet
           place={place}
+          page={page}
+          noun={noun}
           panels={panels}
           pills={pills}
           start={editing.pill}
@@ -275,6 +308,7 @@ export function TodaySettings({ place, panels, pills, saved, view, plain, onClos
 }
 
 function PillEditor({
+  noun,
   start,
   isNew,
   options,
@@ -285,6 +319,7 @@ function PillEditor({
   onSave,
   onDelete,
 }: {
+  noun: string;
   fileHint?: boolean;
   start: Pill;
   isNew: boolean;
@@ -307,11 +342,11 @@ function PillEditor({
   };
   const free = options.filter((o) => !list.includes(o.id));
   const done = () => {
-    const n = name.trim() || (list[0] ? nameOf(list[0]) : 'New pill');
+    const n = name.trim() || (list[0] ? nameOf(list[0]) : `New ${noun}`);
     onSave({ ...start, name: [...n].slice(0, PILL_NAME_MAX).join(''), icon, panels: list });
   };
   return (
-    <Dialog title={isNew ? 'New pill' : `Edit “${start.name}”`} onClose={onClose} wide>
+    <Dialog title={isNew ? `New ${noun}` : `Edit “${start.name}”`} onClose={onClose} wide>
       <form
         class="pl-editor"
         onSubmit={(e) => {
@@ -321,7 +356,7 @@ function PillEditor({
       >
         <label>
           Name
-          <input value={name} maxLength={PILL_NAME_MAX} placeholder={list[0] ? nameOf(list[0]) : 'New pill'} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <input value={name} maxLength={PILL_NAME_MAX} placeholder={list[0] ? nameOf(list[0]) : `New ${noun}`} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
         </label>
         <fieldset class="pl-icons">
           <legend>Icon</legend>
@@ -333,7 +368,7 @@ function PillEditor({
             ))}
           </div>
         </fieldset>
-        <h3>In this pill, top to bottom</h3>
+        <h3>In this {noun}, top to bottom</h3>
         {list.length ? (
           <ul class="pl-in">
             {list.map((id, i) => (
@@ -370,17 +405,17 @@ function PillEditor({
           </div>
         ))}
         {loading && <p class="muted small">Loading notes, lists and whiteboards…</p>}
-        {fileHint && <p class="muted small">Other notes, lists and whiteboards: + Add panel on the pill, then Add file.</p>}
+        {fileHint && <p class="muted small">Other notes, lists and whiteboards: + Add panel on the {noun}, then Add file.</p>}
         <div class="row pl-editor-foot">
           <button class="primary" type="submit">
-            {isNew ? 'Add pill' : 'Save'}
+            {isNew ? `Add ${noun}` : 'Save'}
           </button>
           <button type="button" class="ghost" onClick={onClose}>
             Cancel
           </button>
           {onDelete && (
             <button type="button" class="ghost danger" onClick={onDelete}>
-              Delete pill
+              Delete {noun}
             </button>
           )}
         </div>

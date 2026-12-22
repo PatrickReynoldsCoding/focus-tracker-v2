@@ -27,7 +27,7 @@ import { contentHeights, savedRows, saveRows, type Rows } from './fit';
 import { places, sortedIds } from './grid';
 import { reflow } from './reflow';
 import { applyTitle, ownTitle } from './rename';
-import type { GridStore } from './scope';
+import type { Carried, GridStore } from './scope';
 import { COLS, PHONE, titleOf, useMedia, type Cell, type Grid, type PanelPrefs } from './store';
 
 /** Row height and the space between panels, in px. */
@@ -39,7 +39,7 @@ const MIN = { cells: { w: 2, h: 2 }, phone: { w: 1, h: 2 } };
 const HOLD_MS = 450;
 const SLOP = 10;
 /** While arranging, a tap on anything but these finishes. */
-const ARRANGING_UI = '.fr-item, .fr-bar, dialog, .toast, .files-menu';
+const ARRANGING_UI = '.fr-item, .fr-bar, .sec-head, dialog, .toast, .files-menu';
 /** The rows a panel that grows (D84) is drawn: all its content, unless it fills any height or is not measured yet. */
 const grownRows = (needs: number | undefined) => (needs !== undefined && needs < FILLS ? needs : undefined);
 /** A panel with no saved place: as tall as its content, at most this many rows. */
@@ -136,6 +136,8 @@ type Act = {
   scroll0: number;
   base: Places;
   next: Places;
+  /** Held over another section, which takes the panel when let go. */
+  away?: boolean;
 };
 
 export function FreeBoard({ place, props, panels, all, store }: { place: string; props: any; panels: PanelDef<any>[]; all: PanelDef<any>[]; store: GridStore }) {
@@ -143,7 +145,10 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
   const kind: Kind = phone ? 'phone' : 'cells';
   const cols = phone ? PHONE_COLS : COLS;
   const Adder = usePanelAdder();
-  const [arranging, setArranging] = useState(false);
+  const link = store.section;
+  const [alone, setAlone] = useState(false);
+  const arranging = link ? link.arranging : alone;
+  const setArranging = link ? link.setArranging : setAlone;
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<{ anchor: HTMLElement; p: PanelDef<any> } | null>(null);
   const [settingsOf, setSettingsOf] = useState<{ p: PanelDef<any>; ownName: string | null } | null>(null);
@@ -287,16 +292,42 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
     };
   }, [arranging]);
 
-  /** Save every drawn panel's place (a panel placed for the first time keeps where it showed), with the
+  /** The grid with every drawn panel's place (a panel placed for the first time keeps where it showed), with the
    *  most each may take: its own as before, or the height just given to `sized`. */
-  const save = (drawnAt: Places, sized?: string) => {
-    const next = reflow(drawnAt, (id) => Math.max(1, own[id] && id !== sized ? most[id].h : drawnAt[id].h));
+  const gridWith = (drawnAt: Places, sized?: string): Grid => {
+    const next = reflow(drawnAt, (id) => Math.max(1, own[id] && most[id] && id !== sized ? most[id].h : drawnAt[id].h));
     const g: Grid = { ...(store.read() ?? { items: {}, removed: [] }) };
     g[kind] = { ...((kind === 'phone' ? g.phone : g.cells) ?? {}), ...next };
     // Given a height by hand, a panel keeps it (and scrolls) instead of growing.
     if (sized && g.panels?.[sized]?.grow !== false) g.panels = { ...g.panels, [sized]: { ...g.panels?.[sized], grow: false } };
-    store.save(g);
+    return g;
   };
+  /** Save it. */
+  const save = (drawnAt: Places, sized?: string) => void store.save(gridWith(drawnAt, sized));
+
+  // A panel dropped here from another section lands under the pointer; what it lands on moves down.
+  const receive = (p: Carried): Grid => {
+    const b = box.current!.getBoundingClientRect();
+    const w = Math.min(cols, p.w);
+    const last = Math.max(0, ...Object.values(base).map((c) => c.y + c.h));
+    const at = { x: Math.max(0, Math.min(cols - w, Math.round((p.cx - b.left - p.gx) / colW))), y: Math.max(0, Math.min(last, Math.round((p.cy - b.top - p.gy) / ROW))), w, h: p.h };
+    const others = { ...base };
+    delete others[p.id];
+    const g = gridWith(settle(others, p.id, at));
+    const panels = { ...g.panels };
+    delete panels[p.id];
+    if (p.prefs) panels[p.id] = p.prefs;
+    return { ...g, panels };
+  };
+  useLayoutEffect(() => {
+    if (link) link.receiver.current = receive;
+  });
+  useEffect(
+    () => () => {
+      if (link) link.receiver.current = null;
+    },
+    [],
+  );
 
   /** Change a panel's settings here (D84); a panel with none left is left out. */
   const savePrefs = (id: string, next: PanelPrefs) => {
@@ -440,17 +471,22 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
   useEffect(() => {
     if (!act) return;
     let raf = 0;
-    const update = (cx: number, cy: number) =>
+    const update = (cx: number, cy: number) => {
+      const away = act.kind === 'move' && !!link?.over({ cx, cy, id: act.id });
       setAct((a) => {
         if (!a) return a;
-        const moved = { ...a, cx, cy };
+        const moved = { ...a, cx, cy, away };
+        if (away) return { ...moved, next: a.base };
         return { ...moved, next: settle(a.base, a.id, targetOf(moved)) };
       });
+    };
     const move = (e: PointerEvent) => e.pointerId === act.pointer && update(e.clientX, e.clientY);
     const up = (e: PointerEvent) => {
       if (e.pointerId !== act.pointer) return;
       const a = now.current.act;
-      if (a) saveNow.current(a.next, a.next[a.id].h !== a.base[a.id].h ? a.id : undefined);
+      link?.over(null);
+      const carried = a?.kind === 'move' && a.away && e.type === 'pointerup' ? { id: a.id, w: a.base[a.id].w, h: Math.max(1, most[a.id]?.h ?? a.base[a.id].h), prefs: prefs[a.id], cx: a.cx, cy: a.cy, gx: a.gx, gy: a.gy } : null;
+      if (carried ? !link!.drop(carried) : a && !a.away) if (a) saveNow.current(a.next, a.next[a.id].h !== a.base[a.id].h ? a.id : undefined);
       setAct(null);
     };
     const block = (e: TouchEvent) => e.preventDefault();
@@ -536,8 +572,8 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
   // Room to drop below the last panel while arranging (the panel being moved does not count, so the
   // page does not grow under the finger).
   const settled = act?.kind === 'move' ? Object.entries(act.next).filter(([k]) => k !== act.id).map(([, c]) => c) : Object.values(shown);
-  const rows = Math.max(0, ...settled.map((c) => c.y + c.h), act?.kind === 'move' ? act.next[act.id].y + act.next[act.id].h : 0) + (arranging ? 4 : 0);
-  const ghost = act ? px(act.next[act.id]) : null;
+  const rows = Math.max(0, ...settled.map((c) => c.y + c.h), act?.kind === 'move' ? act.next[act.id].y + act.next[act.id].h : 0) + (arranging ? (link ? 1 : 4) : 0);
+  const ghost = act && !act.away ? px(act.next[act.id]) : null;
   const calm = isEink();
 
   return (
@@ -545,7 +581,7 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
       {top.map((p) => (
         <Slot key={p.id} node={p.render(props)} />
       ))}
-      {!drawn.length && (
+      {!drawn.length && !link && (
         <div class="card lg-none">
           <p class="muted">No panels here.</p>
           <div class="row">
@@ -618,11 +654,11 @@ export function FreeBoard({ place, props, panels, all, store }: { place: string;
             );
           })}
       </div>
-      {Adder && store.target && drawn.length > 0 && !arranging && <AddPanelButton onClick={addPanels} />}
+      {Adder && store.target && drawn.length > 0 && !arranging && !link && <AddPanelButton onClick={addPanels} />}
       {bottomFixed.map((p) => (
         <Slot key={p.id} node={p.render(props)} />
       ))}
-      {arranging && (
+      {arranging && !link && (
         <div class="fr-bar" role="toolbar" aria-label="Arranging panels">
           <span class="fr-bar-text muted small">Drag a panel anywhere; drag a side to size it. A panel shrinks to fit its content, up to the height you give it.</span>
           <button class="ghost small" onClick={addPanels}>

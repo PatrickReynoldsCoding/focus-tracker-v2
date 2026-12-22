@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Desktop sections</title>
+<style>/* Focus Tracker sections mockup */
+:root{--bg:#f6f5f1;--surface:#fff;--surface-2:#efede7;--fg:#1e1f1c;--muted:#6c6d66;--line:#e1dfd7;--accent:#2f5d50;--accent-fg:#fff;--accent-soft:#dfe9e4;--danger:#b3322a;--shadow:0 1px 2px rgb(0 0 0/.05),0 2px 8px rgb(0 0 0/.04);color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#151514;--surface:#1f1f1d;--surface-2:#2a2a27;--fg:#ebeae5;--muted:#9d9d95;--line:#34342f;--accent:#7fb8a5;--accent-fg:#0f1a16;--accent-soft:#23352f;--danger:#ff8a80;--shadow:none;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:5px 11px}
+button:focus-visible,[contenteditable]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-bottom:6px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;border-radius:0;padding:7px 13px;color:var(--muted);background:transparent}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--accent-soft);color:var(--fg);font-weight:600;box-shadow:inset 0 -3px 0 var(--accent)}
+.hint{color:var(--muted);margin:0 0 10px;font-size:13px}
+.stage{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.lab{font-size:12px;color:var(--muted);margin:0 0 4px}
+.dw{flex:1 1 560px;min-width:0}.pw{flex:0 0 250px}
+.desk{height:660px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:0 16px 18px;background:var(--bg);position:relative}
+.phone{width:250px;height:510px;overflow:auto;border:6px solid var(--surface-2);outline:1px solid var(--line);border-radius:26px;padding:12px 10px;background:var(--bg)}
+.top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0 10px}
+.top h1{font-size:20px;margin:0;flex:1 1 auto}
+.quiet{background:transparent;color:var(--muted);font-size:12.5px;padding:4px 9px}
+.focus{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:9px 13px;box-shadow:var(--shadow);margin-bottom:8px}
+.focus b{flex:1}
+.bar{display:flex;gap:6px;overflow-x:auto;padding:7px 2px;position:sticky;top:0;background:var(--bg);z-index:5;scrollbar-width:none}
+.pill{flex:none;border-radius:999px;padding:5px 12px;white-space:nowrap}
+.pill.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+.sec{margin-top:10px;border-radius:12px;scroll-margin-top:50px}
+.sh{display:flex;align-items:center;gap:8px;min-height:38px}
+.fold{border:0;background:transparent;display:flex;align-items:center;gap:8px;padding:5px 4px;font-weight:650;font-size:15px}
+.chev{display:inline-block;width:12px;color:var(--muted);transition:transform .15s}
+.sec.shut .chev{transform:rotate(-90deg)}
+.nm{border-radius:5px}
+.cnt{color:var(--muted);font-size:12.5px;white-space:nowrap}
+.rule{flex:1;height:1px;background:var(--line);min-width:10px}
+.sh{position:relative}.vB .tools{background:var(--surface-2);right:8px}
+.tools{position:absolute;right:0;background:var(--bg);padding-left:8px;display:flex;gap:2px;opacity:0;transition:opacity .12s}
+.sec:hover .tools,.sec:focus-within .tools{opacity:1}
+@media(hover:none){.tools{opacity:1}}
+.tools button{border:0;background:transparent;color:var(--muted);padding:4px 7px;font-size:12.5px;white-space:nowrap}
+.tools button:hover{background:var(--surface-2);color:var(--fg)}
+.tools .grip{cursor:grab;color:var(--muted);padding:4px 7px;font-size:12.5px;white-space:nowrap;user-select:none}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;padding:4px 0 6px}
+.shut .grid{display:none}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 13px;box-shadow:var(--shadow);cursor:grab;min-width:0}
+.panel h2{font-size:14px;margin:0 0 6px}
+.panel ul{list-style:none;margin:0;padding:0}
+.panel li{padding:4px 0;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.panel li:first-child{border:0}
+.box{width:14px;height:14px;border:1.5px solid var(--muted);border-radius:4px;flex:none}
+.box.y{background:var(--accent);border-color:var(--accent)}
+.dn{color:var(--muted);text-decoration:line-through}
+.panel p{margin:0;color:var(--muted)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cols>div{background:var(--surface-2);border-radius:9px;padding:7px}
+.cols b{font-size:12px;color:var(--muted)}
+.cols span{display:block;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:5px 8px;margin-top:5px}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center;font-size:12px}
+.wk span{background:var(--surface-2);border-radius:7px;padding:6px 0}.wk .on{background:var(--accent);color:var(--accent-fg)}
+.empty{grid-column:1/-1;border:1.5px dashed var(--line);border-radius:12px;padding:16px;text-align:center;color:var(--muted)}
+.rest .fold{color:var(--muted);font-weight:600}
+.drop{outline:2px dashed var(--accent);outline-offset:3px}
+.new{width:100%;margin-top:14px;border-style:dashed;background:transparent;color:var(--muted);padding:9px}
+/* B: boxes */
+.vB .sec{border:1px solid var(--line);background:var(--surface-2);overflow:hidden}
+.vB .sh{padding:2px 8px}.vB .rule{visibility:hidden}
+.vB .grid{padding:2px 12px 12px}.vB .panel{box-shadow:none}
+.vB .cols>div{background:var(--bg)}
+.phone .panel{cursor:default;margin-top:9px}.phone .cols{grid-template-columns:1fr}
+.phone h1{font-size:17px;margin:0 0 6px}.phone .bar{top:-12px}
+</style></head><body>
+<div class="ctl">
+ <div class="seg" id="look" role="group" aria-label="Look"><button data-v="A">A · Lines</button><button data-v="B">B · Boxes</button><button data-v="C">C · Lines + jump bar</button></div>
+ <div class="seg" id="page" role="group" aria-label="Page"><button data-v="today">Today</button><button data-v="project">Project</button></div>
+</div>
+<p class="hint" id="hint"></p>
+<div class="stage">
+ <div class="dw"><p class="lab">Computer</p><div class="desk" id="desk"></div></div>
+ <div class="pw"><p class="lab">Phone: the same pills</p><div class="phone" id="phone"></div></div>
+</div>
+<script>
+const li=(a)=>'<ul>'+a.map(([t,d])=>`<li><i class="box ${d?'y':''}"></i><span class="${d?'dn':''}">${t}</span></li>`).join('')+'</ul>';
+const P={
+ list:['Today',6,li([['Water the plants',1],['Reply to the school',0],['Stretch, 10 min',0]])],
+ week:['This week',6,'<div class="wk">'+['M','T','W','T','F','S','S'].map((d,i)=>`<span class="${i==1?'on':''}">${d}</span>`).join('')+'</div><p style="margin-top:8px">2 sessions planned</p>'],
+ read:['Reading',4,li([['The Hobbit',0],['Piranesi',0]])],
+ pad:['Scratchpad',4,'<p>Ask about the parking permit. Try the soup recipe again.</p>'],
+ ideas:['Ideas',4,'<p>Birthday trip. Shelf above the desk.</p>'],
+ shop:['Shopping',6,li([['Oat milk',0],['Light bulbs',0],['Rice',1]])],
+ plan:['Garden plan',6,'<p>✐ Whiteboard</p>'],
+ wait:['Waiting for you',6,'<p>Bike repair, not touched for 9 days</p>'],
+ board:['Board',12,'<div class="cols"><div><b>To do</b><span>Buy primer</span><span>Sand the door</span></div><div><b>Doing</b><span>Fix the hinge</span></div><div><b>Done</b><span>Pick a colour</span></div></div>'],
+ when:['Done when',12,li([['Two coats on every wall',0],['Door closes properly',0]])],
+ notes:['Notes',7,'<p>Primer needs 4 hours to dry. The north wall is damp, so do it last.</p>'],
+ tools:['Tools to borrow',5,li([['Sander',0],['Ladder',1]])],
+ wb:['Whiteboards',6,'<p>✐ Shed sketch</p>'],
+ res:['Resources',6,'<p>📎 Paint guide<br>📎 Colour chart</p>'],
+ sess:['Session log',6,'<p>45 min on Monday. Stopped at the hinge.</p>']
+};
+const S={today:[
+ {id:'t',icon:'🎯',name:'Today',open:1,p:['list','week']},{id:'n',icon:'📚',name:'Notes',open:1,p:['read','pad','ideas']},{id:'h',icon:'🏠',name:'Home',open:0,p:['shop','plan']},{id:'rest',rest:1,icon:'',name:'Everything else',open:0,p:['wait']}],
+ project:[{id:'w',icon:'🎯',name:'Work',open:1,p:['board','when']},{id:'pn',icon:'📚',name:'Notes',open:1,p:['notes','tools']},{id:'f',icon:'📎',name:'Files',open:0,p:['wb','res']},{id:'rest',rest:1,icon:'',name:'Everything else',open:0,p:['sess']}]};
+const H={A:'Like Grafana: a heading and a thin line. The quietest look.',B:'Each section is a box, so it is clear where one ends. Takes a little more room.',C:'Look A, plus your pills across the top. Click one to jump to its section.'};
+let look='A',page='today',sel={today:'t',project:'w'},own=false,drag=null,n=0;
+const $=(q,e=document)=>e.querySelector(q),esc=(s)=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const secs=()=>S[page],lab=(s)=>(s.icon?s.icon+' ':'')+esc(s.name);
+const vis=()=>secs().filter(s=>!s.rest||s.p.length);
+const pan=(id,d)=>`<div class="panel" ${d?`draggable="true" data-p="${id}" style="grid-column:span ${P[id][1]}"`:''}><h2>${P[id][0]}</h2>${P[id][2]}</div>`;
+function draw(){
+ for(const [k,v] of [['look',look],['page',page]])document.querySelectorAll(`#${k} button`).forEach(b=>{b.classList.toggle('on',b.dataset.v==v);b.setAttribute('aria-pressed',b.dataset.v==v)});
+ $('#hint').textContent=H[look]+' Try it: fold a section, or drag a panel into another one, and watch the phone.';
+ const d=$('#desk'),y=d.scrollTop,allShut=vis().every(s=>!s.open);
+ d.className='desk v'+look;
+ d.innerHTML=`<div class="top"><h1>${page=='today'?'Today':'Paint the shed'}</h1>${page=='project'?`<button class="quiet" data-a="own" title="Switch between the shared sections and this project's own">${own?'Sections: only this project':'Sections: shared by all projects'} ⇄</button>`:''}<button class="quiet" data-a="all">${allShut?'Open all':'Fold all'}</button></div>`
+ +(page=='today'?'<div class="focus"><span>◎</span><b>Paint the shed</b><button>▶ Start</button></div>':'')
+ +(look=='C'?`<div class="bar">${vis().map(s=>`<button class="pill" data-a="jump" data-s="${s.id}">${lab(s)}</button>`).join('')}</div>`:'')
+ +vis().map(s=>`<section class="sec ${s.open?'':'shut'} ${s.rest?'rest':''}" data-s="${s.id}"><div class="sh"><button class="fold" data-a="fold" aria-expanded="${!!s.open}"><span class="chev">▾</span><span>${s.icon}</span><span class="nm">${esc(s.name)}</span></button>${s.open?'':`<span class="cnt">${s.p.length} panel${s.p.length==1?'':'s'}</span>`}<span class="rule"></span>${s.rest?'':`<span class="tools"><button data-a="ren" title="Rename">✎ Rename</button><button data-a="del" title="Remove the section and keep its panels">✕</button><span class="grip" draggable="true" data-g="${s.id}" title="Drag to move the section">⠿ Move</span></span>`}</div><div class="grid">${s.p.map(i=>pan(i,1)).join('')||'<div class="empty">Drag a panel here</div>'}</div></section>`).join('')
+ +'<button class="new" data-a="new">+ New section</button>';
+ d.scrollTop=y;
+ const cur=vis().find(s=>s.id==sel[page])||vis()[0];
+ $('#phone').innerHTML=`<h1>${page=='today'?'Today':'Paint the shed'}</h1><div class="bar">${vis().map(s=>`<button class="pill ${s==cur?'on':''}" data-a="pick" data-s="${s.id}">${lab(s)}</button>`).join('')}</div>${cur.p.map(i=>pan(i)).join('')||'<div class="empty">No panels yet</div>'}`;
+}
+document.addEventListener('click',e=>{
+ const g=e.target.closest('.seg button');if(g){if(g.parentNode.id=='look')look=g.dataset.v;else page=g.dataset.v;$('#desk').scrollTop=0;return draw()}
+ const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.s||b.closest('[data-s]')?.dataset.s,L=secs(),s=L.find(x=>x.id==id);
+ if(a=='fold'){if(e.target.isContentEditable)return;s.open=!s.open}
+ if(a=='pick')sel[page]=id;
+ if(a=='own')own=!own;
+ if(a=='all'){const o=vis().every(x=>!x.open);L.forEach(x=>x.open=o)}
+ if(a=='new'){const k='x'+(++n);L.splice(L.length-1,0,{id:k,icon:'✨',name:'New section',open:1,p:[]});sel[page]=k}
+ if(a=='del'){L.at(-1).p.push(...s.p);L.splice(L.indexOf(s),1)}
+ if(a=='jump'){s.open=1;draw();$(`#desk section[data-s="${id}"]`).scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});return}
+ if(a=='ren'){const m=$(`#desk section[data-s="${id}"] .nm`);m.contentEditable='true';m.focus();getSelection().selectAllChildren(m);
+  m.onkeydown=k=>{k.stopPropagation();if(k.key=='Enter'){k.preventDefault();m.blur()}if(k.key==' '){k.preventDefault();document.execCommand('insertText',false,' ')}};m.onkeyup=k=>k.preventDefault();m.onblur=()=>{s.name=m.textContent.trim().slice(0,24)||s.name;draw()};return}
+ draw()});
+document.addEventListener('dragstart',e=>{const t=e.target.closest?.('[data-g],[data-p]');if(!t)return;drag=t.dataset.g?{g:t.dataset.g}:{p:t.dataset.p};e.dataTransfer.setData('text/plain','x');e.dataTransfer.effectAllowed='move'});
+const clear=()=>document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));
+document.addEventListener('dragover',e=>{const s=drag&&e.target.closest?.('#desk section');if(!s)return;e.preventDefault();clear();s.classList.add('drop')});
+document.addEventListener('drop',e=>{const t=drag&&e.target.closest?.('#desk section');if(!t)return;e.preventDefault();const L=secs(),to=L.find(x=>x.id==t.dataset.s);
+ if(drag.g){if(drag.g!=to.id){const i=L.findIndex(x=>x.id==drag.g),j=L.indexOf(to),[m]=L.splice(i,1);L.splice(to.rest?L.length-1:j,0,m)}}
+ else{const on=e.target.closest('[data-p]')?.dataset.p;if(on!=drag.p){L.forEach(x=>x.p=x.p.filter(q=>q!=drag.p));const k=to.p.indexOf(on);to.p.splice(k<0?to.p.length:k,0,drag.p);to.open=1}}
+ drag=null;draw()});
+document.addEventListener('dragend',()=>{drag=null;clear()});
+draw();
+</script></body></html>

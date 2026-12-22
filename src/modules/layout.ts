@@ -10,6 +10,7 @@
 //   layout.<page>.pills  [{ id, name, icon, panels: [<panel id>] }]                       (pills, undoable)
 //   layout.<page>.grids  { <pill id>: { items, removed: [] } }                              (each pill's own desktop grid)
 //   layout.<page>.view   { focusCard, pillCounts, pillSwipe, pillLast, pillAll }           (switches)
+//   layout.project-<project id>{,.pills,.grids}   one project's own pills (D90); without them it uses layout.project's
 //   layout.desktop.panels [<panel id>]                                                   (the Desktop page's own panels, src/modules/desktop.ts)
 // The browser draws everything (web/src/features/layout/); the server only checks and keeps it.
 // Pop-out windows are kept on each device (localStorage), not here. Today's view switches can each be
@@ -28,9 +29,9 @@ import { DESKTOP_PANELS_MAX, DESKTOP_USUAL, FLAG as DESKTOP_FLAG, readDesktopPan
 export const COLUMNS = 12;
 export const MAX_PILLS = 12;
 export const PILL_NAME_MAX = 24;
-export const PILL_PANELS_MAX = 40;
+export const PILL_PANELS_MAX = 200;
 /** The icons a pill may have (or none). */
-export const PILL_ICONS = ['🏠', '💼', '🛒', '🧠', '💪', '📚', '🎯', '📅', '✨', '🌙'];
+export const PILL_ICONS = ['🏠', '💼', '🛒', '🧠', '💪', '📚', '🎯', '📅', '✨', '🌙', '📎'];
 export const FOCUS_CARD = ['compact', 'full', 'hidden'] as const;
 
 const PAGE = /^[a-z][a-z0-9-]{0,30}$/;
@@ -51,10 +52,20 @@ const MAX_ROWS = 200;
 export type Pill = { id: string; name: string; icon: string | null; panels: string[] };
 export type View = { focusCard?: (typeof FOCUS_CARD)[number]; pillCounts?: boolean; pillSwipe?: boolean; pillLast?: boolean; pillAll?: boolean };
 const VIEW_SWITCHES = ['pillCounts', 'pillSwipe', 'pillLast', 'pillAll'] as const;
+/** The computer's last section: the panels on the page that are in no pill. Its id only names its grid. */
+export const REST = '_rest';
+/** In a project page's pill: every linked list of the project on screen (panels `list-<id>`) that no pill names. */
+export const LINKED_LISTS = 'linked-lists';
+/** A project page: every project's ('project') or one project's own ('project-<id>', D90). */
+export const isProjectPage = (p: string) => p === 'project' || p.startsWith(OWN);
+const OWN = 'project-';
+export const ownPage = (projectId: string) => page(OWN + projectId);
+/** The flag that shows pills on a page. */
+export const pillsFlag = (p: string) => (isProjectPage(p) ? 'project-pills' : 'today-pills');
 /** The pills the app shows while none are saved (drawn by the browser from the panels on Today). */
 export const USUAL_PILLS = 'Today (the Today list and this week; with the today-panel flag off: to-dos for today, habits, this week), Notes (the notes, lists, to-do lists and whiteboards on Today) and More (the other panels); empty ones are left out';
 
-function page(raw: string): string {
+export function page(raw: string): string {
   if (!PAGE.test(raw)) throw bad('Unknown page');
   return raw;
 }
@@ -189,12 +200,65 @@ export async function readLayout(ctx: Ctx, p: string) {
     ctx.jsonSetting<View>(`layout.${p}.view`, {}),
     p === 'desktop' ? readDesktopPanels(ctx) : Promise.resolve(null),
   ]);
-  if (p === 'project') {
+  const own = p === 'project' ? { own: await projectsWithOwnPills(ctx) } : {};
+  if (isProjectPage(p)) {
     const notes = await linkedNoteIds(ctx, [grid, ...Object.values(grids)]);
-    if (notes.size) return { grid: grid && swapLinkedNotes(grid, notes), pills, grids: Object.fromEntries(Object.entries(grids).map(([k, g]) => [k, swapLinkedNotes(g, notes)])), view };
+    if (notes.size) return { grid: grid && swapLinkedNotes(grid, notes), pills, grids: Object.fromEntries(Object.entries(grids).map(([k, g]) => [k, swapLinkedNotes(g, notes)])), view, ...own };
   }
   // panels: only the Desktop page keeps its own list (null = the usual ones).
-  return { grid, pills, grids, view, ...(p === 'desktop' ? { panels, usual: DESKTOP_USUAL } : {}) };
+  return { grid, pills, grids, view, ...own, ...(p === 'desktop' ? { panels, usual: DESKTOP_USUAL } : {}) };
+}
+
+/** The projects that have pills of their own (D90), by id. */
+async function projectsWithOwnPills(ctx: Ctx): Promise<string[]> {
+  const from = `layout.${OWN}`;
+  // A range the primary key answers: '.' is the character after '-'.
+  const rows = await ctx.db.prepare('SELECT key FROM settings WHERE mode = ? AND key > ? AND key < ?').bind(ctx.mode, from, 'layout.project.').all<{ key: string }>();
+  return rows.results.filter((r) => r.key.endsWith('.pills')).map((r) => r.key.slice(from.length, -'.pills'.length));
+}
+
+const ownKeys = (projectId: string) => ['', '.pills', '.grids'].map((part) => `layout.${ownPage(projectId)}${part}`);
+
+/** Give a project pills of its own (a copy of the ones every project shares, or `pills`: what the app
+ *  shows while none are saved), or put it back on the shared ones. One undo step. */
+export async function setOwnPills(ctx: Ctx, projectId: string, own: boolean, pills: unknown) {
+  if (!(await ctx.db.prepare('SELECT 1 FROM projects WHERE mode = ? AND id = ?').bind(ctx.mode, projectId).first())) throw bad('No such project');
+  const has = (await projectsWithOwnPills(ctx)).includes(projectId);
+  if (own && !has) {
+    const shared = await readLayout(ctx, 'project');
+    const list = shared.pills ?? (pills != null ? cleanPills({ pills }) : null);
+    if (!list) throw bad('Give the pills the project starts with');
+    const [grid, pillsKey, grids] = ownKeys(projectId);
+    await setSettingWithUndo(ctx, grid, shared.grid ? JSON.stringify(shared.grid) : null);
+    await setSettingWithUndo(ctx, pillsKey, JSON.stringify(list));
+    await setSettingWithUndo(ctx, grids, Object.keys(shared.grids).length ? JSON.stringify(shared.grids) : null);
+  }
+  if (!own) for (const key of ownKeys(projectId)) await setSettingWithUndo(ctx, key, null);
+  return readLayout(ctx, own ? ownPage(projectId) : 'project');
+}
+
+/** Move a panel from one pill (or the computer's last section, REST) to another, with the grids that
+ *  changed by it (where it left and where it landed). One undo step. */
+export async function movePanel(ctx: Ctx, p: string, body: { panel: string; from: string; to: string; pills?: unknown; grids?: unknown }) {
+  const [panel] = panelIds([body.panel], 'panel', 1);
+  const from = pillId(body.from);
+  const to = pillId(body.to);
+  const layout = await readLayout(ctx, p);
+  const base = layout.pills ?? (body.pills != null ? cleanPills({ pills: body.pills }) : null);
+  if (!base) throw bad('Give pills: the ones on screen, as none are saved');
+  for (const id of [from, to]) if (id !== REST && !base.some((x) => x.id === id)) throw bad(`No pill with id ${id}`);
+  const pills = base.map((x) => {
+    if (x.id === to) return x.panels.includes(panel) ? x : { ...x, panels: [...x.panels, panel] };
+    // In no pill at all: that is what the last section shows.
+    return x.id === from || to === REST ? { ...x, panels: x.panels.filter((id) => id !== panel) } : x;
+  });
+  if (pills.some((x) => x.panels.length > PILL_PANELS_MAX)) throw bad(`A pill holds at most ${PILL_PANELS_MAX} panels`);
+  await savePills(ctx, p, pills);
+  if (layout.grid?.removed.includes(panel)) await setSettingWithUndo(ctx, `layout.${p}`, JSON.stringify({ ...layout.grid, removed: layout.grid.removed.filter((x) => x !== panel) }));
+  const grids = { ...layout.grids };
+  for (const [id, g] of Object.entries((body.grids ?? {}) as Record<string, unknown>)) if (id === from || id === to) grids[id] = { ...cleanGrid(g), removed: [] };
+  await setSettingWithUndo(ctx, `layout.${p}.grids`, Object.keys(grids).length ? JSON.stringify(grids) : null);
+  return readLayout(ctx, p);
 }
 
 /** The project's ✎ Notes panel, which took the place of "A note linked to the project" (D72). */
@@ -255,7 +319,7 @@ export function pillId(raw: string): string {
 /** Save one pill's grid (null = back to its usual layout). Grids of pills that no longer exist are dropped. */
 async function savePillGrid(ctx: Ctx, p: string, pill: string, grid: Grid | null, undoable: boolean) {
   const [grids, pills] = await Promise.all([ctx.jsonSetting<Record<string, Grid>>(`layout.${p}.grids`, {}), ctx.jsonSetting<Pill[] | null>(`layout.${p}.pills`, null)]);
-  const keep = pills ? new Set(pills.map((x) => x.id)) : null;
+  const keep = pills ? new Set([REST, ...pills.map((x) => x.id)]) : null;
   const next: Record<string, Grid> = {};
   for (const [id, g] of Object.entries(grids)) if (id !== pill && (!keep || keep.has(id))) next[id] = g;
   if (grid) next[pill] = grid;
@@ -285,6 +349,34 @@ export async function pillPanels(ctx: Ctx) {
     ...boards.results.map((b) => ({ id: `wb-${b.id}`, name: b.name, kind: 'whiteboard', on_today: !!b.show_today })),
     ...projects.results.map((p) => ({ id: `pnote-${p.id}`, name: `${p.name} · notes`, kind: 'project notes', on_today: true })),
   ];
+}
+
+/** The panel ids a project page's pill can hold; with a project, also its own linked lists one by one. */
+export async function projectPillPanels(ctx: Ctx, projectId?: string) {
+  const lists = projectId
+    ? (await ctx.db.prepare("SELECT id, name, kind FROM lists WHERE mode = ? AND project_id = ? AND kind <> 'note' ORDER BY ord, name").bind(ctx.mode, projectId).all<{ id: string; name: string; kind: string }>()).results
+    : [];
+  return [
+    { id: 'session', name: 'Session' },
+    { id: 'board', name: 'Board' },
+    { id: LINKED_LISTS, name: 'Linked lists (every list of the project on screen that no pill names)' },
+    { id: 'notes', name: 'Notes' },
+    { id: 'notebooks', name: 'Notebooks' },
+    { id: 'whiteboards', name: 'Whiteboards' },
+    { id: 'resources', name: 'Resources' },
+    { id: 'habits', name: 'Habits' },
+    { id: 'links', name: 'Linked items' },
+    { id: 'sessions', name: 'Sessions' },
+    ...lists.map((l) => ({ id: `list-${l.id}`, name: l.name, kind: l.kind })),
+  ];
+}
+
+/** The page a Claude tool means: 'project' with a project id is that project's own pills, when it has them. */
+async function toolPage(ctx: Ctx, p: string, project?: string): Promise<string> {
+  if (!project) return p;
+  if (p !== 'project') throw bad('project goes with page "project"');
+  if (!(await projectsWithOwnPills(ctx)).includes(project)) throw bad('That project uses the pills every project shares. Leave out project to use those, or give it its own with set_project_pills_scope.');
+  return ownPage(project);
 }
 
 const VIEW_LABELS: Record<keyof View, string> = {
@@ -320,7 +412,7 @@ export async function saveView(ctx: Ctx, p: string, change: View, scope: Scope =
 
 export const layoutModule: Module = {
   id: 'layout',
-  description: 'Where panels sit on each page (desktop grid), the phone’s Today pills and their switches.',
+  description: 'Where panels sit on each page (desktop grid), the pills of Today and project pages (sections on a computer) and their switches.',
   scopedSettings: viewSettings,
   features: [
     {
@@ -341,14 +433,28 @@ export const layoutModule: Module = {
       id: 'today-pills',
       label: 'Today pills',
       description:
-        'On a phone, Today shows the focus card, then a row of pills (tabs); each pill shows the panels you put in it. On a computer the pills also show when “Today pills on a computer” is on, each with its own layout; “All” shows every panel on Today. Off: Today is one page everywhere.',
+        'On a phone, Today shows the focus card, then a row of pills (tabs); each pill shows the panels you put in it, and “All” shows every panel on Today. On a computer the same pills are sections (“Sections on a computer”). Off: Today is one page everywhere.',
+      default: true,
+    },
+    {
+      id: 'project-pills',
+      label: 'Pills on project pages',
+      description:
+        'A project’s page has pills on a phone and sections on a computer, as Today does. Every project shares one set; a project can have its own. Off: a project’s page is one page of panels.',
+      default: true,
+    },
+    {
+      id: 'desktop-sections',
+      label: 'Sections on a computer',
+      description:
+        'On a computer, Today’s and project pages’ pills are sections one under the other, each with a heading that folds and its own layout; panels in no pill are in the last section, “Everything else”. Off: one page of panels (or the row of pills, with “Today pills on a computer”). Needs “Today pills” or “Pills on project pages”.',
       default: true,
     },
     {
       id: 'desktop-pills',
       label: 'Today pills on a computer',
       description:
-        'Off (usual): on a computer, Today shows the focus card and then every panel in one page, the layout you arranged (the same as the All pill), with + Add panel; there is no row of pills. On: the computer shows the row of pills as the phone does, each pill with its own layout, with Edit pill and + New pill. Needs “Today pills”. The phone is not affected: it follows “Today pills”.',
+        'Only while “Sections on a computer” is off. Off (usual): on a computer the page shows every panel in one page, the layout you arranged (the same as the All pill), with + Add panel; there is no row of pills. On: the computer shows the row of pills as the phone does, each pill with its own layout, with Edit pill and + New pill. Needs “Today pills”. The phone is not affected: it follows “Today pills”.',
       default: false,
     },
     {
@@ -379,28 +485,28 @@ export const layoutModule: Module = {
     });
     api.put('/layout/:page/pills', async (c) => {
       const ctx = c.get('ctx');
-      await requireFeature(ctx, 'today-pills');
       const p = page(c.req.param('page'));
+      await requireFeature(ctx, pillsFlag(p));
       const pills = cleanPills(await c.req.json());
-      ctx.label = 'change Today’s pills';
+      ctx.label = isProjectPage(p) ? 'change project pages’ pills' : 'change Today’s pills';
       await savePills(ctx, p, pills);
       return c.json(pills);
     });
     api.delete('/layout/:page/pills', async (c) => {
       // Back to the usual pills; undoable.
       const ctx = c.get('ctx');
-      await requireFeature(ctx, 'today-pills');
       const p = page(c.req.param('page'));
-      ctx.label = 'reset Today’s pills';
+      await requireFeature(ctx, pillsFlag(p));
+      ctx.label = isProjectPage(p) ? 'reset project pages’ pills' : 'reset Today’s pills';
       await savePills(ctx, p, null);
       return c.json({ ok: true });
     });
     api.put('/layout/:page/grids/:pill', async (c) => {
       // One pill's own desktop grid (moves are not undoable, as on the page's grid).
       const ctx = c.get('ctx');
-      await requireFeature(ctx, 'today-pills');
-      await requireFeature(ctx, 'movable-panels');
       const p = page(c.req.param('page'));
+      await requireFeature(ctx, pillsFlag(p));
+      await requireFeature(ctx, 'movable-panels');
       const id = pillId(c.req.param('pill'));
       const grid = { ...cleanGrid(await c.req.json()), removed: [] };
       await savePillGrid(ctx, p, id, grid, false);
@@ -409,13 +515,31 @@ export const layoutModule: Module = {
     api.delete('/layout/:page/grids/:pill', async (c) => {
       // "Reset this pill": undoable.
       const ctx = c.get('ctx');
-      await requireFeature(ctx, 'today-pills');
-      await requireFeature(ctx, 'movable-panels');
       const p = page(c.req.param('page'));
+      await requireFeature(ctx, pillsFlag(p));
+      await requireFeature(ctx, 'movable-panels');
       const id = pillId(c.req.param('pill'));
       ctx.label = 'reset the pill’s layout';
       await savePillGrid(ctx, p, id, null, true);
       return c.json({ ok: true });
+    });
+    api.post('/layout/project/own', async (c) => {
+      // One project's own pills, or back to the shared ones (D90); undoable.
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, 'project-pills');
+      const b = z.object({ project: z.string(), own: z.boolean(), pills: z.array(z.unknown()).nullable().optional() }).parse(await c.req.json());
+      ctx.label = b.own ? 'give the project its own pills' : 'use the shared pills';
+      return c.json(await setOwnPills(ctx, b.project, b.own, b.pills));
+    });
+    api.post('/layout/:page/move', async (c) => {
+      // A panel dragged from one section to another; undoable.
+      const ctx = c.get('ctx');
+      const p = page(c.req.param('page'));
+      await requireFeature(ctx, pillsFlag(p));
+      await requireFeature(ctx, 'movable-panels');
+      const b = z.object({ panel: z.string(), from: z.string(), to: z.string(), pills: z.array(z.unknown()).nullable().optional(), grids: z.record(z.string(), z.unknown()).optional() }).parse(await c.req.json());
+      ctx.label = 'move a panel';
+      return c.json(await movePanel(ctx, p, b));
     });
     api.put('/layout/:page/view', async (c) => {
       const ctx = c.get('ctx');
@@ -428,48 +552,73 @@ export const layoutModule: Module = {
     {
       name: 'get_today_pills',
       description:
-        'Today’s pills (named tabs on Today, the same on every device; a computer shows them only while the “desktop-pills” switch is on, and shows every panel on one page otherwise; each shows the panels listed in it, in order), their switches, and the panel ids a pill can hold with their names. ' +
+        'Today’s pills (the same on every device: named tabs on a phone, sections one under the other on a computer, with panels in no pill in a last section “Everything else”; each shows the panels listed in it, in order), their switches, and the panel ids a pill can hold with their names. ' +
+        'page "project": the pills every project’s page shares, and own_projects, the projects with pills of their own (project: one of those ids gives its pills). ' +
         `pills null means none are saved and the app shows its usual ones: ${USUAL_PILLS}. An “All” pill (every panel on Today) is added at the end unless view.pillAll is false.`,
       readOnly: true,
       feature: 'today-pills',
-      input: z.object({}),
-      run: async (ctx) => {
-        const { pills, view } = await readLayout(ctx, 'today');
-        return { pills, view, panels: await pillPanels(ctx), icons: PILL_ICONS, max_pills: MAX_PILLS };
+      input: z.object({ page: z.enum(['today', 'project']).default('today'), project: z.string().optional() }),
+      run: async (ctx, a) => {
+        const p = await toolPage(ctx, a.page, a.project);
+        if (isProjectPage(p)) await requireFeature(ctx, 'project-pills');
+        const { pills, view } = await readLayout(ctx, p);
+        const own = isProjectPage(p) ? { own_projects: await projectsWithOwnPills(ctx) } : {};
+        return { pills, view, ...own, panels: isProjectPage(p) ? await projectPillPanels(ctx, a.project) : await pillPanels(ctx), icons: PILL_ICONS, max_pills: MAX_PILLS };
       },
     },
     {
       name: 'set_today_pills',
       description:
-        'Replace Today’s pills with this list (the whole list, in order; null = back to the usual pills). Each pill: id (letters, digits, - or _; keep an existing pill’s id), name (1–24 characters), icon (one of get_today_pills’ icons, or null) and panels (panel ids from get_today_pills, top to bottom). ' +
+        'Replace Today’s pills (or, with page "project", the ones every project’s page shares; with project too, that project’s own) with this list (the whole list, in order; null = back to the usual pills). Each pill: id (letters, digits, - or _; keep an existing pill’s id), name (1–24 characters), icon (one of get_today_pills’ icons, or null) and panels (panel ids from get_today_pills, top to bottom). ' +
         'Optionally change the switches in view: focusCard (compact, full, hidden), pillCounts, pillSwipe, pillLast, pillAll (show the All pill); with view_scope "all" those switches change in every profile (the pills stay this profile’s). The pills change can be undone.',
       feature: 'today-pills',
       input: z.object({
         pills: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string().nullable().optional(), panels: z.array(z.string()) })).nullable(),
         view: z.record(z.string(), z.unknown()).optional(),
         view_scope: z.enum(SCOPES).optional().describe('"profile" (the usual) or "all": the view switches for every profile.'),
+        page: z.enum(['today', 'project']).default('today'),
+        project: z.string().optional(),
       }),
       run: async (ctx, a) => {
+        const p = await toolPage(ctx, a.page, a.project);
+        if (isProjectPage(p)) await requireFeature(ctx, 'project-pills');
+        if (a.project && !a.pills) throw bad('To put the project back on the shared pills use set_project_pills_scope');
         const pills = a.pills ? cleanPills({ pills: a.pills }) : null;
         const change = a.view ? cleanView(a.view) : null;
-        await savePills(ctx, 'today', pills);
-        if (change) await saveView(ctx, 'today', change, parseScope(a.view_scope));
-        return readLayout(ctx, 'today').then(({ pills, view }) => ({ pills, view }));
+        await savePills(ctx, p, pills);
+        if (change) await saveView(ctx, p, change, parseScope(a.view_scope));
+        return readLayout(ctx, p).then(({ pills, view }) => ({ pills, view }));
+      },
+    },
+    {
+      name: 'set_project_pills_scope',
+      description:
+        'Choose whether a project’s page uses the pills (sections on a computer) every project shares, or its own. own true starts its own as a copy of the shared ones, then change them with set_today_pills (page "project", project). own false goes back to the shared ones. Can be undone.',
+      feature: 'project-pills',
+      input: z.object({
+        project: z.string(),
+        own: z.boolean(),
+        pills: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string().nullable().optional(), panels: z.array(z.string()) })).optional().describe('Its first pills, needed only when no shared ones are saved.'),
+      }),
+      run: async (ctx, a) => {
+        ctx.label = a.own ? 'give the project its own pills' : 'use the shared pills';
+        const { pills } = await setOwnPills(ctx, a.project, a.own, a.pills);
+        return { project: a.project, own: a.own, pills };
       },
     },
     {
       name: 'get_page_layout',
       description:
         'Where panels sit on Today, on project pages (one layout for every project page) or on the Desktop page (page "desktop", a bare page for a window behind the others on a computer): each panel id with its column x (0–11), width w in columns (1–12), order y, and optional fixed heights h (computer) and ph (phone), in pixels; and removed (panels taken off the page). ' +
-        'With pill (a pill id from get_today_pills), the layout inside that pill of Today. grid null means the usual layout. The phone shows panels in y order. ' +
+        'With pill (a pill id from get_today_pills), the layout inside that pill (a computer’s section). project (with page "project"): a project that has pills of its own. grid null means the usual layout. The phone shows panels in y order. ' +
         'The Desktop also gives panels: the panel ids on it, in order (null = the usual ones, listed in usual); the same panel ids as get_today_pills. ' +
         'With free arranging (the usual, switch free-panels) the app places panels by cells and phone instead: panel id → { x, y, w, h } in cells (cells: 12 columns on a computer; phone: 4 columns), y and h in rows of about 44 px; a gap stays a gap; h is the most a panel takes: with less to show it is drawn shorter and the panels below move up. A panel missing from them goes below the others.',
       readOnly: true,
       feature: 'movable-panels',
-      input: z.object({ page: z.enum(['today', 'project', 'desktop']), pill: z.string().optional() }),
+      input: z.object({ page: z.enum(['today', 'project', 'desktop']), pill: z.string().optional(), project: z.string().optional() }),
       run: async (ctx, a) => {
         if (a.page === 'desktop') await requireFeature(ctx, DESKTOP_FLAG);
-        const l = await readLayout(ctx, a.page);
+        const l = await readLayout(ctx, await toolPage(ctx, a.page, a.project));
         if (a.page === 'desktop') return { page: a.page, grid: l.grid, panels: l.panels, usual: l.usual };
         if (a.pill) return { page: a.page, pill: a.pill, grid: l.grids[pillId(a.pill)] ?? null };
         return { page: a.page, grid: l.grid };
@@ -478,12 +627,13 @@ export const layoutModule: Module = {
     {
       name: 'set_page_layout',
       description:
-        'Replace the layout of Today, of project pages, of the Desktop page or of one of Today’s pills (pill id): the whole grid as get_page_layout returns it (items and removed; null = back to the usual layout). x + w may not pass 12; h and ph are 60–4000 or left out for “follow the content”. With free arranging set cells (computer, x + w at most 12) and phone (x + w at most 4): { x, y, w, h } in cells, h 1–200 rows; panels must not overlap. panels (optional): panel id → { grow, title }: grow false keeps a panel within its height h (it scrolls; the usual, true, grows it to its content and pushes the panels below down), title renames it on this page. ' +
+        'Replace the layout of Today, of project pages, of the Desktop page or of one pill of Today or of project pages (pill id; project: a project with pills of its own): the whole grid as get_page_layout returns it (items and removed; null = back to the usual layout). x + w may not pass 12; h and ph are 60–4000 or left out for “follow the content”. With free arranging set cells (computer, x + w at most 12) and phone (x + w at most 4): { x, y, w, h } in cells, h 1–200 rows; panels must not overlap. panels (optional): panel id → { grow, title }: grow false keeps a panel within its height h (it scrolls; the usual, true, grows it to its content and pushes the panels below down), title renames it on this page. ' +
         'For the Desktop, panels (optional) replaces its list of panel ids, in order (null = the usual ones); leave out grid to keep it. Can be undone.',
       feature: 'movable-panels',
       input: z.object({
         page: z.enum(['today', 'project', 'desktop']),
         pill: z.string().optional(),
+        project: z.string().optional(),
         grid: z
           .object({
             items: z.record(z.string(), z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number().nullable().optional(), ph: z.number().nullable().optional() })),
@@ -509,14 +659,19 @@ export const layoutModule: Module = {
         }
         if (a.panels !== undefined) throw bad('Only the Desktop has its own list of panels');
         if (a.grid === undefined) throw bad('Give grid (or null for the usual layout)');
+        const p = await toolPage(ctx, a.page, a.project);
         if (a.pill) {
-          await requireFeature(ctx, 'today-pills');
-          await savePillGrid(ctx, a.page, pillId(a.pill), grid && { ...grid, removed: [] }, true);
-          return { page: a.page, pill: a.pill, grid: (await readLayout(ctx, a.page)).grids[a.pill] ?? null };
+          await requireFeature(ctx, pillsFlag(p));
+          await savePillGrid(ctx, p, pillId(a.pill), grid && { ...grid, removed: [] }, true);
+          return { page: a.page, pill: a.pill, grid: (await readLayout(ctx, p)).grids[a.pill] ?? null };
         }
-        await setSettingWithUndo(ctx, `layout.${a.page}`, grid ? JSON.stringify(grid) : null);
-        return { page: a.page, grid: (await readLayout(ctx, a.page)).grid };
+        await setSettingWithUndo(ctx, `layout.${p}`, grid ? JSON.stringify(grid) : null);
+        return { page: a.page, grid: (await readLayout(ctx, p)).grid };
       },
     },
   ],
+  // A project deleted takes its own pills with it, in the same undo step.
+  async beforeDelete(ctx, e, row) {
+    if (e.table === 'projects') for (const key of ownKeys(String(row.id))) await setSettingWithUndo(ctx, key, null);
+  },
 };

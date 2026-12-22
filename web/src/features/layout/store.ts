@@ -4,24 +4,17 @@
 // a refused save puts the old one back with a message.
 
 import { useEffect, useReducer } from 'preact/hooks';
-import { del, get, HttpError, mode, newId, put, say, undo, version } from '../../core/api';
+import { del, get, HttpError, mode, newId, post, put, say, undo, version } from '../../core/api';
 import * as offline from '../../core/offline';
 import { signal, useSignal } from '../../core/signal';
+import type { Grid, Pill } from './types';
 
-/** A panel's place: column, width, order, a fixed height on a computer (h) and on a phone (ph). */
-export type Pos = { x: number; y: number; w: number; h?: number | null; ph?: number | null };
-/** A place in cells (free arranging, D65): column, row, width in columns, height in rows. */
-export type Cell = { x: number; y: number; w: number; h: number };
-/** cells / phone: free places (flag free-panels) on a computer (12 columns) and a phone (4). */
-/** A panel's own settings here (D84): grow false keeps it within its height (it scrolls); the usual grows it
- *  to its content. title: its name on this page. */
-export type PanelPrefs = { grow?: boolean; title?: string };
-export type Grid = { items: Record<string, Pos>; removed: string[]; cells?: Record<string, Cell>; phone?: Record<string, Cell>; panels?: Record<string, PanelPrefs> };
-export type Pill = { id: string; name: string; icon: string | null; panels: string[] };
+export type { Cell, Grid, PanelPrefs, Pill, Pos } from './types';
 export type View = { focusCard?: 'compact' | 'full' | 'hidden'; pillCounts?: boolean; pillSwipe?: boolean; pillLast?: boolean; pillAll?: boolean };
 /** grid: the page's grid (on Today, the All pill's); grids: each pill's own grid, by pill id.
+ *  own (project pages): the projects with pills of their own, kept as the place 'project-<id>' (D90).
  *  panels: the Desktop page's own panel ids (null = the usual ones, `usual`); other pages have none. */
-export type LayoutData = { grid: Grid | null; pills: Pill[] | null; grids: Record<string, Grid>; view: View; panels?: string[] | null; usual?: string[] };
+export type LayoutData = { grid: Grid | null; pills: Pill[] | null; grids: Record<string, Grid>; view: View; panels?: string[] | null; usual?: string[]; own?: string[] };
 const EMPTY: LayoutData = { grid: null, pills: null, grids: {}, view: {} };
 
 export const COLS = 12;
@@ -30,7 +23,7 @@ export const PILL_NAME_MAX = 24;
 /** A new, empty pill (its id is made on this device). */
 export const newPill = (): Pill => ({ id: `p${newId()}`, name: '', icon: null, panels: [] });
 /** The icons a pill may have (the server checks the same list). */
-export const PILL_ICONS = ['🏠', '💼', '🛒', '🧠', '💪', '📚', '🎯', '📅', '✨', '🌙'];
+export const PILL_ICONS = ['🏠', '💼', '🛒', '🧠', '💪', '📚', '🎯', '📅', '✨', '🌙', '📎'];
 
 const cache = signal<Record<string, LayoutData>>({});
 const loadedAt = new Map<string, number>();
@@ -57,7 +50,7 @@ async function load(m: string, place: string, v: number) {
   const rev = localRev;
   try {
     const d = await get<LayoutData>(path(place));
-    if (rev === localRev && inFlight === 0 && mode.value === m) set(m, place, { grid: d.grid, pills: d.pills, grids: d.grids ?? {}, view: d.view ?? {}, panels: d.panels, usual: d.usual });
+    if (rev === localRev && inFlight === 0 && mode.value === m) set(m, place, { grid: d.grid, pills: d.pills, grids: d.grids ?? {}, view: d.view ?? {}, panels: d.panels, usual: d.usual, own: d.own });
   } catch {
     // Offline with no saved copy, or the server is unhappy: draw the default layout.
     if (!cache.value[k]) set(m, place, EMPTY);
@@ -104,12 +97,36 @@ export const savePills = (place: string, pills: Pill[]) => saveLayout(place, { p
 /** One pill's own grid (the desktop's layout inside that pill). */
 export const savePillGrid = (place: string, pill: string, grid: Grid) =>
   saveLayout(place, { grids: { ...layoutNow(place).grids, [pill]: { ...grid, removed: [] } } }, () => put(`${path(place)}/grids/${pill}`, grid));
+/** Delete a pill and keep its panels: a note or list shown only there (not on the page: `onPage`) goes on Today. */
+export async function deletePill(place: string, pills: Pill[], pill: Pill, onPage: (id: string) => boolean): Promise<boolean> {
+  const next = pills.filter((p) => p.id !== pill.id);
+  const lost = place === 'today' && pill.panels.some((id) => !onPage(id) && !next.some((p) => p.panels.includes(id)));
+  if (!lost) return savePills(place, next);
+  const body = { pills: layoutNow(place).pills ? undefined : pills };
+  const ok = await saveLayout(place, { pills: next }, () => post(`/layout/${place}/pills/${pill.id}/delete`, body));
+  if (ok) version.value++;
+  return ok;
+}
+
+/** The place that keeps one project's own pills. */
+export const ownPlace = (projectId: string) => `project-${projectId}`;
+/** Give a project its own pills, starting as a copy of the shared ones, or put it back on those (D90). */
+export async function setOwnPills(projectId: string, own: boolean, pills: Pill[]): Promise<boolean> {
+  const shared = layoutNow('project');
+  const list = (shared.own ?? []).filter((id) => id !== projectId);
+  if (own) {
+    // What the server is about to copy, so it is not asked for while it does.
+    set(mode.value, ownPlace(projectId), { ...shared, pills });
+    loadedAt.set(keyOf(mode.value, ownPlace(projectId)), version.value);
+  }
+  return saveLayout('project', { own: own ? [...list, projectId] : list }, () => post('/layout/project/own', { project: projectId, own, pills: shared.pills ? undefined : pills }));
+}
 /** "Reset this pill": back to its usual layout, undoable from the message. */
-export async function resetPillGrid(place: string, pill: string) {
+export async function resetPillGrid(place: string, pill: string, noun = 'pill') {
   const grids = { ...layoutNow(place).grids };
   delete grids[pill];
   const ok = await saveLayout(place, { grids }, () => del(`${path(place)}/grids/${pill}`));
-  if (ok) say('This pill is back to its usual layout.', 'info', { label: 'Undo', run: undo });
+  if (ok) say(`This ${noun} is back to its usual layout.`, 'info', { label: 'Undo', run: undo });
 }
 /** The whole view is sent each time, so two changes waiting offline (merged into one) lose nothing.
  *  For every profile (scope 'all', D46) only the switches changed are sent. */

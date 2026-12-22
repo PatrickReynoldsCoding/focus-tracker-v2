@@ -1,4 +1,9 @@
-// Today's pills (V1-GAPS 40, flag `today-pills`), on every screen: the focus card pinned at the
+// The pills of Today (V1-GAPS 40, flag `today-pills`) and of project pages (D90, flag `project-pills`).
+// On a computer they are sections one under the other (sections.tsx, flag `desktop-sections`); with
+// that off, one page of panels, or (flag `desktop-pills`) the row of pills as on a phone. Project
+// pages share one set of pills, kept under the page 'project'; a project with its own keeps them under
+// 'project-<id>' (`page` below; `place` stays 'project', the kind of page its panels are registered for).
+// The row of pills: the focus card pinned at the
 // top, a row of pills (tabs), and the chosen pill's panels. A pill is a name, an optional icon and
 // any Today panels (also notes, lists and whiteboards not on Today). On a wide screen the panels
 // are the grid (grid.tsx), each pill with its own layout; on a phone they stack, and a swipe on
@@ -8,40 +13,23 @@
 
 import { Fragment, type VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { localStorageSet, mode, say, undo } from '../../core/api';
+import { localStorageSet, mode, post, say, undo } from '../../core/api';
 import { useFlags } from '../../core/features';
 import { lookupPanel, standIn, usePanelAdder, type PanelAdderTarget, type PanelDef, type PanelLayoutProps } from '../../core/registry';
 import { useSignal } from '../../core/signal';
 import { isEink } from '../../core/theme';
 import { isFilePanel, pageTarget, pillTarget, removeFilePanel } from './adding';
+import { pageStore, removeFromPage } from './grid';
+import { isProject, looseIds, memberIds, REST, startGrid, usualProjectPills, usualTodayPills } from './members';
 import { GridScope, type GridStore } from './scope';
+import { Sections } from './sections';
 import { PillSheet, TodaySettings } from './TodaySettings';
-import { layoutNow, MAX_PILLS, newPill, PHONE, PINNED, resetPillGrid, savePillGrid, savePills, titleOf, useLayout, useMedia, type Pill } from './store';
+import { deletePill, layoutNow, MAX_PILLS, newPill, ownPlace, PHONE, PINNED, resetPillGrid, saveLayout, savePillGrid, savePills, setOwnPills, titleOf, useLayout, useMedia, type Pill } from './store';
 
 /** The id of the built-in "All" pill (every panel on Today, the page's own grid). Never saved. */
 export const ALL = '_all';
-/** The usual "Today" pill: the focus card's companions (the Today list, when its flag is on, replaces
- *  To do today and covers Habits). */
-const MAIN = ['today-list', 'todos', 'habits'];
-const NOTE_KINDS = new Set(['note', 'list', 'todo', 'whiteboard']);
-
-/** With no pills saved: Today (to-dos, habits), Notes (notes, lists, whiteboards on
- *  Today) and More (the rest), leaving out panels removed from the page and empty pills. */
-export function usualPills(panels: PanelDef<any>[], removed: string[]): Pill[] {
-  const shown = panels.filter((p) => !p.fixed && p.id !== PINNED && !removed.includes(p.id));
-  // A panel that shows another's content (PanelDef.covers) keeps that one out of the usual pills.
-  const covered = new Set(shown.flatMap((p) => p.covers ?? []));
-  const list = shown.filter((p) => !covered.has(p.id));
-  const main = MAIN.filter((id) => list.some((p) => p.id === id));
-  const notes = list.filter((p) => NOTE_KINDS.has(p.kind ?? '')).map((p) => p.id);
-  const rest = list.map((p) => p.id).filter((id) => !main.includes(id) && !notes.includes(id));
-  const pills: Pill[] = [
-    { id: 'today', name: 'Today', icon: '🎯', panels: main },
-    { id: 'notes', name: 'Notes', icon: '📚', panels: notes },
-    { id: 'more', name: 'More', icon: null, panels: rest },
-  ];
-  return pills.filter((p) => p.panels.length);
-}
+/** With no pills saved on Today (members.ts). */
+export const usualPills = usualTodayPills;
 
 /** The pill chosen in this page load, per mode (kept even when "open on the pill I used last" is off). */
 const chosenNow = new Map<string, string>();
@@ -74,16 +62,23 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
   const m = useSignal(mode);
   const flags = useFlags();
   const phone = useMedia(PHONE);
-  // On a computer the pills are a flag (desktop-pills, off): without it Today is the All pill's page alone.
-  const plain = !phone && !flags['desktop-pills'];
-  const data = useLayout(place);
+  const sections = !phone && !!flags['desktop-sections'];
+  // Without sections a computer shows the All pill's page alone, unless the flag desktop-pills (off) gives it the row.
+  const plain = !phone && !sections && !flags['desktop-pills'];
+  const onProject = isProject(place);
+  const project = onProject ? (props.project as { id: string; name: string }) : null;
+  const shared = useLayout(place);
+  const own = !!project && !!shared?.own?.includes(project.id);
+  const page = own ? ownPlace(project!.id) : place;
+  const data = useLayout(page);
+  const noun = sections ? 'section' : 'pill';
   const [settings, setSettings] = useState(false);
   const [sheet, setSheet] = useState<{ pill: Pill; isNew: boolean } | null>(null);
   const Adder = usePanelAdder();
   const [adding, setAdding] = useState<PanelAdderTarget | null>(null);
-  const view = data?.view ?? {};
+  const view = shared?.view ?? {};
   const removed = data?.grid?.removed ?? [];
-  const pills = data?.pills ?? usualPills(panels, removed);
+  const pills = data?.pills ?? (onProject ? usualProjectPills : usualTodayPills)(panels, removed);
   const pillsNow = useRef(pills);
   pillsNow.current = pills;
   const byId = new Map(panels.map((p) => [p.id, p]));
@@ -92,23 +87,30 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
   /** A pill's panels: Today's own (or the panel that replaced an old id), else drawn on their own
    *  (a list not on Today). A panel named twice (an old id and its replacement) is drawn once. */
   const panelsOf = (pill: Pill) =>
-    pill.panels
-      .map((id) => standIn(panels, id) ?? lookupPanel(place, id, flags))
+    memberIds(pill, pills, panels, removed)
+      // On a project's page a list of another project's is not looked up: that project's page shows it.
+      .map((id) => standIn(panels, id) ?? (onProject ? null : lookupPanel(place, id, flags)))
       .filter((p, i, all): p is PanelDef<any> => !!p && !p.fixed && p.id !== PINNED && all.findIndex((q) => q?.id === p.id) === i);
   const entries = pills.map((pill) => ({ pill, list: panelsOf(pill) }));
-  if (view.pillAll !== false || plain) entries.push({ pill: { id: ALL, name: 'All', icon: null, panels: movable.map((p) => p.id) }, list: movable });
+  if (sections) {
+    const list = looseIds(pills, panels, removed).map((id) => byId.get(id)!);
+    if (list.some((p) => p.render(props))) entries.push({ pill: { id: REST, name: 'Everything else', icon: null, panels: list.map((p) => p.id) }, list });
+  } else if (view.pillAll !== false || plain) entries.push({ pill: { id: ALL, name: 'All', icon: null, panels: movable.map((p) => p.id) }, list: movable });
   // A pill whose panels have nothing to show now is left out of the row (an empty pill stays: it says so).
   const shown = plain ? entries.filter((x) => x.pill.id === ALL) : entries.filter((x) => x.pill.id === ALL || !x.pill.panels.length || x.list.some((p) => p.render(props)));
 
-  const [chosen, setChosenState] = useState<string | null>(() => chosenNow.get(m) ?? (view.pillLast !== false ? readLast(m) : null));
-  useEffect(() => setChosenState(chosenNow.get(m) ?? (view.pillLast !== false ? readLast(m) : null)), [m]);
+  // Each project opens on its first pill; Today on the one used last.
+  const chosenKey = project ? `${m}|${project.id}` : m;
+  const start = () => chosenNow.get(chosenKey) ?? (!project && view.pillLast !== false ? readLast(m) : null);
+  const [chosen, setChosenState] = useState<string | null>(start);
+  useEffect(() => setChosenState(start()), [chosenKey]);
   const at = Math.max(0, shown.findIndex((x) => x.pill.id === chosen));
   const current = shown[at];
   const choose = (id: string) => {
     // A field being typed in is left first, so it saves.
     (document.activeElement as HTMLElement | null)?.blur?.();
-    chosenNow.set(m, id);
-    localStorageSet(lastKey(m), id);
+    chosenNow.set(chosenKey, id);
+    if (!project) localStorageSet(lastKey(m), id);
     setChosenState(id);
   };
 
@@ -219,27 +221,55 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
       .filter((c) => c !== null && c !== undefined && c !== '')
       .join(' · ');
 
-  const targetOf = (pill: Pill) => pillTarget(place, pill, panels, () => pillsNow.current, !!data?.pills);
+  const targetOf = (pill: Pill) => pillTarget(page, pill, panels, () => pillsNow.current, !!data?.pills, { noun, props });
+  /** Take a panel out of a pill. In sections and on project pages it leaves the page with it, unless another
+   *  pill names it; in Today's row of pills the All pill keeps it. */
+  const takeOut = async (pill: Pill, p: PanelDef<any>) => {
+    const list = pillsNow.current.map((x) => (x.id === pill.id ? { ...x, panels: x.panels.filter((id) => id !== p.id) } : x));
+    if (!sections && !onProject) {
+      if (await savePills(page, list)) say(`${titleOf(p)} is out of “${pill.name}”. All still has it if it is on Today.`, 'info', { label: 'Undo', run: undo });
+      return;
+    }
+    if (pill.id === REST || !Adder) return removeFromPage(page, p);
+    const elsewhere = list.find((x) => x.panels.includes(p.id));
+    const g = layoutNow(page).grid ?? { items: {}, removed: [] };
+    const change = { ...(data?.pills ? { pills: list } : {}), ...(elsewhere && data?.pills ? {} : { grid: { ...g, removed: [...g.removed.filter((x) => x !== p.id), p.id] } }) };
+    if (await saveLayout(page, change, () => post(`/layout/${page}/remove`, { panel: p.id, pill: pill.id, off: true })))
+      say(elsewhere ? `${titleOf(p)} is out of “${pill.name}”. It is still in “${elsewhere.name}”.` : `${titleOf(p)} removed. Add panel brings it back.`, 'info', { label: 'Undo', run: undo });
+  };
   /** Inside a pill the grid (or the phone's stack) keeps the pill's own layout; Remove takes a panel out of the pill. */
-  const scopeFor = (pill: Pill): GridStore => ({
-    key: `pill-${pill.id}`,
-    label: `the pill “${pill.name}”`,
-    saved: data?.grids?.[pill.id] ?? null,
-    read: () => layoutNow(place).grids[pill.id] ?? null,
-    save: (g) => savePillGrid(place, pill.id, g),
-    remove: (p) => {
-      if (Adder && isFilePanel(p)) return void removeFilePanel(place, p);
-      const list = pillsNow.current.map((x) => (x.id === pill.id ? { ...x, panels: x.panels.filter((id) => id !== p.id) } : x));
-      savePills(place, list).then((ok) => ok && say(`${titleOf(p)} is out of “${pill.name}”. All still has it if it is on Today.`, 'info', { label: 'Undo', run: undo }));
-    },
-    removeLabel: 'Remove from this pill',
-    // Without Add panel (flag add-panel off) the pill's sheet puts panels in it.
-    add: () => (Adder ? setAdding(targetOf(pill)) : setSheet({ pill, isNew: false })),
-    addLabel: Adder ? 'Add panel…' : 'Add panels…',
-    target: Adder ? targetOf(pill) : undefined,
-    reset: () => resetPillGrid(place, pill.id),
-    resetLabel: 'Reset this pill’s layout',
-  });
+  const scopeFor = (pill: Pill): GridStore => {
+    // Not arranged yet: the places the panels had on the page. A phone's Today had pills before, so it starts afresh.
+    const ids = pill.id === REST ? pill.panels : memberIds(pill, pills, panels, removed);
+    const read = () => (sections || onProject ? startGrid(ids, layoutNow(page).grids[pill.id] ?? null, layoutNow(page).grid, onProject) : (layoutNow(page).grids[pill.id] ?? null));
+    return {
+      key: `pill-${pill.id}`,
+      label: `the ${noun} “${pill.name}”`,
+      saved: read(),
+      read,
+      save: (g) => savePillGrid(page, pill.id, g),
+      remove: (p) => {
+        if (Adder && !onProject && isFilePanel(p)) return void removeFilePanel(page, p);
+        void takeOut(pill, p);
+      },
+      removeLabel: sections ? 'Remove from the page' : 'Remove from this pill',
+      // Without Add panel (flag add-panel off) the pill's sheet puts panels in it.
+      add: () => (Adder ? setAdding(targetOf(pill)) : setSheet({ pill, isNew: false })),
+      addLabel: Adder ? 'Add panel…' : 'Add panels…',
+      target: Adder ? targetOf(pill) : undefined,
+      reset: () => resetPillGrid(page, pill.id, noun),
+      resetLabel: `Reset this ${noun}’s layout`,
+    };
+  };
+  const remove = (pill: Pill) => deletePill(page, pillsNow.current, pill, (id) => !!standIn(panels, id)).then((ok) => ok && say(`${noun === 'pill' ? 'Pill' : 'Section'} “${pill.name}” deleted. Its panels are in “${sections ? 'Everything else' : 'All'}”.`, 'info', { label: 'Undo', run: undo }));
+  /** The All pill of a project with its own pills keeps its own page. */
+  const all = (list: PanelDef<any>[]) =>
+    own ? <GridScope.Provider value={pageStore(page, panels, props, data?.grid ?? null, !!Adder)}>{next(list.filter((p) => p.alwaysShown || !removed.includes(p.id)))}</GridScope.Provider> : next(list);
+  const setOwn = async (on: boolean) => {
+    if (!project || on === own) return;
+    if (await setOwnPills(project.id, on, pillsNow.current)) say(on ? `${project.name} now has its own ${noun}s.` : `${project.name} uses the ${noun}s every project shares.`, 'info', { label: 'Undo', run: undo });
+  };
+  const settingsName = onProject ? 'Project page settings' : 'Today settings';
   const editable = current && current.pill.id !== ALL ? current.pill : null;
 
   return (
@@ -250,80 +280,116 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
           <Slot key={p.id} node={p.render(props)} />
         ))}
       {focus && card !== 'hidden' && <Slot key={`focus-${card}`} node={(card === 'compact' && focus.compact ? focus.compact(props) : focus.render(props)) as VNode | null} />}
-      <div class={`pl-bar ${plain ? 'plain' : ''}`}>
-        {!plain && (
-        <div class="pl-row" role="tablist" aria-label="Today’s pills" ref={row} onKeyDown={(e) => keys(e as unknown as KeyboardEvent)}>
-          {shown.map(({ pill }, i) => {
-            const on = i === at;
-            const c = view.pillCounts !== false && pill.id !== ALL ? countOf(shown[i].list) : '';
-            return (
-              <button
-                key={pill.id}
-                role="tab"
-                class={`pl-pill ${on ? 'on' : ''}`}
-                aria-selected={on}
-                tabIndex={on ? 0 : -1}
-                aria-controls="pl-panels"
-                title={pill.id === ALL ? 'Every panel on Today' : undefined}
-                onClick={() => choose(pill.id)}
-                onDblClick={() => pill.id !== ALL && setSheet({ pill, isNew: false })}
-              >
-                {pill.icon && <span aria-hidden="true">{pill.icon}</span>}
-                <span>{pill.name}</span>
-                {c && <span class="pl-count">{c}</span>}
+      {sections ? (
+        data && (
+          <Sections
+            key={page}
+            page={page}
+            props={props}
+            entries={shown}
+            pills={pills}
+            saved={!!data.pills}
+            tools={
+              <>
+                {project && (
+                  <button class="ghost small secs-own" title={own ? 'Go back to the sections every project shares' : 'Give this project sections of its own'} onClick={() => void setOwn(!own)}>
+                    {own ? 'Sections: only this project' : 'Sections: shared by all projects'} ⇄
+                  </button>
+                )}
+                <button class="pl-gear icon" aria-label={settingsName} title={settingsName} onClick={() => setSettings(true)}>
+                  ⚙
+                </button>
+              </>
+            }
+            scopeFor={scopeFor}
+            next={next}
+            onAdd={(pill) => (Adder ? setAdding(targetOf(pill)) : setSheet({ pill, isNew: false }))}
+            onEdit={(pill) => setSheet({ pill, isNew: false })}
+            onNew={() => setSheet({ pill: newPill(), isNew: true })}
+            onReset={(pill) => void resetPillGrid(page, pill.id, noun)}
+            onDelete={(pill) => void remove(pill)}
+          />
+        )
+      ) : (
+        <>
+          <div class={`pl-bar ${plain ? 'plain' : ''}`}>
+            {!plain && (
+            <div class="pl-row" role="tablist" aria-label={onProject ? 'The project’s pills' : 'Today’s pills'} ref={row} onKeyDown={(e) => keys(e as unknown as KeyboardEvent)}>
+              {shown.map(({ pill }, i) => {
+                const on = i === at;
+                const c = view.pillCounts !== false && pill.id !== ALL ? countOf(shown[i].list) : '';
+                return (
+                  <button
+                    key={pill.id}
+                    role="tab"
+                    class={`pl-pill ${on ? 'on' : ''}`}
+                    aria-selected={on}
+                    tabIndex={on ? 0 : -1}
+                    aria-controls="pl-panels"
+                    title={pill.id === ALL ? onProject ? 'Every panel of the project' : 'Every panel on Today' : undefined}
+                    onClick={() => choose(pill.id)}
+                    onDblClick={() => pill.id !== ALL && setSheet({ pill, isNew: false })}
+                  >
+                    {pill.icon && <span aria-hidden="true">{pill.icon}</span>}
+                    <span>{pill.name}</span>
+                    {c && <span class="pl-count">{c}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            )}
+            {plain && <div class="pl-row" />}
+            {!phone && Adder && current && (
+              <button class="ghost small pl-tool pl-add" title={`Put a panel or a file in “${current.pill.name}”`} onClick={() => setAdding(current.pill.id === ALL ? pageTarget(page, panels, props) : targetOf(current.pill))}>
+                + Add panel
               </button>
-            );
-          })}
-        </div>
-        )}
-        {plain && <div class="pl-row" />}
-        {!phone && Adder && current && (
-          <button class="ghost small pl-tool pl-add" title={`Put a panel or a file in “${current.pill.name}”`} onClick={() => setAdding(current.pill.id === ALL ? pageTarget(place, panels, props) : targetOf(current.pill))}>
-            + Add panel
-          </button>
-        )}
-        {!phone && !plain && editable && (
-          <button class="ghost small pl-tool" title={`Rename “${editable.name}” or choose its panels`} onClick={() => setSheet({ pill: editable, isNew: false })}>
-            ✎ Edit pill
-          </button>
-        )}
-        {!phone && !plain && (
-          <button class="ghost small pl-tool" disabled={pills.length >= MAX_PILLS} title={pills.length >= MAX_PILLS ? `At most ${MAX_PILLS} pills` : 'Make a new pill'} onClick={() => setSheet({ pill: newPill(), isNew: true })}>
-            + New pill
-          </button>
-        )}
-        <button class="pl-gear icon" aria-label="Today settings" title={plain ? 'Today settings: focus card' : 'Today settings: pills, focus card, switches'} onClick={() => setSettings(true)}>
-          ⚙
-        </button>
-      </div>
-      <div id="pl-panels" class="pl-panels" role="tabpanel" aria-label={current?.pill.name ?? 'Today'} ref={area} data-no-swipe={swipeOn ? '' : undefined}>
-        {!current ? (
-          <p class="empty">No pills yet. Today settings (⚙) makes them.</p>
-        ) : current.pill.id === ALL ? (
-          <Fragment key={ALL}>{next(current.list)}</Fragment>
-        ) : current.list.length ? (
-          <GridScope.Provider key={current.pill.id} value={scopeFor(current.pill)}>
-            {next(current.list)}
-          </GridScope.Provider>
-        ) : (
-          <div class="card pl-empty">
-            <p class="muted">This pill has no panels yet.</p>
-            <button class="primary" onClick={() => (Adder ? setAdding(targetOf(current.pill)) : setSheet({ pill: current.pill, isNew: false }))}>
-              {Adder ? '+ Add panel' : 'Add panels'}
+            )}
+            {!phone && !plain && editable && (
+              <button class="ghost small pl-tool" title={`Rename “${editable.name}” or choose its panels`} onClick={() => setSheet({ pill: editable, isNew: false })}>
+                ✎ Edit pill
+              </button>
+            )}
+            {!phone && !plain && (
+              <button class="ghost small pl-tool" disabled={pills.length >= MAX_PILLS} title={pills.length >= MAX_PILLS ? `At most ${MAX_PILLS} pills` : 'Make a new pill'} onClick={() => setSheet({ pill: newPill(), isNew: true })}>
+                + New pill
+              </button>
+            )}
+            <button class="pl-gear icon" aria-label={settingsName} title={settingsName} onClick={() => setSettings(true)}>
+              ⚙
             </button>
           </div>
-        )}
-      </div>
+          <div id="pl-panels" class="pl-panels" role="tabpanel" aria-label={current?.pill.name ?? (onProject ? 'Project' : 'Today')} ref={area} data-no-swipe={swipeOn ? '' : undefined}>
+            {!current ? (
+              <p class="empty">No pills yet. The settings (⚙) make them.</p>
+            ) : current.pill.id === ALL ? (
+              <Fragment key={ALL}>{all(current.list)}</Fragment>
+            ) : current.list.length ? (
+              <GridScope.Provider key={current.pill.id} value={scopeFor(current.pill)}>
+                {next(current.list)}
+              </GridScope.Provider>
+            ) : (
+              <div class="card pl-empty">
+                <p class="muted">This pill has no panels yet.</p>
+                <button class="primary" onClick={() => (Adder ? setAdding(targetOf(current.pill)) : setSheet({ pill: current.pill, isNew: false }))}>
+                  {Adder ? '+ Add panel' : 'Add panels'}
+                </button>
+              </div>
+            )}
+          </div>
+        </>
+      )}
       {panels
         .filter((p) => p.fixed === 'bottom')
         .map((p) => (
           <Slot key={p.id} node={p.render(props)} />
         ))}
       {adding && Adder && <Adder.component place={place} {...adding} onClose={() => setAdding(null)} />}
-      {settings && <TodaySettings place={place} panels={panels} pills={pills} plain={plain} saved={!!data?.pills} view={view} onClose={() => setSettings(false)} />}
+      {settings && <TodaySettings place={place} page={page} noun={noun} project={project ? { name: project.name, own, setOwn } : undefined} panels={panels} pills={pills} plain={plain} saved={!!data?.pills} view={view} onClose={() => setSettings(false)} />}
       {sheet && (
         <PillSheet
           place={place}
+          page={page}
+          noun={noun}
           panels={panels}
           pills={pills}
           start={sheet.pill}

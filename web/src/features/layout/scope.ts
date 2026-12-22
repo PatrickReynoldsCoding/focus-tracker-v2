@@ -4,7 +4,7 @@
 
 import { createContext } from 'preact';
 import type { PanelAdderTarget, PanelDef } from '../../core/registry';
-import type { Grid } from './store';
+import type { Grid, PanelPrefs } from './store';
 
 export interface GridStore {
   /** Changes when the store does, so the grid is drawn afresh (a pill's id). */
@@ -29,6 +29,22 @@ export interface GridStore {
   /** The grid (drag by the title, resize from the corner) even on a narrow screen, not the phone's
    *  stack: the Desktop page in a narrow window with a mouse. */
   grid?: boolean;
+  /** One of several boards on the page (a computer's sections, sections.tsx): they are arranged
+   *  together, and a panel can be dragged from one to another. */
+  section?: SectionLink;
+}
+
+/** A panel being carried to another section: its size, settings and where the press holds it (px). */
+export type Carried = { id: string; w: number; h: number; prefs?: PanelPrefs; cx: number; cy: number; gx: number; gy: number };
+export interface SectionLink {
+  arranging: boolean;
+  setArranging: (on: boolean) => void;
+  /** The pointer is over another section that would take the panel (null: the panel was let go). */
+  over: (at: { cx: number; cy: number; id: string } | null) => boolean;
+  /** Let go over another section: true when it took the panel. */
+  drop: (p: Carried) => boolean;
+  /** How this board places a panel dropped on it: its grid with the panel in. */
+  receiver: { current: ((p: Carried) => Grid) | null };
 }
 
 export const GridScope = createContext<GridStore | null>(null);
