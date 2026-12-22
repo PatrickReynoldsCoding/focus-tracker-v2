@@ -134,7 +134,7 @@ export function pageStore(place: string, panels: PanelDef<any>[], props: any, sa
   const project = isProject(place);
   return {
     key: place,
-    label: project ? (place === 'project' ? 'every project page' : 'this project’s page') : 'Today',
+    label: project ? (place.startsWith('project-') ? 'this project’s page' : 'every project page with this layout') : 'Today',
     saved,
     read: () => layoutNow(place).grid,
     save: (g) => saveGrid(place, g),

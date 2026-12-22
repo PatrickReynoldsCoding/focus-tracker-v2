@@ -276,7 +276,7 @@ html[data-theme='eink'] .fr-ghost { background: none; border: 3px dashed #000; }
 /* ---------- a computer's sections (sections.tsx, D92) ---------- */
 .secs { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .secs-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.secs-own { margin-right: auto; color: var(--muted); }
+.secs-layout { margin-right: auto; color: var(--muted); }
 .sec { position: relative; min-width: 0; border-radius: var(--radius); }
 .sec-head { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; }
 .sec-head h2 { flex: none; max-width: 70%; min-width: 0; }
@@ -310,3 +310,12 @@ html[data-theme='eink'] .sec-chev { transition: none; }
 html[data-theme='eink'] .sec-tools { opacity: 1; transition: none; }
 html[data-theme='eink'] .sec-drop { outline: 3px dashed #000; background: transparent; }
 html[data-theme='eink'] .sec-empty { border: 2px dashed #000; }
+
+/* ---------- layouts for project pages (layouts.tsx, D93) ---------- */
+.ly-pick { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 0; border: 0; background: transparent; text-align: left; overflow-wrap: anywhere; }
+.ly-dot { flex: none; width: 18px; height: 18px; border: 2px solid var(--muted); border-radius: 50%; }
+.ly-pick[aria-checked='true'] { font-weight: 600; }
+.ly-pick[aria-checked='true'] .ly-dot { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 45%, transparent 50%); }
+.ly-starts { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; border: 0; }
+.ly-starts legend { font-size: 0.9rem; color: var(--muted); }
+.ly-starts label { min-height: 40px; }

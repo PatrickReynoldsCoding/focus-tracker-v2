@@ -11,6 +11,7 @@ import { focusQueueModule } from './focus-queue';
 import { habitsModule } from './habits';
 import { insightsModule } from './insights';
 import { layoutModule } from './layout';
+import { projectLayoutsModule } from './project-layouts';
 import { listsModule } from './lists';
 import { navigationModule } from './navigation';
 import { notebooksModule } from './notebooks';
@@ -78,6 +79,7 @@ export const MODULES: Module[] = [
   whiteboardsModule,
   offlineModule,
   layoutModule,
+  projectLayoutsModule,
   addPanelModule,
   desktopModule,
   stickiesModule,

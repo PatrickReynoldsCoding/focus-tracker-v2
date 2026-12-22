@@ -1107,7 +1107,7 @@ Code: `src/core/resource-outline.ts` (the order of a level, shared by the server
 
 ## D92. Pills are sections on a computer, and project pages have pills (owner, 2026-12-22: "instead of pills desktop will have sections (like grafana sections) this way the same pills you create on mobile will be shown as sections"; chose look A, "Lines", from docs/mockups/desktop-sections.html)
 
-Code: web `features/layout/sections.tsx` (the sections), `members.ts` (which panels are in which pill; pure), `pills.tsx`, `scope.ts` (`SectionLink`), `free.tsx`, `TodaySettings.tsx`; server `src/modules/layout.ts` (`setOwnPills`, `movePanel`, `project-<id>` pages), `src/modules/add-panel.ts` (`deletePill`, `off`). Flags **`desktop-sections`** and **`project-pills`**, both on. Tests `test/sections.test.ts`; browser check `scripts/ui/sections.mjs`. No migration. Replaces D38 as the usual on a computer (`desktop-pills` counts only while `desktop-sections` is off).
+Code: web `features/layout/sections.tsx` (the sections), `members.ts` (which panels are in which pill; pure), `pills.tsx`, `scope.ts` (`SectionLink`), `free.tsx`, `TodaySettings.tsx`; server `src/modules/layout.ts` (`movePanel`, `project-<id>` pages), `src/modules/add-panel.ts` (`deletePill`, `off`). Flags **`desktop-sections`** and **`project-pills`**, both on. Tests `test/sections.test.ts`; browser check `scripts/ui/sections.mjs`. No migration. Replaces D38 as the usual on a computer (`desktop-pills` counts only while `desktop-sections` is off).
 
 - **One set, two looks**: a pill on a phone (up to 759 px) is a section on a computer. Name, icon, order and panels are the same rows, so a change on one shows on the other. Each keeps its own places (12 columns, 4 on a phone), as before.
 - **A section**: a heading that folds it, a thin line, and on hover + Panel, ✎ Edit, ⋯ (Move up, Move down, Reset its layout, Delete) and ⠿ Move to drag it. Folded sections are remembered per page on the device and draw nothing. Fold all / Open all at the top, + New section at the end.
@@ -1117,7 +1117,18 @@ Code: web `features/layout/sections.tsx` (the sections), `members.ts` (which pan
 - **First time**: a section not arranged yet starts with the places, sizes and names its panels had on the page, with the gaps closed.
 - **A note in two pills** is open for editing in the first open section only; the other says where it is.
 - **Project pages** have pills too. With none saved: Work (session, board, linked lists), Notes (notes, notebooks), Files (whiteboards, resources), More (the rest).
-- **Shared, or a project's own** (owner's choice): every project uses one set (`layout.project.*`). "Sections: shared by all projects ⇄" on the page, or its settings, gives that project a copy of its own (`layout.project-<id>.*`), and back. Undoable; deleted with the project; not copied to another profile.
+- **Shared, or a project's own** (owner's choice): every project uses one set (`layout.project.*`), or has a copy of its own (`layout.project-<id>.*`). Since D93 this is picked in the page's Layout menu, beside the named layouts. Undoable; deleted with the project; not copied to another profile.
 - **Linked lists** (`linked-lists`) in a pill stands for every list of the project on screen that no pill names, so one shared set fits every project. Dragging one list to another section names it there.
-- **Claude**: `get_today_pills`, `set_today_pills`, `get_page_layout`, `set_page_layout` take page `project` and a `project` id; `set_project_pills_scope` switches a project between its own and the shared ones.
-- **Next** (owner, same day): several default layouts for projects to pick from.
+- **Claude**: `get_today_pills`, `set_today_pills`, `get_page_layout`, `set_page_layout` take page `project` and a `project` id.
+
+## D93. Several layouts for project pages to pick from (owner, 2026-12-22: "adding multiple different project defaults where you can pick between several different layouts of panels")
+
+Code: server `src/modules/project-layouts.ts`, `layout.ts` (`projectPage`, `namedPage`, `readProjectLayouts`); web `features/layout/layouts.tsx`, `store.ts`, `members.ts` (`LAYOUT_STARTS`). Tests `test/sections.test.ts`; browser check `sections.mjs layouts`. No migration. Under the flag `project-pills`.
+
+- **A layout** is a set of pills (sections) with their places. A project uses **Standard** (the shared set of D92, also when it never picked), a **named layout**, or **Only this project** (its own copy).
+- **Shared live**: changing a layout changes every project that uses it.
+- **Where**: "Layout: … ▾" at the top of a project's page on a computer; on a phone (and a computer) the list in the page's settings, where layouts are renamed and deleted.
+- **A new layout** starts as a copy of the page, Notes first or Files first, and the project on screen uses it. At most 12, names up to 40 characters.
+- **Leaving "Only this project"** removes that project's own copy. **Deleting a layout** puts its projects on Standard. Both undo in one step.
+- **Kept** in the setting `layout.project.layouts` (`list`, and `uses`: project id to layout id) with each layout's rows under `layout.projects-<id>.*`. A new profile that copies settings gets the layouts, not which project uses them.
+- **Claude**: `project_layouts` (use, create, rename, delete) replaces `set_project_pills_scope`; the pill and page layout tools take `layout`.

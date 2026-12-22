@@ -4,7 +4,7 @@
 // a refused save puts the old one back with a message.
 
 import { useEffect, useReducer } from 'preact/hooks';
-import { del, get, HttpError, mode, newId, post, put, say, undo, version } from '../../core/api';
+import { del, get, HttpError, mode, newId, patch, post, put, say, undo, version } from '../../core/api';
 import * as offline from '../../core/offline';
 import { signal, useSignal } from '../../core/signal';
 import type { Grid, Pill } from './types';
@@ -13,8 +13,9 @@ export type { Cell, Grid, PanelPrefs, Pill, Pos } from './types';
 export type View = { focusCard?: 'compact' | 'full' | 'hidden'; pillCounts?: boolean; pillSwipe?: boolean; pillLast?: boolean; pillAll?: boolean };
 /** grid: the page's grid (on Today, the All pill's); grids: each pill's own grid, by pill id.
  *  own (project pages): the projects with pills of their own, kept as the place 'project-<id>' (D92).
+ *  layouts, uses (project pages): the named layouts, and the one each project uses (D93).
  *  panels: the Desktop page's own panel ids (null = the usual ones, `usual`); other pages have none. */
-export type LayoutData = { grid: Grid | null; pills: Pill[] | null; grids: Record<string, Grid>; view: View; panels?: string[] | null; usual?: string[]; own?: string[] };
+export type LayoutData = { grid: Grid | null; pills: Pill[] | null; grids: Record<string, Grid>; view: View; panels?: string[] | null; usual?: string[]; own?: string[]; layouts?: NamedLayout[]; uses?: Record<string, string> };
 const EMPTY: LayoutData = { grid: null, pills: null, grids: {}, view: {} };
 
 export const COLS = 12;
@@ -50,7 +51,7 @@ async function load(m: string, place: string, v: number) {
   const rev = localRev;
   try {
     const d = await get<LayoutData>(path(place));
-    if (rev === localRev && inFlight === 0 && mode.value === m) set(m, place, { grid: d.grid, pills: d.pills, grids: d.grids ?? {}, view: d.view ?? {}, panels: d.panels, usual: d.usual, own: d.own });
+    if (rev === localRev && inFlight === 0 && mode.value === m) set(m, place, { grid: d.grid, pills: d.pills, grids: d.grids ?? {}, view: d.view ?? {}, panels: d.panels, usual: d.usual, own: d.own, layouts: d.layouts, uses: d.uses });
   } catch {
     // Offline with no saved copy, or the server is unhappy: draw the default layout.
     if (!cache.value[k]) set(m, place, EMPTY);
@@ -110,17 +111,61 @@ export async function deletePill(place: string, pills: Pill[], pill: Pill, onPag
 
 /** The place that keeps one project's own pills. */
 export const ownPlace = (projectId: string) => `project-${projectId}`;
-/** Give a project its own pills, starting as a copy of the shared ones, or put it back on those (D92). */
-export async function setOwnPills(projectId: string, own: boolean, pills: Pill[]): Promise<boolean> {
-  const shared = layoutNow('project');
-  const list = (shared.own ?? []).filter((id) => id !== projectId);
-  if (own) {
-    // What the server is about to copy, so it is not asked for while it does.
-    set(mode.value, ownPlace(projectId), { ...shared, pills });
-    loadedAt.set(keyOf(mode.value, ownPlace(projectId)), version.value);
-  }
-  return saveLayout('project', { own: own ? [...list, projectId] : list }, () => post('/layout/project/own', { project: projectId, own, pills: shared.pills ? undefined : pills }));
+/** The place that keeps a named layout (D93). */
+export const namedPlace = (layoutId: string) => `projects-${layoutId}`;
+export type NamedLayout = { id: string; name: string };
+/** The layouts always there: the one projects use until they pick, and a project's own. */
+export const STANDARD = 'standard';
+export const OWN = 'own';
+
+/** The layout a project uses: OWN, a named one's id or STANDARD. `shared` is the place 'project'. */
+export function layoutOf(shared: LayoutData | undefined, projectId: string): string {
+  if (shared?.own?.includes(projectId)) return OWN;
+  const id = shared?.uses?.[projectId];
+  return id && shared?.layouts?.some((l) => l.id === id) ? id : STANDARD;
 }
+/** The place that keeps it. */
+export const placeOf = (layout: string, projectId: string) => (layout === OWN ? ownPlace(projectId) : layout === STANDARD ? 'project' : namedPlace(layout));
+
+/** Show a place as the server is about to save it, so it is not asked for meanwhile. */
+function prefill(place: string, d: LayoutData) {
+  set(mode.value, place, d);
+  loadedAt.set(keyOf(mode.value, place), version.value);
+}
+/** The place 'project' with a project using another layout. */
+function using(shared: LayoutData, projectId: string, layout: string): Partial<LayoutData> {
+  const { [projectId]: _before, ...uses } = shared.uses ?? {};
+  const own = (shared.own ?? []).filter((id) => id !== projectId);
+  return { own: layout === OWN ? [...own, projectId] : own, uses: layout === OWN || layout === STANDARD ? uses : { ...uses, [projectId]: layout } };
+}
+
+/** Change the layout a project uses. Its own starts as a copy of the one on screen (`pills`). */
+export async function chooseLayout(projectId: string, layout: string, pills: Pill[]): Promise<boolean> {
+  const shared = layoutNow('project');
+  const from = layoutNow(placeOf(layoutOf(shared, projectId), projectId));
+  if (layout === OWN) prefill(ownPlace(projectId), { ...from, pills });
+  return saveLayout('project', using(shared, projectId, layout), () => post('/layout/project/use', { project: projectId, layout, pills: from.pills ? undefined : pills }));
+}
+
+/** Make a layout and use it for this project: a copy of the page on screen, or only `pills`. */
+export async function createLayout(projectId: string, name: string, pills: Pill[], copy: boolean): Promise<boolean> {
+  const shared = layoutNow('project');
+  const from = layoutNow(placeOf(layoutOf(shared, projectId), projectId));
+  const id = newId();
+  prefill(namedPlace(id), copy ? { ...from, pills } : { ...EMPTY, grid: from.grid && { items: {}, removed: from.grid.removed }, pills });
+  const layouts = [...(shared.layouts ?? []), { id, name }];
+  return saveLayout('project', { layouts, ...using(shared, projectId, id) }, () => post('/layout/project/layouts', { id, name, project: projectId, copy, pills: copy && from.pills ? undefined : pills }));
+}
+
+export const renameLayout = (id: string, name: string) =>
+  saveLayout('project', { layouts: (layoutNow('project').layouts ?? []).map((l) => (l.id === id ? { ...l, name } : l)) }, () => patch(`/layout/project/layouts/${id}`, { name }));
+
+/** Delete a layout: the projects that used it are on Standard again. */
+export function deleteLayout(id: string) {
+  const { layouts = [], uses = {} } = layoutNow('project');
+  return saveLayout('project', { layouts: layouts.filter((l) => l.id !== id), uses: Object.fromEntries(Object.entries(uses).filter(([, used]) => used !== id)) }, () => del(`/layout/project/layouts/${id}`));
+}
+
 /** "Reset this pill": back to its usual layout, undoable from the message. */
 export async function resetPillGrid(place: string, pill: string, noun = 'pill') {
   const grids = { ...layoutNow(place).grids };

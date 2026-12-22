@@ -3,7 +3,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
-export function Menu({ anchor, onClose, children, label }: { anchor: HTMLElement; onClose: () => void; children: ComponentChildren; label: string }) {
+/** `align`: which edge of the button the menu lines up with (its right one, for a ⋯ at the end of a row). */
+export function Menu({ anchor, onClose, children, label, align = 'end' }: { anchor: HTMLElement; onClose: () => void; children: ComponentChildren; label: string; align?: 'start' | 'end' }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   useLayoutEffect(() => {
@@ -12,10 +13,10 @@ export function Menu({ anchor, onClose, children, label }: { anchor: HTMLElement
     const gap = 6;
     const below = a.bottom + gap + m.height <= window.innerHeight - 8;
     const top = below ? a.bottom + gap : Math.max(8, a.top - gap - m.height);
-    const left = Math.min(Math.max(8, a.right - m.width), window.innerWidth - m.width - 8);
+    const left = Math.min(Math.max(8, align === 'start' ? a.left : a.right - m.width), window.innerWidth - m.width - 8);
     setPos({ top, left });
     ref.current?.querySelector<HTMLElement>('button, a')?.focus({ preventScroll: true });
-  }, [anchor]);
+  }, [anchor, align]);
   useEffect(() => {
     const away = (e: Event) => {
       const t = e.target as Node;

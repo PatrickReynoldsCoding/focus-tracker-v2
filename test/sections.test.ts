@@ -2,7 +2,7 @@
 // moving a panel between pills and deleting a pill without losing its panels.
 import { describe, expect, it } from 'vitest';
 import { call, tool } from './helpers';
-import { LINKED, looseIds, memberIds, REST, startGrid, usualProjectPills } from '../web/src/features/layout/members';
+import { LINKED, looseIds, memberIds, REST, startGrid, startPills, usualProjectPills } from '../web/src/features/layout/members';
 
 let n = 0;
 async function fresh() {
@@ -83,12 +83,12 @@ describe('a project’s own pills', () => {
   it('is there for Claude', async () => {
     const { at, project } = await fresh();
     await tool('set_today_pills', { page: 'project', pills: [pill('work', ['board'])], mode: at.mode });
-    await tool('set_project_pills_scope', { project, own: true, mode: at.mode });
+    await tool('project_layouts', { action: 'use', project, layout: 'own', mode: at.mode });
     await tool('set_today_pills', { page: 'project', project, pills: [pill('solo', ['notes'])], mode: at.mode });
     expect((await tool('get_today_pills', { page: 'project', mode: at.mode })).pills[0].id).toBe('work');
     const mine = await tool('get_today_pills', { page: 'project', project, mode: at.mode });
     expect(mine.pills[0].id).toBe('solo');
-    expect(mine.own_projects).toEqual([project]);
+    expect(mine.own).toEqual([project]);
   });
 });
 
@@ -140,5 +140,87 @@ describe('moving, removing and deleting', () => {
     expect((await call('GET', '/layout/today', undefined, at)).pills.map((p: any) => p.id)).toEqual(['b']);
     const shown = async (id: string) => !!(await call('GET', `/lists/${id}`, undefined, at)).show_today;
     expect([await shown(only), await shown(both)]).toEqual([true, false]);
+  });
+});
+
+describe('layouts for project pages (D93)', () => {
+  const layouts = async (at: { mode: string }) => {
+    const { layouts: list, uses, own } = await call('GET', '/layout/project', undefined, at);
+    return { list, uses, own };
+  };
+
+  it('is made from a project’s page, used by it, and shared with another project', async () => {
+    const { at, project } = await fresh();
+    const second = (await call('POST', '/projects', { name: 'Garden' }, at)).id as string;
+    await call('PUT', '/layout/project/pills', { pills: [pill('work', ['board'])] }, at);
+    await call('PUT', '/layout/project/grids/work', { items: {}, cells: { board: cell(0, 0, 12) } }, at);
+    const made = await call('POST', '/layout/project/layouts', { id: 'writing123', name: ' Writing ', project }, at);
+    expect(made).toEqual({ id: 'writing123', name: 'Writing' });
+    expect(await layouts(at)).toEqual({ list: [made], uses: { [project]: made.id }, own: [] });
+    const page = `/layout/projects-${made.id}`;
+    expect((await call('GET', page, undefined, at)).grids.work.cells.board).toEqual(cell(0, 0, 12));
+
+    await call('POST', '/layout/project/use', { project: second, layout: made.id }, at);
+    await call('PUT', `${page}/pills`, { pills: [pill('text', ['notes'])] }, at);
+    expect((await call('GET', '/layout/project', undefined, at)).pills[0].id).toBe('work');
+
+    // Its own starts from the layout it used, and leaves the others alone.
+    await call('POST', '/layout/project/use', { project: second, layout: 'own' }, at);
+    expect((await call('GET', `/layout/project-${second}`, undefined, at)).pills[0].id).toBe('text');
+    expect(await layouts(at)).toEqual({ list: [made], uses: { [project]: made.id }, own: [second] });
+  });
+
+  it('puts its projects on Standard when deleted, and Undo brings all of it back', async () => {
+    const { at, project } = await fresh();
+    await call('POST', '/layout/project/layouts', { id: 'building12', name: 'Building', project, pills: [pill('work', ['board'])] }, at);
+    await call('PATCH', '/layout/project/layouts/building12', { name: 'Making' }, at);
+    const before = await layouts(at);
+    expect(before.list[0].name).toBe('Making');
+    await call('DELETE', '/layout/project/layouts/building12', undefined, at);
+    expect(await layouts(at)).toEqual({ list: [], uses: {}, own: [] });
+    expect((await call('GET', '/layout/projects-building12', undefined, at)).pills).toBeNull();
+    await call('POST', '/undo', {}, at);
+    expect(await layouts(at)).toEqual(before);
+    expect((await call('GET', '/layout/projects-building12', undefined, at)).pills[0].id).toBe('work');
+    // Making it was one step too.
+    await call('POST', '/undo', {}, at);
+    await call('POST', '/undo', {}, at);
+    expect(await layouts(at)).toEqual({ list: [], uses: {}, own: [] });
+  });
+
+  it('can start from other pills, keeping only what was taken off the page', async () => {
+    const { at, project } = await fresh();
+    await call('PUT', '/layout/project/grid', { items: {}, removed: ['links'], cells: { board: cell(0, 3) } }, at);
+    await call('PUT', '/layout/project/pills', { pills: [pill('work', ['board'])] }, at);
+    await call('POST', '/layout/project/layouts', { id: 'files12345', name: 'Files', project, copy: false, pills: [pill('files', ['resources'])] }, at);
+    const l = await call('GET', '/layout/projects-files12345', undefined, at);
+    expect([l.pills[0].id, l.grid]).toEqual(['files', { items: {}, removed: ['links'] }]);
+    expect(startPills([pill('work', []), pill('notes', []), pill('files', [])], 'files').map((p) => p.id)).toEqual(['files', 'work', 'notes']);
+  });
+
+  it('refuses what is not there', async () => {
+    const { at, project } = await fresh();
+    await call('POST', '/layout/project/use', { project, layout: 'nope12345' }, { ...at, expect: 400 });
+    await call('POST', '/layout/project/use', { project: 'nope', layout: 'standard' }, { ...at, expect: 400 });
+    await call('POST', '/layout/project/layouts', { name: '  ', project, pills: [] }, { ...at, expect: 400 });
+    await call('DELETE', '/layout/project/layouts/nope12345', undefined, { ...at, expect: 400 });
+  });
+
+  it('goes to a new profile without the projects that use it', async () => {
+    const { at, project } = await fresh();
+    await call('POST', '/layout/project/layouts', { id: 'copied1234', name: 'Copied', project, pills: [pill('work', ['board'])] }, at);
+    const copy = await call('POST', '/profiles', { label: `Copy ${Math.random().toString(36).slice(2, 6)}`, copy_from: at.mode });
+    expect(await layouts({ mode: copy.profile.id })).toEqual({ list: [{ id: 'copied1234', name: 'Copied' }], uses: {}, own: [] });
+    expect((await call('GET', '/layout/projects-copied1234', undefined, { mode: copy.profile.id })).pills[0].id).toBe('work');
+  });
+
+  it('is there for Claude, and a deleted project’s choice goes with it', async () => {
+    const { at, project } = await fresh();
+    const made = await tool('project_layouts', { action: 'create', name: 'Reading', project, pills: [pill('work', ['board'])], mode: at.mode });
+    await tool('set_today_pills', { page: 'project', layout: made.id, pills: [pill('read', ['notes'])], mode: at.mode });
+    const got = await tool('get_today_pills', { page: 'project', layout: made.id, mode: at.mode });
+    expect([got.pills[0].id, got.uses]).toEqual(['read', { [project]: made.id }]);
+    await call('DELETE', `/projects/${project}`, undefined, at);
+    expect((await layouts(at)).uses).toEqual({});
   });
 });

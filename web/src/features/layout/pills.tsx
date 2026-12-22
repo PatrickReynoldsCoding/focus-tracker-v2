@@ -1,7 +1,8 @@
 // The pills of Today (V1-GAPS 40, flag `today-pills`) and of project pages (D92, flag `project-pills`).
 // On a computer they are sections one under the other (sections.tsx, flag `desktop-sections`); with
 // that off, one page of panels, or (flag `desktop-pills`) the row of pills as on a phone. Project
-// pages share one set of pills, kept under the page 'project'; a project with its own keeps them under
+// pages use the Standard layout, kept under the page 'project', or a named one ('projects-<id>', D93,
+// layouts.tsx); a project with its own keeps it under
 // 'project-<id>' (`page` below; `place` stays 'project', the kind of page its panels are registered for).
 // The row of pills: the focus card pinned at the
 // top, a row of pills (tabs), and the chosen pill's panels. A pill is a name, an optional icon and
@@ -21,10 +22,11 @@ import { isEink } from '../../core/theme';
 import { isFilePanel, pageTarget, pillTarget, removeFilePanel } from './adding';
 import { pageStore, removeFromPage } from './grid';
 import { isProject, looseIds, memberIds, REST, startGrid, usualProjectPills, usualTodayPills } from './members';
+import { LayoutButton, type LayoutChoice } from './layouts';
 import { GridScope, type GridStore } from './scope';
 import { Sections } from './sections';
 import { PillSheet, TodaySettings } from './TodaySettings';
-import { deletePill, layoutNow, MAX_PILLS, newPill, ownPlace, PHONE, PINNED, resetPillGrid, saveLayout, savePillGrid, savePills, setOwnPills, titleOf, useLayout, useMedia, type Pill } from './store';
+import { deletePill, layoutNow, MAX_PILLS, newPill, layoutOf, PHONE, PINNED, placeOf, resetPillGrid, saveLayout, savePillGrid, savePills, STANDARD, titleOf, useLayout, useMedia, type Pill } from './store';
 
 /** The id of the built-in "All" pill (every panel on Today, the page's own grid). Never saved. */
 export const ALL = '_all';
@@ -68,8 +70,8 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
   const onProject = isProject(place);
   const project = onProject ? (props.project as { id: string; name: string }) : null;
   const shared = useLayout(place);
-  const own = !!project && !!shared?.own?.includes(project.id);
-  const page = own ? ownPlace(project!.id) : place;
+  const layout = project ? layoutOf(shared, project.id) : STANDARD;
+  const page = project ? placeOf(layout, project.id) : place;
   const data = useLayout(page);
   const noun = sections ? 'section' : 'pill';
   const [settings, setSettings] = useState(false);
@@ -262,13 +264,10 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
     };
   };
   const remove = (pill: Pill) => deletePill(page, pillsNow.current, pill, (id) => !!standIn(panels, id)).then((ok) => ok && say(`${noun === 'pill' ? 'Pill' : 'Section'} “${pill.name}” deleted. Its panels are in “${sections ? 'Everything else' : 'All'}”.`, 'info', { label: 'Undo', run: undo }));
-  /** The All pill of a project with its own pills keeps its own page. */
+  /** The All pill of a project not on the Standard layout keeps its own page. */
   const all = (list: PanelDef<any>[]) =>
-    own ? <GridScope.Provider value={pageStore(page, panels, props, data?.grid ?? null, !!Adder)}>{next(list.filter((p) => p.alwaysShown || !removed.includes(p.id)))}</GridScope.Provider> : next(list);
-  const setOwn = async (on: boolean) => {
-    if (!project || on === own) return;
-    if (await setOwnPills(project.id, on, pillsNow.current)) say(on ? `${project.name} now has its own ${noun}s.` : `${project.name} uses the ${noun}s every project shares.`, 'info', { label: 'Undo', run: undo });
-  };
+    page !== place ? <GridScope.Provider value={pageStore(page, panels, props, data?.grid ?? null, !!Adder)}>{next(list.filter((p) => p.alwaysShown || !removed.includes(p.id)))}</GridScope.Provider> : next(list);
+  const choice: LayoutChoice | undefined = project ? { project, now: layout, layouts: shared?.layouts ?? [], pills: () => pillsNow.current, usual: () => usualProjectPills(panels, removed) } : undefined;
   const settingsName = onProject ? 'Project page settings' : 'Today settings';
   const editable = current && current.pill.id !== ALL ? current.pill : null;
 
@@ -291,11 +290,7 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
             saved={!!data.pills}
             tools={
               <>
-                {project && (
-                  <button class="ghost small secs-own" title={own ? 'Go back to the sections every project shares' : 'Give this project sections of its own'} onClick={() => void setOwn(!own)}>
-                    {own ? 'Sections: only this project' : 'Sections: shared by all projects'} ⇄
-                  </button>
-                )}
+                {choice && <LayoutButton choice={choice} onManage={() => setSettings(true)} />}
                 <button class="pl-gear icon" aria-label={settingsName} title={settingsName} onClick={() => setSettings(true)}>
                   ⚙
                 </button>
@@ -384,7 +379,7 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
           <Slot key={p.id} node={p.render(props)} />
         ))}
       {adding && Adder && <Adder.component place={place} {...adding} onClose={() => setAdding(null)} />}
-      {settings && <TodaySettings place={place} page={page} noun={noun} project={project ? { name: project.name, own, setOwn } : undefined} panels={panels} pills={pills} plain={plain} saved={!!data?.pills} view={view} onClose={() => setSettings(false)} />}
+      {settings && <TodaySettings place={place} page={page} noun={noun} choice={choice} panels={panels} pills={pills} plain={plain} saved={!!data?.pills} view={view} onClose={() => setSettings(false)} />}
       {sheet && (
         <PillSheet
           place={place}

@@ -11,8 +11,9 @@ import { OwnValue, scopedChange, ScopeChoice, useScopeStates } from '../../core/
 import { Dialog } from '../../core/ui';
 import { groupByKind, useAddable } from './AddFeature';
 import { readingOrder } from './grid';
+import { LayoutList, type LayoutChoice } from './layouts';
 import { isProject, LINKED } from './members';
-import { deletePill, layoutNow, MAX_PILLS, newPill, PILL_ICONS, PILL_NAME_MAX, PINNED, saveLayout, savePillGrid, savePills, saveView, titleOf, type Pill, type View } from './store';
+import { deletePill, layoutNow, MAX_PILLS, newPill, OWN, PILL_ICONS, PILL_NAME_MAX, PINNED, saveLayout, savePillGrid, savePills, saveView, titleOf, type Pill, type View } from './store';
 
 type Option = { id: string; title: string; kind?: string; description?: string };
 
@@ -108,14 +109,14 @@ export function PillSheet({
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function TodaySettings({ place, page = place, noun = 'pill', project, panels, pills, saved, view, plain, onClose }: { plain?: boolean; page?: string; noun?: string; project?: { name: string; own: boolean; setOwn: (own: boolean) => void }; place: string; panels: PanelDef<any>[]; pills: Pill[]; saved: boolean; view: View; onClose: () => void }) {
+export function TodaySettings({ place, page = place, noun = 'pill', choice, panels, pills, saved, view, plain, onClose }: { plain?: boolean; page?: string; noun?: string; choice?: LayoutChoice; place: string; panels: PanelDef<any>[]; pills: Pill[]; saved: boolean; view: View; onClose: () => void }) {
   const [editing, setEditing] = useState<{ pill: Pill; isNew: boolean } | null>(null);
   const { nameOf } = usePillOptions(place, panels);
   // Today's view switches can go to this profile or to every profile (D46); the pills stay this profile's.
   const { states, of, reload } = useScopeStates();
   const VIEW = 'today-view';
   const setView = async (change: View) => {
-    if (project) return saveView(place, change);
+    if (choice) return saveView(place, change);
     const sent = await scopedChange(VIEW, Object.keys(change).map((k) => `${VIEW}.${k}`), states, (scope) => saveView(place, change, scope));
     if (sent !== false) reload();
     return sent;
@@ -158,8 +159,9 @@ export function TodaySettings({ place, page = place, noun = 'pill', project, pan
   };
 
   return (
-    <Dialog title={project ? 'Project page settings' : 'Today settings'} onClose={onClose} wide>
+    <Dialog title={choice ? 'Project page settings' : 'Today settings'} onClose={onClose} wide>
       <div class="pl-settings">
+        {choice && !plain && <LayoutList choice={choice} />}
         {plain ? (
           <section>
             <h3>Pills</h3>
@@ -168,15 +170,6 @@ export function TodaySettings({ place, page = place, noun = 'pill', project, pan
         ) : (
         <section>
           <h3>{cap(noun)}s</h3>
-          {project && (
-            <div class="pl-seg" role="radiogroup" aria-label={`${cap(noun)}s are for`}>
-              {([false, true] as const).map((own) => (
-                <button key={String(own)} role="radio" aria-checked={project.own === own} class={project.own === own ? 'on' : ''} onClick={() => project.setOwn(own)}>
-                  {own ? 'Only this project' : 'All projects'}
-                </button>
-              ))}
-            </div>
-          )}
           {noun === 'section' ? (
             <p class="muted small">Your phone shows each section as a pill, and the two always match. Hold a panel’s edge to arrange; drag it into another section to move it there.</p>
           ) : (
@@ -234,7 +227,7 @@ export function TodaySettings({ place, page = place, noun = 'pill', project, pan
             <button class="primary" disabled={full} onClick={() => setEditing({ pill: newPill(), isNew: true })}>
               + New {noun}
             </button>
-            {saved && !project?.own && (
+            {saved && choice?.now !== OWN && (
               <button class="ghost" onClick={reset}>
                 Back to the usual {noun}s
               </button>
@@ -252,7 +245,7 @@ export function TodaySettings({ place, page = place, noun = 'pill', project, pan
           </section>
         )}
 
-        {!project && (
+        {!choice && (
         <section>
           <h3>
             Focus card
@@ -283,7 +276,7 @@ export function TodaySettings({ place, page = place, noun = 'pill', project, pan
           <h3>Pill row</h3>
           {sw('pillCounts', 'Show counts on pills', 'such as to-dos still open')}
           {sw('pillSwipe', 'Swipe between pills', 'on a phone, on the panels; off: a swipe there changes tab')}
-          {!project && sw('pillLast', 'Open on the pill I used last', 'off: the first pill')}
+          {!choice && sw('pillLast', 'Open on the pill I used last', 'off: the first pill')}
         </section>
         )}
       </div>

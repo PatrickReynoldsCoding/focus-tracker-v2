@@ -19,7 +19,7 @@ import { allEntities, allModules, type Module } from '../core/registry';
 import { deletedProfileIdOf, profileIdOf } from '../core/profile-name';
 import { create, get, list, move, update } from '../core/store';
 import { modesEntity } from './basics';
-import { cleanGrid, cleanPills } from './layout';
+import { cleanGrid, cleanPills, PROJECT_LAYOUTS } from './layout';
 
 /** Settings kept once for the whole tracker (settings rows with mode ''), not per profile. */
 export const GLOBAL_SETTINGS = ['timezone', 'default_mode', 'profiles.follow_open', 'profiles.last_opened'] as const;
@@ -105,6 +105,7 @@ function withoutFiles(key: string, raw: string): string {
     if (key.endsWith('.pills')) return JSON.stringify(cleanPills({ pills: v }).map((p) => ({ ...p, panels: p.panels.filter((id) => !filePanel(id)) })));
     if (key.endsWith('.grids')) return JSON.stringify(Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, g]) => [k, grid(g)])));
     if (key.endsWith('.view')) return raw;
+    if (key === PROJECT_LAYOUTS) return JSON.stringify({ list: v.list ?? [], uses: {} }); // the projects are the other profile's
     return JSON.stringify(grid(v));
   } catch {
     return raw; // not ours to judge: copy it as it is

@@ -15,8 +15,8 @@ export const REST = '_rest';
 export const LINKED = 'linked-lists';
 const LIST = 'list-';
 
-/** A project's page: the layout every project shares ('project') or one project's own ('project-<id>'). */
-export const isProject = (place: string) => place === 'project' || place.startsWith('project-');
+/** A project's page: the Standard layout ('project'), a named one ('projects-<layout id>', D93) or one project's own ('project-<id>'). */
+export const isProject = (place: string) => place === 'project' || place.startsWith('project-') || place.startsWith('projects-');
 
 const NOTE_KINDS = new Set(['note', 'list', 'todo', 'whiteboard']);
 
@@ -52,6 +52,15 @@ export function usualProjectPills(panels: Panel[], removed: string[]): Pill[] {
     { id: 'more', name: 'More', icon: null, panels: ids.filter((id) => !named.has(id)) },
   ].filter((p) => p.panels.length);
 }
+
+/** What a new layout for project pages can start from (D93): the page on screen, or the usual pills in another order. */
+export const LAYOUT_STARTS = [
+  { id: 'copy', label: 'A copy of this page' },
+  { id: 'notes', label: 'Notes first' },
+  { id: 'files', label: 'Files first' },
+] as const;
+export type LayoutStart = (typeof LAYOUT_STARTS)[number]['id'];
+export const startPills = (usual: Pill[], first: LayoutStart): Pill[] => [...usual.filter((p) => p.id === first), ...usual.filter((p) => p.id !== first)];
 
 /** A pill's panel ids with LINKED replaced by the project's lists that no pill names. */
 export function memberIds(pill: Pill, pills: Pill[], panels: Panel[], removed: string[]): string[] {
