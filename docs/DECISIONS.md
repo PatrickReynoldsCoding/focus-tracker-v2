@@ -1080,23 +1080,6 @@ Code: web `features/board/column-fold.tsx` and `column-fold.css` (`FoldColumnBut
 - **Drops**: a card dropped on a strip goes to the top of that column.
 - **Remembered** on this device, for each board (`ft.cfold.<board>`: the folded column ids), as a to-do's Hide done is.
 
-## D92. Pills are sections on a computer, and project pages have pills (owner, 2026-12-22: "instead of pills desktop will have sections (like grafana sections) this way the same pills you create on mobile will be shown as sections"; chose look A, "Lines", from docs/mockups/desktop-sections.html)
-
-Code: web `features/layout/sections.tsx` (the sections), `members.ts` (which panels are in which pill; pure), `pills.tsx`, `scope.ts` (`SectionLink`), `free.tsx`, `TodaySettings.tsx`; server `src/modules/layout.ts` (`setOwnPills`, `movePanel`, `project-<id>` pages), `src/modules/add-panel.ts` (`deletePill`, `off`). Flags **`desktop-sections`** and **`project-pills`**, both on. Tests `test/sections.test.ts`; browser check `scripts/ui/sections.mjs`. No migration. Replaces D38 as the usual on a computer (`desktop-pills` counts only while `desktop-sections` is off).
-
-- **One set, two looks**: a pill on a phone (up to 759 px) is a section on a computer. Name, icon, order and panels are the same rows, so a change on one shows on the other. Each keeps its own places (12 columns, 4 on a phone), as before.
-- **A section**: a heading that folds it, a thin line, and on hover + Panel, ✎ Edit, ⋯ (Move up, Move down, Reset its layout, Delete) and ⠿ Move to drag it. Folded sections are remembered per page on the device and draw nothing. Fold all / Open all at the top, + New section at the end.
-- **Everything else**: the last section, made by itself, holds the panels on the page that are in no pill (id `_rest`, only for its grid). A phone has them in its All pill.
-- **Moving a panel**: hold its edge as before (every section is arranged at once), and drag it into another section. One request, one Undo.
-- **Removing a panel** from a section or a project's pill takes it off the page (Add panel brings it back), unless another pill has it. **Deleting a section** keeps its panels: a note shown only there goes on Today.
-- **First time**: a section not arranged yet starts with the places, sizes and names its panels had on the page, with the gaps closed.
-- **A note in two pills** is open for editing in the first open section only; the other says where it is.
-- **Project pages** have pills too. With none saved: Work (session, board, linked lists), Notes (notes, notebooks), Files (whiteboards, resources), More (the rest).
-- **Shared, or a project's own** (owner's choice): every project uses one set (`layout.project.*`). "Sections: shared by all projects ⇄" on the page, or its settings, gives that project a copy of its own (`layout.project-<id>.*`), and back. Undoable; deleted with the project; not copied to another profile.
-- **Linked lists** (`linked-lists`) in a pill stands for every list of the project on screen that no pill names, so one shared set fits every project. Dragging one list to another section names it there.
-- **Claude**: `get_today_pills`, `set_today_pills`, `get_page_layout`, `set_page_layout` take page `project` and a `project` id; `set_project_pills_scope` switches a project between its own and the shared ones.
-- **Next** (owner, same day): several default layouts for projects to pick from.
-
 ## D90. Resources in groups, and groups in groups (owner, 2026-12-22: "a new panel where you can create new groups, move resources and groups are collapsable. we should also be able to have groups in groups"; chose mockup A, an outline)
 
 Code: server `src/modules/resource-groups.ts` (table `resource_groups`, `groupNamed`), `resources.ts` (`group_id`), `projects.ts` (`resource_groups` in `/api/projects/:id/full`); web `features/resources/`: `ResourceBlock.tsx` (the outline), `tree.ts`, `actions.ts`, `drag.ts`, `GroupField.tsx`. Tests `test/resource-groups.test.ts`, browser check `scripts/ui/resource-groups.mjs`. Migration 0038. No flag.
@@ -1121,3 +1104,20 @@ Code: `src/core/resource-outline.ts` (the order of a level, shared by the server
 - **What it shows**: a line at the height and the indent where the row will land, or a box round the group's name; the rows stay still. The dragged row is a small label beside the pointer, not over the rows.
 - **A mouse** drags a row by any part that is not a button (a click still opens or folds); **a finger** by the ⋮⋮ handle, 28 px wide, which does not swipe between tabs.
 - **Scrolling**: near an edge the panel scrolls, then the page, faster the nearer; only towards where the pointer moved, so a row picked up beside an edge stays put.
+
+## D92. Pills are sections on a computer, and project pages have pills (owner, 2026-12-22: "instead of pills desktop will have sections (like grafana sections) this way the same pills you create on mobile will be shown as sections"; chose look A, "Lines", from docs/mockups/desktop-sections.html)
+
+Code: web `features/layout/sections.tsx` (the sections), `members.ts` (which panels are in which pill; pure), `pills.tsx`, `scope.ts` (`SectionLink`), `free.tsx`, `TodaySettings.tsx`; server `src/modules/layout.ts` (`setOwnPills`, `movePanel`, `project-<id>` pages), `src/modules/add-panel.ts` (`deletePill`, `off`). Flags **`desktop-sections`** and **`project-pills`**, both on. Tests `test/sections.test.ts`; browser check `scripts/ui/sections.mjs`. No migration. Replaces D38 as the usual on a computer (`desktop-pills` counts only while `desktop-sections` is off).
+
+- **One set, two looks**: a pill on a phone (up to 759 px) is a section on a computer. Name, icon, order and panels are the same rows, so a change on one shows on the other. Each keeps its own places (12 columns, 4 on a phone), as before.
+- **A section**: a heading that folds it, a thin line, and on hover + Panel, ✎ Edit, ⋯ (Move up, Move down, Reset its layout, Delete) and ⠿ Move to drag it. Folded sections are remembered per page on the device and draw nothing. Fold all / Open all at the top, + New section at the end.
+- **Everything else**: the last section, made by itself, holds the panels on the page that are in no pill (id `_rest`, only for its grid). A phone has them in its All pill.
+- **Moving a panel**: hold its edge as before (every section is arranged at once), and drag it into another section. One request, one Undo.
+- **Removing a panel** from a section or a project's pill takes it off the page (Add panel brings it back), unless another pill has it. **Deleting a section** keeps its panels: a note shown only there goes on Today.
+- **First time**: a section not arranged yet starts with the places, sizes and names its panels had on the page, with the gaps closed.
+- **A note in two pills** is open for editing in the first open section only; the other says where it is.
+- **Project pages** have pills too. With none saved: Work (session, board, linked lists), Notes (notes, notebooks), Files (whiteboards, resources), More (the rest).
+- **Shared, or a project's own** (owner's choice): every project uses one set (`layout.project.*`). "Sections: shared by all projects ⇄" on the page, or its settings, gives that project a copy of its own (`layout.project-<id>.*`), and back. Undoable; deleted with the project; not copied to another profile.
+- **Linked lists** (`linked-lists`) in a pill stands for every list of the project on screen that no pill names, so one shared set fits every project. Dragging one list to another section names it there.
+- **Claude**: `get_today_pills`, `set_today_pills`, `get_page_layout`, `set_page_layout` take page `project` and a `project` id; `set_project_pills_scope` switches a project between its own and the shared ones.
+- **Next** (owner, same day): several default layouts for projects to pick from.
