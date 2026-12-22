@@ -1,6 +1,7 @@
 // The open notebook's layer helpers (web/src/features/notebooks/layer-model.ts, D79 step 4): page
 // units, ink smoothing, the eraser, two-finger moves, the server's limits and picture sizes.
 import { describe, expect, it } from 'vitest';
+import { Palm, PEN_GONE, PEN_LOST } from '../web/src/features/notebooks/palm';
 import {
   addPoint,
   clampPose,
@@ -15,7 +16,10 @@ import {
   rehome,
   splitStroke,
   onItem,
+  isPressed,
   pathD,
+  pressedD,
+  pressedWidth,
   roomFor,
   shrinkTries,
   snapAngle,
@@ -67,6 +71,71 @@ describe('ink', () => {
     expect(touchesStroke(s, [50, 10])).toBe(true);
     expect(touchesStroke(s, [50, 40])).toBe(false);
     expect(touchesStroke({ ...s, pts: [[0, 0]] }, [5, 5])).toBe(true);
+  });
+});
+
+describe('pen pressure', () => {
+  const pressed = (pts: Pt[], kind: Stroke['kind'] = 'pen'): Stroke => ({ id: 'a', kind, c: 'ink', w: 4, pts });
+  it('keeps how hard the pen pressed, eased so the width does not jitter', () => {
+    const pts: Pt[] = [];
+    addPoint(pts, [10, 10, 0.2]);
+    addPoint(pts, [20, 10, 0.6]);
+    expect(pts).toEqual([[10, 10, 0.2], [20, 10, 0.4]]);
+  });
+  it('grows a dot pressed harder on the spot', () => {
+    const pts: Pt[] = [[10, 10, 0.1]];
+    expect(addPoint(pts, [10.5, 10, 0.7])).toBe(true);
+    expect(addPoint(pts, [10.5, 10, 0.3])).toBe(false);
+    expect(pts).toEqual([[10, 10, 0.7]]);
+  });
+  it('is the pen’s own width at half pressure, thinner and thicker either side', () => {
+    close(pressedWidth(4), 4);
+    expect(pressedWidth(4, 0.1)).toBeLessThan(4);
+    expect(pressedWidth(4, 0.9)).toBeGreaterThan(4);
+  });
+  it('is only for a pen’s strokes that have it', () => {
+    expect(isPressed(pressed([[0, 0, 0.5]]))).toBe(true);
+    expect(isPressed(pressed([[0, 0]]))).toBe(false);
+    expect(isPressed(pressed([[0, 0, 0.5]], 'hl'))).toBe(false);
+  });
+  it('outlines a line with every piece the same way round, whatever its direction', () => {
+    const area = (piece: string) => {
+      const p = piece.split(/[ML]/).filter(Boolean).map((q) => q.split(' ').map(Number));
+      return p.reduce((sum, [x, y], i) => sum + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0);
+    };
+    const d = pressedD([[0, 0, 0.2], [30, 0, 0.9], [30, 30, 0.4], [0, 5, 0.6]], 4);
+    const pieces = d.split('z').filter((p) => p.includes('L'));
+    expect(pieces.length).toBeGreaterThan(10);
+    expect(new Set(pieces.map((p) => Math.sign(area(p)))).size).toBe(1);
+    expect(d).not.toContain('NaN');
+    expect(pressedD([[5, 5, 0.5]], 4)).toBe('M3 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z');
+  });
+  it('survives a load, and a split at the gutter', () => {
+    const s = pressed([[900, 0, 0.2], [1100, 0, 0.6]]);
+    expect(normalize({ strokes: [s] }).strokes[0].pts).toEqual(s.pts);
+    expect(normalize({ strokes: [{ ...s, pts: [[1, 2, 7]] }] }).strokes[0].pts).toEqual([[1, 2]]);
+    const { own, facing } = splitStroke(s, 'l', () => 'b');
+    expect(own[0].pts).toEqual([[900, 0, 0.2], [1000, 0, 0.4]]);
+    expect(facing[0].pts).toEqual([[0, 0, 0.4], [100, 0, 0.6]]);
+  });
+});
+
+describe('palm detection', () => {
+  it('knows the pen is near while it reports and for a moment after', () => {
+    const palm = new Palm();
+    expect(palm.penNear(0)).toBe(false);
+    palm.pen('pointermove', 100);
+    expect(palm.penNear(100 + PEN_GONE - 1)).toBe(true);
+    expect(palm.penDown(101)).toBe(false);
+    expect(palm.penNear(100 + PEN_GONE)).toBe(false);
+  });
+  it('counts a pen held still as down, but not for ever if its lifting was missed', () => {
+    const palm = new Palm();
+    palm.pen('pointerdown', 0);
+    expect(palm.penDown(PEN_GONE * 2)).toBe(true);
+    expect(palm.penNear(PEN_LOST)).toBe(false);
+    palm.pen('pointerup', PEN_LOST + 1);
+    expect(palm.penDown(PEN_LOST + 2)).toBe(false);
   });
 });
 

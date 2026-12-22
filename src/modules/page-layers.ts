@@ -46,7 +46,9 @@ export const ITEM_KINDS = ['img', 'sticky'] as const;
 export const STICKY_COLORS = ['yellow', 'pink', 'mint', 'blue'] as const;
 const IMAGE_RE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
 
-export type Stroke = { id: string; kind: (typeof STROKE_KINDS)[number]; c: (typeof INK_COLORS)[number]; w: number; pts: [number, number][] };
+/** x, y and, from a pen that feels pressure, how hard it pressed (0 to 1). */
+export type Point = [x: number, y: number, pressure?: number];
+export type Stroke = { id: string; kind: (typeof STROKE_KINDS)[number]; c: (typeof INK_COLORS)[number]; w: number; pts: Point[] };
 export type Item = {
   id: string;
   kind: (typeof ITEM_KINDS)[number];
@@ -103,16 +105,16 @@ function checkStroke(s: unknown, i: number, seen: Set<string>): Stroke {
   const kind = oneOf(s.kind, `${where}.kind`, STROKE_KINDS);
   const c = oneOf(s.c, `${where}.c`, INK_COLORS);
   const w = num(s.w, `${where}.w`, 1, 60);
-  if (!Array.isArray(s.pts) || !s.pts.length) throw bad(`${where}.pts must be a list of 1 to ${MAX_POINTS} [x, y] points`);
+  if (!Array.isArray(s.pts) || !s.pts.length) throw bad(`${where}.pts must be a list of 1 to ${MAX_POINTS} [x, y] or [x, y, pressure] points`);
   if (s.pts.length > MAX_POINTS) throw bad(`${where} has ${s.pts.length} points; a stroke can have at most ${MAX_POINTS} (split it)`);
-  const pts: [number, number][] = new Array(s.pts.length);
+  const pts: Point[] = new Array(s.pts.length);
   for (let j = 0; j < s.pts.length; j++) {
     const p = s.pts[j];
-    if (!Array.isArray(p) || p.length !== 2) throw bad(`${where}.pts[${j}] must be [x, y]`);
-    const [x, y] = p;
+    if (!Array.isArray(p) || (p.length !== 2 && p.length !== 3)) throw bad(`${where}.pts[${j}] must be [x, y] or [x, y, pressure]`);
+    const [x, y, pressure] = p;
     if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) throw bad(`${where}.pts[${j}] must be two numbers`);
     if (x < 0 || x > PAGE_WIDTH || y < 0 || y > MAX_Y) throw bad(`${where}.pts[${j}] is off the page: x must be from 0 to ${PAGE_WIDTH}, y from 0 to ${MAX_Y}`);
-    pts[j] = [round2(x), round2(y)];
+    pts[j] = p.length === 3 ? [round2(x), round2(y), num(pressure, `${where}.pts[${j}] pressure`, 0, 1)] : [round2(x), round2(y)];
   }
   return { id, kind, c, w, pts };
 }

@@ -98,6 +98,14 @@ export class LayerStore {
     for (const [k] of changed) this.touched(k);
     return true;
   }
+  /** Give up a change: its pages go back to how they were, with nothing to save or undo. */
+  cancel(step: Step) {
+    this.moves = this.moves.filter((m) => !step.before.has(m.from) && !step.before.has(m.to));
+    for (const [k, json] of step.before) {
+      this.entries.get(k)!.layer = normalize(JSON.parse(json));
+      this.notify(k);
+    }
+  }
   /** Change pages in one go. */
   edit(keys: string[], fn: () => void): boolean {
     const step = this.begin(...keys);

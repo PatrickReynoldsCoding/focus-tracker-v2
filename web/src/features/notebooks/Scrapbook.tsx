@@ -3,21 +3,24 @@
 // picture, pocket | undo), a pocket of the notebook's pictures and sticky-note pads, and the open
 // pages' layers drawn in an overlay above the ribbon while the book is at rest.
 //
-// Gestures (no stylus logic):
+// Gestures:
 // - Hand: one finger or the mouse turns pages on paper (as before) and moves the thing it lands
 //   on; a tap selects a thing (its round handle turns and resizes it, × removes it), a double tap
 //   writes on a sticky note.
 // - Pen, highlighter, eraser: one finger or the mouse draws; a page then turns only from its outer
 //   edge (a 40 px strip) or the ‹ › buttons.
+// - A stylus draws lines as wide as it presses, and once it has drawn, fingers do not (palm.ts).
 // - Two fingers on a photo or a sticky note move, pinch and twist it, whatever the tool.
 // - Across the gutter (two pages side by side): a thing belongs to the page its centre is over,
 //   and goes over to the facing page (in the same change) when its centre does; it may hang over
 //   the gutter. A stroke drawn across the gutter is split there, one stroke a page, in one change
 //   (Undo takes it all back).
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { say } from '../../core/api';
+import { localStorageGet, localStorageSet, say } from '../../core/api';
 import {
   addPoint,
+  isPressed,
+  pressedD,
   UNITS,
   clampPose,
   tuckIn,
@@ -53,6 +56,7 @@ import {
 } from './layer-model';
 import { useLayers, type LayerStore } from './layer-store';
 import { LayerView, LiveInk, poseStyle, useScrollFollow } from './Layer';
+import { Palm } from './palm';
 import { shrinkImage } from './shrink';
 import './scrapbook.css';
 
@@ -63,6 +67,14 @@ type Sel = { key: string; id: string } | null;
 export type Pane = { key: string | null; side: 'l' | 'r'; reach?: boolean };
 type Step = ReturnType<LayerStore['begin']>;
 
+const FINGERS_KEY = 'ft.nb.fingers';
+/** Whether fingers draw on this device, or null while no pen has drawn on it (they do). */
+export const savedFingers = (): boolean | null => {
+  const saved = localStorageGet(FINGERS_KEY);
+  return saved === null ? null : saved === '1';
+};
+export const saveFingers = (draw: boolean) => localStorageSet(FINGERS_KEY, draw ? '1' : '0');
+
 /** The state the overlay, the tray and the pocket share (one per open book). */
 export function useScrap(store: LayerStore) {
   const [tool, setTool] = useState<Tool>('hand');
@@ -72,6 +84,8 @@ export function useScrap(store: LayerStore) {
   const [editing, setEditing] = useState<Sel>(null);
   const [pocket, setPocket] = useState(false);
   const [dropId, setDropId] = useState<string | null>(null);
+  const [fingers, setFingersState] = useState(savedFingers);
+  const palm = useRef(new Palm()).current;
   const root = useRef<HTMLDivElement>(null);
   const dropTimer = useRef(0);
   const panes = useRef<Pane[]>([]);
@@ -94,6 +108,10 @@ export function useScrap(store: LayerStore) {
     root,
     panes,
     putDownAt,
+    palm,
+    /** Whether fingers draw; null while no pen has drawn on this device (they do). */
+    fingers,
+    setFingers: (draw: boolean) => (saveFingers(draw), setFingersState(draw)),
     /** The page element of a layer key in the overlay. */
     paneEl: (key: string) => root.current?.querySelector<HTMLElement>(`.nb-pane[data-key="${CSS.escape(key)}"]`) ?? null,
     /** Show a new thing landing. */
@@ -179,13 +197,30 @@ function sayFull(why: string) {
 
 // ---------- the overlay: the open pages' layers above the ribbon ----------
 
+const PEN_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
+
 type Act =
-  | { kind: 'stroke'; pid: number; key: string; stroke: Stroke; path: SVGPathElement }
-  | { kind: 'erase'; pid: number; key: string; step: Step }
+  | { kind: 'stroke'; pid: number; touch: boolean; key: string; stroke: Stroke; path: SVGPathElement }
+  | { kind: 'erase'; pid: number; touch: boolean; key: string; step: Step }
   | { kind: 'move'; pid: number; key: string; item: Item; step: Step; grab: Pt; from: Pt; moved: boolean }
   | { kind: 'turn'; pid: number; key: string; item: Item; step: Step; start: Pose; from: Pt }
   | { kind: 'two'; pids: [number, number]; key: string; item: Item; step: Step; start: Pose; a: [Pt, Pt]; at: Map<number, [number, number]> }
+  /** A finger on the page while fingers do not draw: a second one may still make it two on a thing. */
+  | { kind: 'rest'; pid: number; key: string }
   | { kind: 'idle'; pids: Set<number> };
+
+/** Where a pointer event is on a page, with its pressure when it is a pen's (the highlighter's lines keep one width). */
+function inkAt(s: Scrap, key: string, e: PointerEvent, kind: Stroke['kind']): Pt | null {
+  const p = unitsAt(s, key, e.clientX, e.clientY);
+  if (p && kind === 'pen' && e.pointerType === 'pen') p[2] = e.pressure;
+  return p;
+}
+/** Draw the stroke under way. */
+function drawLive(path: SVGPathElement, st: Stroke) {
+  const pressed = isPressed(st);
+  path.classList.toggle('pressed', pressed);
+  path.setAttribute('d', pressed ? pressedD(st.pts, st.w) : pathD(st.pts));
+}
 
 export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pane[]; double: boolean; rolled: Set<string> }) {
   const { store, tool } = s;
@@ -301,17 +336,17 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
         const evs = e.getCoalescedEvents?.() ?? [];
         let grew = false;
         for (const ce of evs.length ? evs : [e]) {
-          const p = unitsAt(s, a.key, ce.clientX, ce.clientY);
+          const p = inkAt(s, a.key, ce, a.stroke.kind);
           if (p) grew = addPoint(a.stroke.pts, p, 2.5, spanOf(a.key)) || grew;
         }
-        if (grew) a.path.setAttribute('d', pathD(a.stroke.pts));
+        if (grew) drawLive(a.path, a.stroke);
         // A very long stroke is kept as several (the server takes up to 2000 points in one).
         if (a.stroke.pts.length >= LIMITS.points - 50) {
           const done = a.stroke;
           keepStroke(a.key, done);
           const old = a.path;
           requestAnimationFrame(() => requestAnimationFrame(() => old.remove()));
-          a.stroke = { ...done, id: itemId(), pts: [done.pts[done.pts.length - 1]] };
+          a.stroke = { ...done, id: itemId(), pts: [[...done.pts[done.pts.length - 1]]] };
           a.path = old.cloneNode() as SVGPathElement;
           old.parentNode?.append(a.path);
         }
@@ -376,6 +411,43 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
         } else lastTap.current = { id: a.item.id, t: now };
       }
     };
+    // The pen takes the page over from a palm that landed first: what the palm did is taken back.
+    const dropPalm = (penDown: boolean) => {
+      const a = act.current;
+      if (!a) return;
+      if ((a.kind === 'stroke' || a.kind === 'erase') && a.touch) {
+        if (a.kind === 'stroke') a.path.remove();
+        else store.cancel(a.step);
+      } else if (penDown && a.kind === 'two') store.cancel(a.step);
+      else if (!(penDown && (a.kind === 'rest' || a.kind === 'idle'))) return;
+      act.current = null;
+      s.root.current?.classList.remove('nb-holding');
+    };
+    // Palm detection, before anything else sees the pointer. The tools stay in reach of the other
+    // hand while the pen hovers, but not while it writes.
+    const guard = (e: PointerEvent) => {
+      const now = performance.now();
+      if (e.pointerType === 'pen') {
+        s.palm.pen(e.type, now);
+        if (tool !== 'hand') dropPalm(e.type === 'pointerdown');
+        return;
+      }
+      if (e.type !== 'pointerdown' || e.pointerType !== 'touch') return;
+      const t = e.target as HTMLElement;
+      if (!t.closest?.('.nb-scene')) return;
+      const onTools = !!t.closest('.nb-tray-wrap, .nb-pocket, .nb-bar, dialog');
+      if (!(onTools ? s.palm.penDown(now) : s.palm.penNear(now))) return;
+      s.palm.ignore(e.pointerId);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    // The tap an ignored touch would make comes just after it lifts.
+    const guardClick = (e: MouseEvent) => {
+      if (!s.palm.ignores((e as PointerEvent).pointerId)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    const lifted = (e: PointerEvent) => void (s.palm.ignores(e.pointerId) && window.setTimeout(() => s.palm.forget(e.pointerId), 500));
     // A second finger while one is down on a thing (or drawing): two fingers move, pinch and twist
     // the thing, whatever the tool. Taken before the book sees it.
     const second = (e: PointerEvent) => {
@@ -399,7 +471,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
       } else {
         // Drawing: the stroke so far is dropped, two fingers never draw.
         if (a.kind === 'stroke') a.path.remove();
-        else store.end(a.step);
+        else if (a.kind === 'erase') store.end(a.step);
         first = lastAt.current.get(a.pid) ?? null;
         const p1 = first && unitsAt(s, key, first[0], first[1]);
         const p2 = unitsAt(s, key, e.clientX, e.clientY);
@@ -433,6 +505,10 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
     // Where each pointer is now (the first finger of a two-finger gesture).
     const track = (e: PointerEvent) => lastAt.current.set(e.pointerId, [e.clientX, e.clientY]);
     const forget = (e: PointerEvent) => lastAt.current.delete(e.pointerId);
+    for (const type of PEN_EVENTS) addEventListener(type, guard, true);
+    addEventListener('click', guardClick, true);
+    addEventListener('pointerup', lifted);
+    addEventListener('pointercancel', lifted);
     addEventListener('pointerdown', second, true);
     addEventListener('pointerdown', putDown, true);
     addEventListener('pointerdown', track, true);
@@ -443,6 +519,10 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
     addEventListener('pointerup', forget);
     addEventListener('pointercancel', forget);
     return () => {
+      for (const type of PEN_EVENTS) removeEventListener(type, guard, true);
+      removeEventListener('click', guardClick, true);
+      removeEventListener('pointerup', lifted);
+      removeEventListener('pointercancel', lifted);
       removeEventListener('pointerdown', second, true);
       removeEventListener('pointerdown', putDown, true);
       removeEventListener('pointerdown', track, true);
@@ -500,22 +580,31 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
       e.preventDefault();
       if (s.sel) s.setSel(null);
       if (s.editing) s.setEditing(null);
+      const touch = e.pointerType === 'touch';
+      if (e.pointerType === 'pen' && s.fingers === null) {
+        s.setFingers(false);
+        say('Pen found: fingers no longer draw. The finger button turns that back on.');
+      }
+      if (touch && s.fingers === false) {
+        act.current = { kind: 'rest', pid: e.pointerId, key };
+        return;
+      }
       if (tool === 'eraser') {
-        act.current = { kind: 'erase', pid: e.pointerId, key, step: store.begin(key) };
+        act.current = { kind: 'erase', pid: e.pointerId, touch, key, step: store.begin(key) };
         erase(key, p);
         return;
       }
       if (store.layer(key).strokes.length >= LIMITS.strokes) return say('This page cannot take more ink: rub some out, or write on another page.');
       const hlOn = tool === 'hl';
       const stroke: Stroke = { id: itemId(), kind: hlOn ? 'hl' : 'pen', c: hlOn ? s.hl : s.pen, w: hlOn ? HL_W : PEN_W, pts: [] };
-      addPoint(stroke.pts, p);
+      addPoint(stroke.pts, inkAt(s, key, e, stroke.kind) ?? p);
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       path.setAttribute('class', stroke.kind);
       path.setAttribute('data-c', stroke.c);
       path.setAttribute('stroke-width', String(stroke.w));
-      path.setAttribute('d', pathD(stroke.pts));
+      drawLive(path, stroke);
       paneEl!.querySelector('.nb-live')?.append(path);
-      act.current = { kind: 'stroke', pid: e.pointerId, key, stroke, path };
+      act.current = { kind: 'stroke', pid: e.pointerId, touch, key, stroke, path };
       return;
     }
     const itemEl = t.closest<HTMLElement>('.nb-item[data-id]');
@@ -608,6 +697,7 @@ function Chrome({ s, layer, id, k }: { s: Scrap; layer: Layer; id: string; k: st
 // ---------- the tool tray ----------
 
 const ICON: Record<string, string> = {
+  finger: 'M9 13V5a1.7 1.7 0 0 1 3.4 0v6l4.6 1.1a2.4 2.4 0 0 1 1.9 2.7L18 21h-7.5L6 15.2a1.5 1.5 0 0 1 2.3-1.9L9 14M4 7a5 5 0 0 1 3-3.6M17 7a5 5 0 0 0-3-3.6',
   hand: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6.5 7S5 18.5 4.5 16L3.6 13a1.5 1.5 0 0 1 2.8-1L8 14.5',
   pen: 'M4 20l1-5L16 4l4 4L9 19l-5 1zM14 6l4 4',
   hl: 'M9 15l-3 3H3l1.5-1.5L6 14l7-9 6 6-9 7zM3 21h18',
@@ -655,12 +745,17 @@ export function ToolTray({ s, onHide }: { s: Scrap; onHide: () => void }) {
           ))}
         </div>
       )}
-      <div class="nb-tray" role="toolbar" aria-label="Write and stick">
+      <div class="nb-tray" role="toolbar" aria-label="Write and stick" style={`--buttons: ${s.fingers === null ? 9 : 10}`}>
         {tools.map(([t, label]) => (
           <button key={t} type="button" class={s.tool === t ? 'on' : ''} aria-pressed={s.tool === t} aria-label={label} title={label} onClick={() => s.setTool(t)}>
             <Icon d={ICON[t]} />
           </button>
         ))}
+        {s.fingers !== null && (
+          <button type="button" class={s.fingers ? 'on' : ''} aria-pressed={s.fingers} aria-label="Draw with fingers too" title={s.fingers ? 'Fingers draw too: tap for pen only' : 'Only the pen draws: tap to draw with fingers too'} onClick={() => s.setFingers(!s.fingers)}>
+            <Icon d={ICON.finger} />
+          </button>
+        )}
         <span class="nb-sep" />
         <button type="button" aria-label="Sticky note" title="Sticky note" onClick={addSticky}>
           <Icon d={ICON.sticky} />
