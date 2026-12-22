@@ -1086,10 +1086,21 @@ Code: server `src/modules/resource-groups.ts` (table `resource_groups`, `groupNa
 
 - **It replaces the Resources panel's old sections** (the owner did not ask to keep both), in a project's Resources, its shared part and the Projects tab's Shared resources.
 - **A group is a row** (name, `parent_id`, and its owner: a project or a category). A resource and its group, and a group and its parent, always have the same owner; a resource that goes to another project leaves its group. There is no limit on depth; a group cannot go inside itself.
-- **Order**: at each level the resources come first, then the groups, each in the order they were put.
+- **Order**: at each level the resources came first, then the groups; one mixed order since D91.
 - **Removing a group** keeps what is in it, one level up, in one Undo step.
-- **Dragging** is by the ⋮⋮ handle, with a mouse or a finger: between two rows, or on a group's name to go into it; resting on a folded group opens it. Not SortableJS: with lists inside lists its drops jump between the inner and the outer list. The ⋯ menu's Move to… does the same without dragging.
+- **Dragging**: see D91. Not SortableJS: with lists inside lists its drops jump between the inner and the outer list. The ⋯ menu's Move to… does the same without dragging.
 - **Folds** are remembered on the device, for each project or category (`ft.res-fold.<owner>`).
 - **The old text groups** (`resources.grp`) became groups at the top level (migration 0038). The column keeps its values but nothing reads it.
 - **Claude**: `add_resource` and `add_resources` take `group`, a group's name (any case) or id; a new name makes a group. The `*_item` tools handle kind `resource_groups`.
 - A press in a menu drawn over a panel's edge no longer counts as a press on the edge (`layout/edge.ts`): it could swallow the click.
+
+## D91. Dragging in the resources outline, and one order for resources and groups (owner, 2026-12-22: "it seems very difficult to drag a group to the top of the list or to drag from an inner group to outer")
+
+Code: `src/core/resource-outline.ts` (the order of a level, shared by the server and the web app), `POST /api/resource-outline/move` in `src/modules/resource-groups.ts`; web `features/resources/spot.ts` (where a drop goes, no DOM) and `drag.ts` (the pointer). Tests `test/resource-drag.test.ts`, `test/resource-groups.test.ts`, browser check `scripts/ui/resource-groups.mjs`. Migration 0039.
+
+- **One order**: resources and groups of a level are mixed in one order by `ord`, as in mockup A, so a group can be above a resource (D90 kept groups below, so one could never reach the top). Migration 0039 numbers existing groups after the resources: nothing moved on screen. A new group goes last; a new resource after the last resource, not below the groups; the contents of a removed group take its place.
+- **No dead spots**: every height in the list, and 140 px round it, is a place. The middle of a group's name is into the group, its top is before it, anywhere else is the gap above or below a row; above the list is the top, below it the end.
+- **Out of an inner group**: drop at the top of an outer row, or move left: each 24 px is one level out, also without moving up or down.
+- **What it shows**: a line at the height and the indent where the row will land, or a box round the group's name; the rows stay still. The dragged row is a small label beside the pointer, not over the rows.
+- **A mouse** drags a row by any part that is not a button (a click still opens or folds); **a finger** by the ⋮⋮ handle, 28 px wide, which does not swipe between tabs.
+- **Scrolling**: near an edge the panel scrolls, then the page, faster the nearer; only towards where the pointer moved, so a row picked up beside an edge stays put.

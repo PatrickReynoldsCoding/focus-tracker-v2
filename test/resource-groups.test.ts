@@ -1,7 +1,9 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import migration from '../migrations/0038_resource_groups.sql';
+import orderMigration from '../migrations/0039_resource_outline_order.sql';
 import { statements } from '../src/core/migrate';
+import { sortLevel, type Sibling } from '../src/core/resource-outline';
 import { call, tool } from './helpers';
 
 const project = (name = 'Groups', category_id?: string) => call('POST', '/projects', { name, category_id });
@@ -98,6 +100,80 @@ describe('resource groups', () => {
     const b = await tool('add_resource', { project_id: p.id, value: 'https://b.example.com', group: 'suppliers' });
     expect(b.group_id).toBe(a.group_id);
     expect((await full(p.id)).resource_groups).toHaveLength(1);
+  });
+});
+
+describe('one order for resources and groups (D91)', () => {
+  type Row = { id: string; ord: number; name?: string; title?: string; group_id?: string | null; parent_id?: string | null };
+  const level = async (projectId: string, groupId: string | null = null) => {
+    const { resources, resource_groups } = await full(projectId);
+    const items = resources.filter((r: Row) => r.group_id === groupId).map((r: Row) => ({ kind: 'item', id: r.id, ord: r.ord, name: r.title }));
+    const groups = resource_groups.filter((g: Row) => g.parent_id === groupId).map((g: Row) => ({ kind: 'group', id: g.id, ord: g.ord, name: g.name }));
+    return sortLevel([...items, ...groups] as (Sibling & { name: string })[]).map((x) => x.name);
+  };
+  const move = (row: { id: string }, kind: 'item' | 'group', group_id: string | null, place = {}, expect = 200) => call('POST', '/resource-outline/move', { id: row.id, kind, group_id, ...place }, { expect });
+
+  it('puts a group above the resources, and a resource between groups', async () => {
+    const p = await project();
+    const plan = await link('plan', { project_id: p.id });
+    const a = await group('A', { project_id: p.id });
+    const b = await group('B', { project_id: p.id });
+    expect(await level(p.id)).toEqual(['plan', 'A', 'B']);
+    await move(b, 'group', null, { before_id: plan.id });
+    expect(await level(p.id)).toEqual(['B', 'plan', 'A']);
+    await move(plan, 'item', null, { after_id: a.id });
+    expect(await level(p.id)).toEqual(['B', 'A', 'plan']);
+    await call('POST', '/undo');
+    expect(await level(p.id)).toEqual(['B', 'plan', 'A']);
+  });
+
+  it('takes a row out of an inner group, and puts new rows where they are expected', async () => {
+    const p = await project();
+    const outer = await group('Outer', { project_id: p.id });
+    const inner = await group('Inner', { parent_id: outer.id });
+    const deep = await link('deep', { project_id: p.id, group_id: inner.id });
+    await move(inner, 'group', null, { before_id: outer.id });
+    await move(deep, 'item', null, { after_id: outer.id });
+    expect(await level(p.id)).toEqual(['Inner', 'Outer', 'deep']);
+    await link('new', { project_id: p.id });
+    await group('Last', { project_id: p.id });
+    expect(await level(p.id)).toEqual(['Inner', 'Outer', 'deep', 'new', 'Last']);
+    await call('PATCH', `/resources/${deep.id}`, { group_id: outer.id });
+    expect(await level(p.id, outer.id)).toEqual(['deep']);
+  });
+
+  it('what was in a removed group takes its place', async () => {
+    const p = await project();
+    const rows = [await link('top', { project_id: p.id }), await group('G', { project_id: p.id }), await group('End', { project_id: p.id })];
+    await link('one', { project_id: p.id, group_id: rows[1].id });
+    await group('two', { parent_id: rows[1].id });
+    await call('DELETE', `/resource_groups/${rows[1].id}`);
+    expect(await level(p.id)).toEqual(['top', 'one', 'two', 'End']);
+  });
+
+  it('refuses a neighbour of another group, and keeps order after many moves to one spot', async () => {
+    const p = await project();
+    const a = await link('a', { project_id: p.id });
+    const g = await group('G', { project_id: p.id });
+    const b = await link('b', { project_id: p.id, group_id: g.id });
+    await move(a, 'item', null, { before_id: b.id }, 400);
+    const c = await link('c', { project_id: p.id });
+    for (let i = 0; i < 40; i++) await move(i % 2 ? a : c, 'item', null, { before_id: g.id });
+    expect(await level(p.id)).toEqual(['c', 'a', 'G']);
+  });
+
+  it('migration 0039 keeps groups below the resources, in their order', async () => {
+    const p = await project();
+    await link('r1', { project_id: p.id });
+    await link('r2', { project_id: p.id });
+    const [a, b] = [await group('A', { project_id: p.id }), await group('B', { project_id: p.id })];
+    await env.DB.batch([
+      env.DB.prepare('UPDATE resource_groups SET ord = 0 WHERE id = ?').bind(b.id),
+      env.DB.prepare('UPDATE resource_groups SET ord = 1 WHERE id = ?').bind(a.id),
+    ]);
+    expect(await level(p.id)).not.toEqual(['r1', 'r2', 'B', 'A']);
+    await env.DB.batch(statements(orderMigration).map((x) => env.DB.prepare(x)));
+    expect(await level(p.id)).toEqual(['r1', 'r2', 'B', 'A']);
   });
 });
 

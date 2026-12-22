@@ -2,14 +2,15 @@ import { useRef, useState } from 'preact/hooks';
 import { Menu, MenuItem } from '../../core/menu';
 import { Linkify } from '../../core/ui';
 import { useRemembered } from '../board/memory';
-import { outlineActions, type SetStore, type Store } from './actions';
-import { useOutlineDrag, type Held, type Target } from './drag';
+import { outlineActions, type SetStore } from './actions';
+import { useOutlineDrag, type Held, type OutlineRow } from './drag';
 import { DriveDialog } from './DriveDialog';
 import { MoveToDialog } from './GroupField';
 import { KindIcon } from './icons';
 import { copyText, hrefOf, kindLabel, kindOf, ownerKey, subtitle, type Owner, type Resource } from './model';
 import { ResourceDialog } from './ResourceDialog';
-import { outlineOf, withInner, type Group, type Node } from './tree';
+import type { Spot } from './spot';
+import { outlineOf, withInner, type GroupNode, type Node, type Store } from './tree';
 
 const isCopyable = (r: Resource) => r.type === 'phone' || r.type === 'email' || r.type === 'text';
 const isWeb = (r: Resource) => r.type === 'link' || r.type === 'drive';
@@ -26,7 +27,7 @@ function MoreButton({ name, what, onMenu }: { name: string; what: Held; onMenu: 
 }
 
 const Handle = () => (
-  <span class="res-drag" aria-hidden="true" title="Drag to move">
+  <span class="res-drag" aria-hidden="true" title="Drag to move" data-no-swipe>
     ⋮⋮
   </span>
 );
@@ -107,11 +108,11 @@ type OutlineProps = {
   onNamed: (name: string | null) => void;
 };
 
-function GroupRow({ node, ...props }: { node: Node } & OutlineProps) {
+function GroupRow({ node, ...props }: { node: GroupNode } & OutlineProps) {
   const { folded, naming, onFold, onMenu, onNamed } = props;
   const { group, count } = node;
   const isFolded = folded.has(group.id);
-  const isEmpty = !node.items.length && !node.groups.length;
+  const isEmpty = !node.children.length;
   const isAdding = !!naming && 'newIn' in naming && naming.newIn === group.id;
   return (
     <li class="res-group">
@@ -132,25 +133,20 @@ function GroupRow({ node, ...props }: { node: Node } & OutlineProps) {
       </div>
       {!isFolded && (
         <div class="res-inside">
-          <Level items={node.items} groups={node.groups} parentId={group.id} {...props} />
-          {isEmpty && !isAdding && <p class="muted small res-empty">Empty. Drag something onto the name.</p>}
+          <Level nodes={node.children} parentId={group.id} {...props} />
+          {isEmpty && !isAdding && <p class="muted small res-empty">Empty. Drag something here.</p>}
         </div>
       )}
     </li>
   );
 }
 
-/** One level of the outline: its resources, then its groups. */
-function Level({ items, groups, parentId, ...props }: { items: Resource[]; groups: Node[]; parentId: string | null } & OutlineProps) {
+/** One level of the outline. */
+function Level({ nodes, parentId, ...props }: { nodes: Node[]; parentId: string | null } & OutlineProps) {
   const { naming, onMenu, onNamed } = props;
   return (
     <ul class="plain res-list">
-      {items.map((r) => (
-        <Row key={r.id} r={r} onMenu={onMenu} />
-      ))}
-      {groups.map((node) => (
-        <GroupRow key={node.group.id} node={node} {...props} />
-      ))}
+      {nodes.map((node) => (node.kind === 'item' ? <Row key={node.item.id} r={node.item} onMenu={onMenu} /> : <GroupRow key={node.group.id} node={node} {...props} />))}
       {naming && 'newIn' in naming && naming.newIn === parentId && (
         <li key="new-group" class="res-ghead">
           <NameInput onDone={onNamed} />
@@ -160,20 +156,17 @@ function Level({ items, groups, parentId, ...props }: { items: Resource[]; group
   );
 }
 
-/** Where a drop on a row goes: near a row's edge beside it, on a group's name into it. */
-function dropTarget(store: Store, folded: Set<string>, held: Held, over: Held, from: number): Target | null {
-  const inHeld = held.kind === 'group' ? withInner(store.groups, held.id) : null;
-  if (over.kind === 'item') {
-    if (held.kind === 'item') return over.id === held.id ? null : { ...over, where: from < 0.5 ? 'before' : 'after' };
-    const groupId = store.items.find((r) => r.id === over.id)?.group_id;
-    return groupId && !inHeld!.has(groupId) ? { kind: 'group', id: groupId, where: 'into' } : null;
-  }
-  if (inHeld?.has(over.id)) return null;
-  const siblings = store.groups.filter((g) => g.parent_id === store.groups.find((x) => x.id === over.id)?.parent_id);
-  if (from < 0.3 && (held.kind === 'group' || siblings[0]?.id === over.id)) return { ...over, where: 'before' };
-  const looksClosed = folded.has(over.id) || !(store.items.some((r) => r.group_id === over.id) || store.groups.some((g) => g.parent_id === over.id));
-  if (from > 0.75 && held.kind === 'group' && looksClosed) return { ...over, where: 'after' };
-  return { ...over, where: 'into' };
+/** The rows on screen from top to bottom, for dragging; `without` leaves a row out, with what is in it. */
+function drawnRows(nodes: Node[], folded: Set<string>, without?: string, parentId: string | null = null, depth = 0): OutlineRow[] {
+  return nodes.flatMap((node): OutlineRow[] => {
+    if (node.kind === 'item') return node.item.id === without ? [] : [{ id: node.item.id, kind: 'item', parentId, depth, inside: 'closed' }];
+    const { id } = node.group;
+    if (id === without) return [];
+    const group = { id, kind: 'group' as const, parentId, depth };
+    if (folded.has(id)) return [{ ...group, inside: 'closed' }];
+    const rows = drawnRows(node.children, folded, without, id, depth + 1);
+    return [{ ...group, inside: rows.length ? 'rows' : node.children.length ? 'held' : 'nothing' }, ...rows];
+  });
 }
 
 type Dialogs = { kind: 'add'; groupId: string | null } | { kind: 'edit'; item: Resource } | { kind: 'drive' } | { kind: 'move'; what: Held } | null;
@@ -190,7 +183,7 @@ export function ResourceBlock({ store, setStore, owner, empty }: { store: Store;
   const [savedFolds, saveFolds] = useRemembered<string>(`ft.res-fold.${ownerKey(owner)}`, '', (v) => v);
   const folded = new Set(savedFolds.split(',').filter((id) => groups.some((g) => g.id === id)));
   const act = outlineActions(store, setStore, owner);
-  const outline = outlineOf(groups, items);
+  const outline = outlineOf(store);
   const allFolded = groups.every((g) => folded.has(g.id));
   const groupOf = (id: string) => groups.find((g) => g.id === id);
   const itemOf = (id: string) => items.find((r) => r.id === id);
@@ -212,18 +205,14 @@ export function ResourceBlock({ store, setStore, owner, empty }: { store: Store;
     if ('newIn' in what) act.addGroup(name, what.newIn);
     else if (name !== groupOf(what.group)?.name) act.renameGroup(what.group, name);
   };
-  const moveInto = (what: Held, groupId: string | null) => (what.kind === 'item' ? act.moveItem(what.id, groupId) : act.moveGroup(what.id, groupId));
-
-  function onDrop(held: Held, target: Target) {
-    if (target.where === 'into') return moveInto(held, target.id);
-    const place = target.where === 'before' ? { before_id: target.id } : { after_id: target.id };
-    if (held.kind === 'group') return act.moveGroup(held.id, groupOf(target.id)?.parent_id ?? null, place);
-    if (target.kind === 'group') return act.moveItem(held.id, groupOf(target.id)?.parent_id ?? null);
-    return act.moveItem(held.id, itemOf(target.id)?.group_id ?? null, place);
-  }
 
   const root = useRef<HTMLDivElement>(null);
-  useOutlineDrag(root, { target: (held, over, from) => dropTarget(store, folded, held, over, from), onDrop, onRest: (id) => folded.has(id) && fold(id, false) });
+  useOutlineDrag(root, {
+    rows: (held) => drawnRows(outline, folded, held.id),
+    depthOf: (held) => drawnRows(outline, folded).find((r) => r.id === held.id)?.depth ?? 0,
+    onDrop: (held: Held, { groupId, place }: Spot) => act.move(held, groupId, place),
+    onRest: (id) => folded.has(id) && fold(id, false),
+  });
 
   const menuItem = menu?.what.kind === 'item' ? itemOf(menu.what.id) : undefined;
   const menuGroup = menu?.what.kind === 'group' ? groupOf(menu.what.id) : undefined;
@@ -247,7 +236,7 @@ export function ResourceBlock({ store, setStore, owner, empty }: { store: Store;
           </button>
         )}
       </div>
-      <Level items={outline.items} groups={outline.groups} parentId={null} folded={folded} naming={naming} onFold={fold} onMenu={(anchor, what) => setMenu({ anchor, what })} onNamed={onNamed} />
+      <Level nodes={outline} parentId={null} folded={folded} naming={naming} onFold={fold} onMenu={(anchor, what) => setMenu({ anchor, what })} onNamed={onNamed} />
       {!items.length && !groups.length && !naming && <p class="muted small">{empty ?? 'Nothing here yet.'}</p>}
 
       {menu && menuItem && (
@@ -283,8 +272,8 @@ export function ResourceBlock({ store, setStore, owner, empty }: { store: Store;
         </Menu>
       )}
 
-      {dialog?.kind === 'add' && <ResourceDialog owner={owner} groups={groups} groupId={dialog.groupId} setStore={setStore} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'edit' && <ResourceDialog initial={dialog.item} owner={owner} groups={groups} setStore={setStore} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'add' && <ResourceDialog owner={owner} store={store} groupId={dialog.groupId} setStore={setStore} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'edit' && <ResourceDialog initial={dialog.item} owner={owner} store={store} setStore={setStore} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'drive' && <DriveDialog owner={owner} existing={items} groups={groups} onClose={() => setDialog(null)} />}
       {moving && (moving.group || moving.item) && (
         <MoveToDialog
@@ -292,7 +281,7 @@ export function ResourceBlock({ store, setStore, owner, empty }: { store: Store;
           groups={groups}
           here={(moving.group ? moving.group.parent_id : moving.item!.group_id) ?? null}
           without={moving.group && withInner(groups, moving.group.id)}
-          onPick={(groupId) => moveInto(moving.what, groupId)}
+          onPick={(groupId) => act.move(moving.what, groupId)}
           onClose={() => setDialog(null)}
         />
       )}

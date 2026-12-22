@@ -1,44 +1,40 @@
-// The outline of an owner's resources (D90): groups inside groups, each with its own resources.
+// The outline of an owner's resources (D90): groups inside groups, mixed with resources in one order.
+import { sortLevel, type Sibling } from '../../../../src/core/resource-outline';
 import type { Resource } from './model';
 
-export type Group = { id: string; name: string; parent_id: string | null; project_id: string | null; category_id: string | null };
-export type Node = { group: Group; groups: Node[]; items: Resource[]; count: number };
-export type Outline = { groups: Node[]; items: Resource[] };
+export type Group = { id: string; name: string; parent_id: string | null; project_id: string | null; category_id: string | null; ord?: number };
+export type Store = { items: Resource[]; groups: Group[] };
+export type GroupNode = { kind: 'group'; group: Group; children: Node[]; count: number };
+export type Node = { kind: 'item'; item: Resource } | GroupNode;
 
-const childrenOf = (groups: Group[], parentId: string | null) => {
-  const known = new Set(groups.map((g) => g.id));
-  // A group whose parent is gone shows at the top rather than nowhere.
-  return groups.filter((g) => (g.parent_id && known.has(g.parent_id) ? g.parent_id : null) === parentId);
-};
+type Row = { id: string; ord: number } & ({ kind: 'item'; item: Resource } | { kind: 'group'; group: Group });
 
-export function outlineOf(groups: Group[], items: Resource[]): Outline {
+/** What is directly in a group (null: the top level), in order. A row whose group is gone shows at the top rather than nowhere. */
+function rowsIn({ items, groups }: Store, groupId: string | null): Row[] {
   const known = new Set(groups.map((g) => g.id));
-  const itemsIn = (groupId: string | null) => items.filter((r) => (r.group_id && known.has(r.group_id) ? r.group_id : null) === groupId);
-  const nodeOf = (group: Group): Node => {
-    const inner = childrenOf(groups, group.id).map(nodeOf);
-    const own = itemsIn(group.id);
-    return { group, groups: inner, items: own, count: own.length + inner.reduce((n, g) => n + g.count, 0) };
-  };
-  return { groups: childrenOf(groups, null).map(nodeOf), items: itemsIn(null) };
+  const isHere = (parent: string | null | undefined) => (parent && known.has(parent) ? parent : null) === groupId;
+  return sortLevel<Row>([
+    ...items.filter((r) => isHere(r.group_id)).map((item): Row => ({ kind: 'item', id: item.id, ord: item.ord ?? 0, item })),
+    ...groups.filter((g) => isHere(g.parent_id)).map((group): Row => ({ kind: 'group', id: group.id, ord: group.ord ?? 0, group })),
+  ]);
+}
+
+export const levelIn = (store: Store, groupId: string | null, except?: string): Sibling[] => rowsIn(store, groupId).filter((r) => r.id !== except);
+
+export function outlineOf(store: Store, groupId: string | null = null): Node[] {
+  return rowsIn(store, groupId).map((row): Node => {
+    if (row.kind === 'item') return { kind: 'item', item: row.item };
+    const children = outlineOf(store, row.id);
+    return { kind: 'group', group: row.group, children, count: children.reduce((n, c) => n + (c.kind === 'item' ? 1 : c.count), 0) };
+  });
 }
 
 /** Every group in outline order, with how deep it is, for pickers. */
 export function listed(groups: Group[], parentId: string | null = null, depth = 0): { group: Group; depth: number }[] {
-  return childrenOf(groups, parentId).flatMap((group) => [{ group, depth }, ...listed(groups, group.id, depth + 1)]);
+  return rowsIn({ items: [], groups }, parentId).flatMap((row) => (row.kind === 'group' ? [{ group: row.group, depth }, ...listed(groups, row.id, depth + 1)] : []));
 }
 
 /** A group and every group inside it. */
 export function withInner(groups: Group[], id: string): Set<string> {
   return new Set([id, ...listed(groups, id).map((x) => x.group.id)]);
-}
-
-export type Place = { before_id?: string; after_id?: string };
-
-/** `rows` with `row` put before or after another one, or last. */
-export function placed<T extends { id: string }>(rows: T[], row: T, { before_id, after_id }: Place): T[] {
-  const rest = rows.filter((x) => x.id !== row.id);
-  const at = rest.findIndex((x) => x.id === (before_id ?? after_id));
-  if (at < 0) return [...rest, row];
-  const index = before_id ? at : at + 1;
-  return [...rest.slice(0, index), row, ...rest.slice(index)];
 }

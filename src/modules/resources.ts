@@ -12,7 +12,8 @@ import type { FileItem } from '../core/files';
 import type { Module } from '../core/registry';
 import { detectResource, guessTitle, parseResourceText, RESOURCE_KINDS, RESOURCE_TYPES, sameKey } from '../core/resource-kinds';
 import { create, list } from '../core/store';
-import { checkGroupOwner, groupNamed, ownerOf } from './resource-groups';
+import { ordsForNew } from '../core/resource-outline';
+import { checkGroupOwner, groupNamed, levelOf, ownerOf } from './resource-groups';
 
 /**
  * Set type, kind and a tidy value from what was given. A "link" that is not a web address is
@@ -27,6 +28,9 @@ function settle(row: Record<string, unknown>) {
   row.kind = d.kind;
   row.value = d.value;
 }
+
+/** The usual place in its group (or the top level) for a resource put there. */
+const ordInGroup = async (ctx: Ctx, row: Record<string, unknown>) => ordsForNew(await levelOf(ctx, ownerOf(row), (row.group_id as string | null) ?? null), 'item')[0];
 
 export const resourcesEntity: Entity = {
   name: 'resources',
@@ -50,10 +54,12 @@ export const resourcesEntity: Entity = {
   async beforeCreate(ctx, row) {
     if (!row.project_id && !row.category_id && !('folder_id' in row)) throw bad('A resource needs project_id, category_id or folder_id (null for the top level of Files)');
     if (row.group_id) await checkGroupOwner(ctx, String(row.group_id), row);
+    if (row.ord == null && (row.project_id || row.category_id)) row.ord = await ordInGroup(ctx, row);
     settle(row);
   },
   async beforeUpdate(ctx, before, patch) {
     if (patch.group_id) await checkGroupOwner(ctx, String(patch.group_id), { ...before, ...patch });
+    if ('group_id' in patch && patch.group_id !== before.group_id && !('ord' in patch)) patch.ord = await ordInGroup(ctx, { ...before, ...patch });
     if (!('value' in patch) && !('type' in patch) && !('kind' in patch)) return;
     const row: Record<string, unknown> = { value: before.value, type: before.type, kind: before.kind, ...patch };
     // A new address is detected afresh; only a kind given with it counts as a hint.

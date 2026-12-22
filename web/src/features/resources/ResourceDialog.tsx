@@ -6,7 +6,8 @@ import { KindIcon } from './icons';
 import { GroupField, type GroupChoice } from './GroupField';
 import { RULE, type Owner, type Resource } from './model';
 import type { SetStore } from './actions';
-import type { Group } from './tree';
+import { ordsForNew } from '../../../../src/core/resource-outline';
+import { levelIn, type Group, type Store } from './tree';
 
 const TYPES: { id: string; label: string; icon: Parameters<typeof KindIcon>[0]['kind']; hint: string; mode: 'url' | 'tel' | 'email' | 'text' }[] = [
   { id: 'link', label: 'Link', icon: 'link', hint: 'https://…', mode: 'url' },
@@ -17,7 +18,7 @@ const TYPES: { id: string; label: string; icon: Parameters<typeof KindIcon>[0]['
 ];
 
 /** Add or edit one resource. Delete shows an Undo message. */
-export function ResourceDialog({ initial, owner, groups, groupId, setStore, onClose }: { initial?: Resource; owner: Owner; groups: Group[]; /** The group a new one starts in. */ groupId?: string | null; setStore: SetStore; onClose: () => void }) {
+export function ResourceDialog({ initial, owner, store, groupId, setStore, onClose }: { initial?: Resource; owner: Owner; store: Store; /** The group a new one starts in. */ groupId?: string | null; setStore: SetStore; onClose: () => void }) {
   const [type, setType] = useState(initial?.type ?? 'link');
   const [title, setTitle] = useState(initial?.title ?? '');
   const [value, setValue] = useState(initial?.value ?? '');
@@ -37,7 +38,7 @@ export function ResourceDialog({ initial, owner, groups, groupId, setStore, onCl
     const name = choice.newName?.trim();
     if (!name) return { group_id: choice.id, makeGroup: async () => {}, undoGroup: () => {} };
     const id = newId();
-    const group: Group = { id, name, parent_id: null, project_id: null, category_id: null, ...owner };
+    const group: Group = { id, name, parent_id: null, project_id: null, category_id: null, ord: ordsForNew(levelIn(store, null), 'group')[0], ...owner };
     setStore((s) => ({ ...s, groups: [...s.groups, group] }));
     return {
       group_id: id,
@@ -60,11 +61,13 @@ export function ResourceDialog({ initial, owner, groups, groupId, setStore, onCl
       note: note.trim() || null,
     };
     const kind = isWeb ? d.kind : type;
+    const isStaying = initial && (initial.group_id ?? null) === group_id;
+    const ord = isStaying ? initial.ord : ordsForNew(levelIn(store, group_id), 'item')[0];
     if (initial) {
       const before = initial;
       optimistic(
         () => {
-          setItems((xs) => xs.map((x) => (x.id === before.id ? { ...x, ...fields, kind } : x)));
+          setItems((xs) => xs.map((x) => (x.id === before.id ? { ...x, ...fields, kind, ord } : x)));
           return () => {
             setItems((xs) => xs.map((x) => (x.id === before.id ? before : x)));
             undoGroup();
@@ -79,7 +82,7 @@ export function ResourceDialog({ initial, owner, groups, groupId, setStore, onCl
       const id = newId();
       optimistic(
         () => {
-          setItems((xs) => [...xs, { id, ...fields, kind, ...owner } as Resource]);
+          setItems((xs) => [...xs, { id, ...fields, kind, ord, ...owner } as Resource]);
           return () => {
             setItems((xs) => xs.filter((x) => x.id !== id));
             undoGroup();
@@ -150,7 +153,7 @@ export function ResourceDialog({ initial, owner, groups, groupId, setStore, onCl
           Title
           <input placeholder={isWeb && value.trim() ? guessTitle(value) : 'A short name'} value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} />
         </label>
-        <GroupField label="Group (optional)" groups={groups} value={choice} onChange={setChoice} />
+        <GroupField label="Group (optional)" groups={store.groups} value={choice} onChange={setChoice} />
         <label>
           Note (optional)
           <input value={note} onInput={(e) => setNote((e.target as HTMLInputElement).value)} />
