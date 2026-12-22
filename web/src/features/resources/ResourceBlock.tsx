@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { useMenuPress, type MenuSpot } from '../../core/item-menu';
 import { Menu, MenuItem } from '../../core/menu';
 import { Linkify } from '../../core/ui';
 import { useRemembered } from '../board/memory';
@@ -16,7 +17,9 @@ const isCopyable = (r: Resource) => r.type === 'phone' || r.type === 'email' || 
 const isWeb = (r: Resource) => r.type === 'link' || r.type === 'drive';
 const copied = (r: Resource) => copyText(r.value, r.type === 'phone' ? 'Copied number' : r.type === 'email' ? 'Copied email' : r.type === 'text' ? 'Copied' : 'Copied address');
 
-type OpenMenu = (anchor: HTMLElement, what: Held) => void;
+type OpenMenu = (anchor: HTMLElement, what: Held, at?: MenuSpot) => void;
+/** A right click or a hold on a row opens its ⋯ menu there, also on its link (D95). */
+const PRESS = { onLinks: true };
 
 function MoreButton({ name, what, onMenu }: { name: string; what: Held; onMenu: OpenMenu }) {
   return (
@@ -27,15 +30,16 @@ function MoreButton({ name, what, onMenu }: { name: string; what: Held; onMenu: 
 }
 
 const Handle = () => (
-  <span class="res-drag" aria-hidden="true" title="Drag to move" data-no-swipe>
+  <span class="res-drag" aria-hidden="true" title="Drag to move" data-no-swipe data-no-menu>
     ⋮⋮
   </span>
 );
 
 function Row({ r, onMenu }: { r: Resource; onMenu: OpenMenu }) {
   const href = hrefOf(r);
+  const press = useMenuPress();
   return (
-    <li class="res-row" data-res={r.id}>
+    <li class="res-row" data-res={r.id} {...press((at) => onMenu(at.el, { kind: 'item', id: r.id }, at), PRESS)}>
       <Handle />
       <KindIcon kind={kindOf(r)} size={26} />
       <div class="res-main">
@@ -113,10 +117,11 @@ function GroupRow({ node, ...props }: { node: GroupNode } & OutlineProps) {
   const { group, count } = node;
   const isFolded = folded.has(group.id);
   const isEmpty = !node.children.length;
+  const press = useMenuPress();
   const isAdding = !!naming && 'newIn' in naming && naming.newIn === group.id;
   return (
     <li class="res-group">
-      <div class="res-ghead" data-res-group={group.id}>
+      <div class="res-ghead" data-res-group={group.id} {...press((at) => onMenu(at.el, { kind: 'group', id: group.id }, at), PRESS)}>
         <Handle />
         {naming && 'group' in naming && naming.group === group.id ? (
           <NameInput value={group.name} onDone={onNamed} />
@@ -178,7 +183,7 @@ type Dialogs = { kind: 'add'; groupId: string | null } | { kind: 'edit'; item: R
 export function ResourceBlock({ store, setStore, owner, empty }: { store: Store; setStore: SetStore; owner: Owner; empty?: string }) {
   const { items, groups } = store;
   const [dialog, setDialog] = useState<Dialogs>(null);
-  const [menu, setMenu] = useState<{ anchor: HTMLElement; what: Held } | null>(null);
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; what: Held; at?: MenuSpot } | null>(null);
   const [naming, setNaming] = useState<Naming | null>(null);
   const [savedFolds, saveFolds] = useRemembered<string>(`ft.res-fold.${ownerKey(owner)}`, '', (v) => v);
   const folded = new Set(savedFolds.split(',').filter((id) => groups.some((g) => g.id === id)));
@@ -236,11 +241,16 @@ export function ResourceBlock({ store, setStore, owner, empty }: { store: Store;
           </button>
         )}
       </div>
-      <Level nodes={outline} parentId={null} folded={folded} naming={naming} onFold={fold} onMenu={(anchor, what) => setMenu({ anchor, what })} onNamed={onNamed} />
+      <Level nodes={outline} parentId={null} folded={folded} naming={naming} onFold={fold} onMenu={(anchor, what, at) => setMenu({ anchor, what, at })} onNamed={onNamed} />
       {!items.length && !groups.length && !naming && <p class="muted small">{empty ?? 'Nothing here yet.'}</p>}
 
       {menu && menuItem && (
-        <Menu anchor={menu.anchor} label={`Options for ${menuItem.title}`} onClose={() => setMenu(null)}>
+        <Menu anchor={menu.anchor} at={menu.at} label={`Options for ${menuItem.title}`} onClose={() => setMenu(null)}>
+          {hrefOf(menuItem) && (
+            <MenuItem icon="↗" href={hrefOf(menuItem)!} external={isWeb(menuItem)}>
+              Open
+            </MenuItem>
+          )}
           <MenuItem icon="✎" onClick={() => setDialog({ kind: 'edit', item: menuItem })}>
             Edit…
           </MenuItem>
@@ -253,7 +263,7 @@ export function ResourceBlock({ store, setStore, owner, empty }: { store: Store;
         </Menu>
       )}
       {menu && menuGroup && (
-        <Menu anchor={menu.anchor} label={`Options for ${menuGroup.name}`} onClose={() => setMenu(null)}>
+        <Menu anchor={menu.anchor} at={menu.at} label={`Options for ${menuGroup.name}`} onClose={() => setMenu(null)}>
           <MenuItem icon="✎" onClick={() => setNaming({ group: menuGroup.id })}>
             Rename
           </MenuItem>

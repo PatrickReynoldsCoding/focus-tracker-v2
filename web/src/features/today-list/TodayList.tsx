@@ -5,18 +5,20 @@
 // (src/core/today-list.ts); the data is Today's (GET /api/today), so every change here is the
 // same optimistic change the other Today panels make, and waits offline like them.
 
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { newId, optimistic, post } from '../../core/api';
 import { Panels, ProjectLabel, type CardTileProps, type TodayPanelProps } from '../../core/registry';
 import { useFlag } from '../../core/features';
-import { AddInput, fmtDay, go, Linkify, useData } from '../../core/ui';
+import { MenuItem } from '../../core/menu';
+import { AddInput, fmtDay, go, Linkify } from '../../core/ui';
 import { buildTodayList, type TodayItem, type TodayList as List } from '../../../../src/core/today-list';
 import type { SetHabits } from '../habits/actions';
 import { HabitCards } from '../habits/HabitRow';
 import { HabitsPopup } from '../habits/Popup';
 import { HabitStrip } from './HabitStrip';
 import type { Progress } from '../habits/types';
-import { CardDialog, type Card, type Column } from '../board';
+import { OpenCard, removeCard, useCardMenu } from '../board';
 
 type Todo = { id: string; title: string; day: string | null; done: string | null; list_id?: string | null; project_id?: string | null };
 type CardIn = { id: string; title: string; day: string | null; done: string | null; project_id: string | null; list_id: string | null; from: string | null; in_last: boolean };
@@ -100,6 +102,19 @@ export function TodayList({ today, setToday }: { today: TodayData; setToday: Tod
     go(x.list_id ? `/n/${x.list_id}` : '/notes');
   };
 
+  const removeItem = (x: TodayItem) =>
+    removeCard({ id: x.id, title: x.title }, () => {
+      const { todos, cards } = today;
+      setTodos((l) => l.filter((t) => t.id !== x.id));
+      setCards((l) => l.filter((c) => c.id !== x.id));
+      return () => setToday((d: TodayData) => ({ ...d, todos, cards }));
+    });
+  const updateItem = (x: TodayItem, fields: Record<string, unknown>) => {
+    setTodos((l) => l.map((t) => (t.id === x.id ? { ...t, ...fields } : t)));
+    setCards((l) => l.map((c) => (c.id === x.id ? { ...c, ...fields } : c)));
+  };
+  const acts: RowActs = { tick, open: openItem, remove: removeItem, update: updateItem };
+
   // ---------- drawing ----------
   const prompts = today.habits.filter((h) => h.pending?.due || h.step_up || h.ask_stop);
   const habitItems = list.items.filter((x) => x.kind === 'habit');
@@ -122,7 +137,7 @@ export function TodayList({ today, setToday }: { today: TodayData; setToday: Tod
         <HabitCards key={h.id} h={h} set={setHabits} />
       ))}
       {habitItems.length > 0 && <HabitsSection items={habitItems} habits={habits} set={setHabits} />}
-      {openThings.length > 0 && <Section items={openThings} tick={(x) => tick(x, true)} open={openItem} />}
+      {openThings.length > 0 && <Section items={openThings} acts={acts} />}
       {!list.items.length && <p class="muted small tl-empty">Nothing for today yet. Add a to-do here, or give a card a day.</p>}
       {done.length > 0 &&
         (open.length ? (
@@ -143,7 +158,7 @@ export function TodayList({ today, setToday }: { today: TodayData; setToday: Tod
       {showDone && doneThings.length > 0 && (
         <ul class="tl-rows tl-done" id="tl-done" aria-label="Done today">
           {doneThings.map((x) => (
-            <li key={x.key} class="tl-row done">
+            <Row key={x.key} x={x} acts={acts} done>
               <span class="tl-tick on sq" aria-hidden="true">
                 ✓
               </span>
@@ -151,7 +166,7 @@ export function TodayList({ today, setToday }: { today: TodayData; setToday: Tod
               <button class="link small tl-act" aria-label={`Not done: ${x.title}`} onClick={() => tick(x, false)}>
                 Undo
               </button>
-            </li>
+            </Row>
           ))}
         </ul>
       )}
@@ -182,7 +197,40 @@ function HabitsSection({ items, habits, set }: { items: TodayItem[]; habits: Map
   );
 }
 
-function Section({ items, tick, open }: { items: TodayItem[]; tick: (x: TodayItem) => void; open: (x: TodayItem) => void }) {
+/** What a line of the list can do. */
+type RowActs = {
+  tick: (x: TodayItem, on: boolean) => void;
+  open: (x: TodayItem) => void;
+  remove: (x: TodayItem) => void;
+  update: (x: TodayItem, fields: Record<string, unknown>) => void;
+};
+
+/** A to-do's or card's line, with its menu on a right click or a hold (D95). */
+function Row({ x, acts, done = false, children }: { x: TodayItem; acts: RowActs; done?: boolean; children: ComponentChildren }) {
+  const more = useCardMenu(() => ({
+    card: { ...x, done: done ? 'today' : null },
+    tick: (on) => acts.tick(x, on),
+    update: (fields) => acts.update(x, fields),
+    remove: () => acts.remove(x),
+    extra: x.list_id ? (
+      <MenuItem icon="☰" href={`#/n/${x.list_id}`}>
+        Open its list
+      </MenuItem>
+    ) : x.project_id ? (
+      <MenuItem icon="▤" href={`#/p/${x.project_id}`}>
+        Open its project
+      </MenuItem>
+    ) : null,
+  }));
+  return (
+    <li class={`tl-row${done ? ' done' : ''}`} {...more.press}>
+      {children}
+      {more.menu}
+    </li>
+  );
+}
+
+function Section({ items, acts }: { items: TodayItem[]; acts: RowActs }) {
   // With project labels a card's project shows as its label, not as plain text too.
   const labels = useFlag('project-labels');
   return (
@@ -190,9 +238,9 @@ function Section({ items, tick, open }: { items: TodayItem[]; tick: (x: TodayIte
       <div class="tl-label">To-dos</div>
       <ul class="tl-rows">
         {items.map((x) => (
-          <li key={x.key} class="tl-row">
-            <button class="tl-tick sq" aria-label={`Done: ${x.title}`} onClick={() => tick(x)} />
-            <Name x={x} open={open} />
+          <Row key={x.key} x={x} acts={acts}>
+            <button class="tl-tick sq" aria-label={`Done: ${x.title}`} onClick={() => acts.tick(x, true)} />
+            <Name x={x} open={acts.open} />
             <span class="tl-meta">
               {x.late && (
                 <span class="tag late c-red" title={`For ${fmtDay(x.late)}`}>
@@ -207,7 +255,7 @@ function Section({ items, tick, open }: { items: TodayItem[]; tick: (x: TodayIte
               )}
               {x.subtasks && <span class="tag" title="Subtasks done">☑ {x.subtasks[0]}/{x.subtasks[1]}</span>}
             </span>
-          </li>
+          </Row>
         ))}
       </ul>
     </div>
@@ -233,16 +281,4 @@ function Name({ x, open }: { x: TodayItem; open: (x: TodayItem) => void }) {
       <Panels<CardTileProps> place="card-under" props={{ card: x }} />
     </span>
   );
-}
-
-/** A card opened from the list: its own card dialog, over Today. */
-function OpenCard({ id, onClose }: { id: string; onClose: () => void }) {
-  const { data: card, error, setData } = useData<Card & { project_id: string | null; list_id: string | null }>(`/tasks/${id}`);
-  const owner = card ? (card.project_id ? `project_id=${card.project_id}` : `list_id=${card.list_id}`) : null;
-  const { data: columns } = useData<Column[]>(owner ? `/columns?${owner}` : null);
-  useEffect(() => {
-    if (error) onClose();
-  }, [error]);
-  if (!card || !columns) return null;
-  return <CardDialog card={card} columns={columns} onClose={onClose} onChange={(p) => (p === null ? onClose() : setData((c) => ({ ...c, ...p })))} />;
 }

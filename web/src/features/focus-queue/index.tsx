@@ -14,10 +14,11 @@ import { del, get, mode, newId, optimistic, post, say, undo, version } from '../
 import { useFlag } from '../../core/features';
 import { Menu, MenuItem } from '../../core/menu';
 import * as offline from '../../core/offline';
-import { ProjectLabel, registerPanel, registerRoute, type CardSectionProps, type CardTileProps, type FocusBarProps } from '../../core/registry';
+import { ProjectLabel, registerCardMenuItem, registerPanel, registerRoute, type CardMenuLineProps, type CardSectionProps, type CardTileProps, type FocusBarProps } from '../../core/registry';
 import { signal, useSignal } from '../../core/signal';
 import { go, Linkify, Loading } from '../../core/ui';
 import { isPlainItem } from '../board/CardDialog';
+import { removeCard, useCardMenu } from '../board/CardMenu';
 import { justDragged, useCardDrag } from '../board/drag';
 
 const FLAG = 'focus-queue';
@@ -148,6 +149,51 @@ function tick(item: { task_id: string; title: string }, bar?: FocusBarProps) {
   );
 }
 
+// ---------- the card menu (D95) ----------
+
+/** The card menu's lines: focus on it now, queue it, or take it off. */
+function QueueLines({ card, plain }: CardMenuLineProps) {
+  const q = useQueue();
+  if (!q || plain || card.done) return null;
+  const at = q.findIndex((i) => i.task_id === card.id);
+  return (
+    <>
+      {at !== 0 && (
+        <MenuItem icon="◎" onClick={() => void addToQueue(card, 'now')}>
+          Focus on this now
+        </MenuItem>
+      )}
+      {at < 0 ? (
+        <MenuItem icon="＋" onClick={() => void addToQueue(card, 'end')}>
+          Add to queue
+        </MenuItem>
+      ) : (
+        <MenuItem icon="−" onClick={() => void takeOff(q[at])}>
+          Take off queue
+        </MenuItem>
+      )}
+    </>
+  );
+}
+registerCardMenuItem({ id: 'focus-queue', order: 5, feature: FLAG, label: 'Queue', icon: '◎', lines: QueueLines });
+
+/** A queued card's menu: the queue has no columns or days of its own, so those are read when asked for. */
+function useQueuedMenu(item: FocusItem | null, onTick: (item: FocusItem) => void) {
+  const queued = item ?? { task_id: '', title: '', project_id: null, list_id: null };
+  const href = hrefOf(queued);
+  return useCardMenu(() => ({
+    card: { id: queued.task_id, title: queued.title, done: null, project_id: queued.project_id, list_id: queued.list_id },
+    tick: () => item && onTick(item),
+    update: ({ title }) => void (typeof title === 'string' && setQueue((q) => q.map((i) => (i.task_id === queued.task_id ? { ...i, title } : i)))),
+    remove: () => removeCard({ id: queued.task_id, title: queued.title }, () => setQueue((q) => q.filter((i) => i.task_id !== queued.task_id))),
+    extra: href && (
+      <MenuItem icon={queued.list_id ? '☰' : '▤'} href={href}>
+        {queued.list_id ? 'Open its list' : 'Open its project'}
+      </MenuItem>
+    ),
+  }));
+}
+
 // ---------- pieces ----------
 
 function Tick({ title, onTick }: { title: string; onTick: () => void }) {
@@ -167,10 +213,11 @@ function NowCard(bar: FocusBarProps) {
     const first = queue.value?.items[0];
     if (queue.value && (first?.task_id ?? null) !== (now?.task_id ?? null)) refresh();
   }, [now?.task_id]);
+  const more = useQueuedMenu(now, (item) => void tick(item, bar));
   if (!now) return null;
   const href = hrefOf(now);
   return (
-    <div class="fq-now">
+    <div class="fq-now" {...more.press}>
       <Tick title={now.title} onTick={() => tick(now, bar)} />
       <div class="fq-now-body">
         <span class="fq-k">Now</span>
@@ -183,6 +230,7 @@ function NowCard(bar: FocusBarProps) {
         )}
       </div>
       {now.project_id && <ProjectLabel projectId={now.project_id} />}
+      {more.menu}
     </div>
   );
 }
@@ -210,8 +258,9 @@ function FocusMenu() {
 function QueueRow({ item, first }: { item: FocusItem; first: boolean }) {
   const href = hrefOf(item);
   const open = () => href && !justDragged() && go(href.slice(1));
+  const more = useQueuedMenu(item, (i) => void tick(i));
   return (
-    <li class={`fq-item${first ? ' now' : ''}`} data-id={item.id}>
+    <li class={`fq-item${first ? ' now' : ''}`} data-id={item.id} {...more.press}>
       <span class="fq-grip" aria-hidden="true">
         ⠿
       </span>
@@ -231,6 +280,7 @@ function QueueRow({ item, first }: { item: FocusItem; first: boolean }) {
       <button class="icon fq-x" aria-label={`Take ${item.title} off the queue`} title="Take off the queue" onClick={() => takeOff(item)}>
         ✕
       </button>
+      {more.menu}
     </li>
   );
 }

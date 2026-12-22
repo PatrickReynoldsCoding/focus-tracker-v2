@@ -1,36 +1,9 @@
-// The Files tab's dialogs: a name (new folder, rename), Move… (pick a folder) and deleting a
+// The Files tab's dialogs: Move… (pick a folder) and deleting a
 // folder that is not empty.
 import { useState } from 'preact/hooks';
 import { Dialog, Loading, useData } from '../../core/ui';
 import { FolderIcon } from './icons';
 import { canMoveInto, type Folder, type Listing, type Moving } from './model';
-
-export function NameDialog({ title, initial = '', action, note, onSave, onClose }: { title: string; initial?: string; action: string; note?: string; onSave: (name: string) => void; onClose: () => void }) {
-  const [name, setName] = useState(initial);
-  return (
-    <Dialog title={title} onClose={onClose}>
-      <form
-        class="stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const n = name.trim();
-          if (!n) return;
-          onClose();
-          if (n !== initial) onSave(n);
-        }}
-      >
-        <label>
-          Name
-          <input value={name} autoFocus maxLength={120} onInput={(e) => setName((e.target as HTMLInputElement).value)} onFocus={(e) => (e.target as HTMLInputElement).select()} />
-        </label>
-        {note && <p class="muted small">{note}</p>}
-        <button class="primary" disabled={!name.trim()}>
-          {action}
-        </button>
-      </form>
-    </Dialog>
-  );
-}
 
 /** Pick a folder to move things to: open folders to go down, the path to go up, then "Move here".
  *  A project's folder can only go into a category's folder (D52), anything else never into Projects

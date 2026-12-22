@@ -12,6 +12,7 @@ import { Panels, type CardTileProps } from '../../core/registry';
 import { AddInput, Linkify, todayLocal } from '../../core/ui';
 import { addCard, cardChanged, deleteCard, moveCard, tickCard, type BoardCtx } from './actions';
 import { CardDialog } from './CardDialog';
+import { useBoardCardMenu } from './CardMenu';
 import { justDragged, useCardDrag } from './drag';
 import { GroupBox, ListItem } from './ListItems';
 import { doneColumnOf, findCard, openColumns, type Card, type Column, type SetColumns } from './model';
@@ -26,8 +27,9 @@ export const panelCtx = ({ kind, listId, cols, setCols }: PanelProps, get?: () =
 /** One item: a to-do's checkbox (none on a plain list), its name (tap to open), ✕ to delete. */
 function Item({ b, c, done, onOpen, del = true }: { b: BoardCtx; c: Card; done: boolean; onOpen: (c: Card) => void; del?: boolean }) {
   const open = () => !justDragged() && onOpen(c);
+  const more = useBoardCardMenu(b, c, onOpen);
   return (
-    <li data-id={c.id} class={`pi-item${done ? ' done' : ''}`}>
+    <li data-id={c.id} class={`pi-item${done ? ' done' : ''}`} {...more.press}>
       {b.done && <input type="checkbox" checked={done} aria-label={done ? `Not done: ${c.title}` : `Done: ${c.title}`} onChange={() => tickCard(b, c, !done)} />}
       <span
         class="pi-title"
@@ -46,6 +48,7 @@ function Item({ b, c, done, onOpen, del = true }: { b: BoardCtx; c: Card; done: 
           ✕
         </button>
       )}
+      {more.menu}
     </li>
   );
 }
@@ -67,13 +70,13 @@ function Group({ b, col, named, drag, onOpen }: { b: BoardCtx; col: Column; name
 }
 
 /** A plain list's group in a panel (D58): its own box when more than one group has items, else just the rows. */
-function PlainGroup({ b, col, groups, index, named, drag, onOpen }: { b: BoardCtx; col: Column; groups: Column[]; index: number; named: boolean; drag: string; onOpen: (c: Card) => void }) {
+function PlainGroup({ b, col, index, named, drag, onOpen }: { b: BoardCtx; col: Column; index: number; named: boolean; drag: string; onOpen: (c: Card) => void }) {
   const list = useRef<HTMLUListElement>(null);
   useCardDrag(list, drag, (id, to, i) => moveCard(b, id, to, i), true, 'a, button, .ll-more, .sub-block');
   const rows = (folded: boolean) => (
     <ul class="pi-items ll-items ub-drag" ref={list} data-col={col.id} hidden={folded}>
       {col.cards.map((c) => (
-        <ListItem key={c.id} b={b} c={c} groups={groups} onOpen={onOpen} />
+        <ListItem key={c.id} b={b} c={c} onOpen={onOpen} />
       ))}
     </ul>
   );
@@ -104,7 +107,7 @@ export function PanelItems(p: PanelProps) {
     <>
       {shown.map((g) =>
         p.kind === 'list' ? (
-          <PlainGroup key={`${g.id}${named}`} b={b} col={g} groups={open} index={open.indexOf(g)} named={named} drag={drag} onOpen={onOpen} />
+          <PlainGroup key={`${g.id}${named}`} b={b} col={g} index={open.indexOf(g)} named={named} drag={drag} onOpen={onOpen} />
         ) : (
           <Group key={g.id} b={b} col={g} named={named} drag={drag} onOpen={onOpen} />
         ),
@@ -161,7 +164,7 @@ export function SmallPanelItems(p: PanelProps) {
   return (
     <>
       <ul class={`${p.kind === 'list' ? 'll-items' : 'checks'} pi-items ub-drag tp-capped`} ref={list} data-col="small">
-        {shown.map((c) => (p.kind === 'list' ? <ListItem key={c.id} b={b} c={c} groups={[]} onOpen={onOpen} menu={false} /> : <Item key={c.id} b={b} c={c} done={false} onOpen={onOpen} del={false} />))}
+        {shown.map((c) => (p.kind === 'list' ? <ListItem key={c.id} b={b} c={c} onOpen={onOpen} menu={false} /> : <Item key={c.id} b={b} c={c} done={false} onOpen={onOpen} del={false} />))}
       </ul>
       {items.length > SMALL_ITEMS && <p class="muted small tp-more">+{items.length - SMALL_ITEMS} more</p>}
       {dialog}

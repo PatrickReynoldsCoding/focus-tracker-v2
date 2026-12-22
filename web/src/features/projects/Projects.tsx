@@ -3,6 +3,8 @@ import { change, del, localStorageSet, post } from '../../core/api';
 import { useFlag } from '../../core/features';
 import { CategoryButtons, FLAG as CAT_BUTTONS, loadChoice, NONE, saveChoice } from '../category-buttons/CategoryButtons';
 import { ManageCategories } from '../category-buttons/ManageCategories';
+import { useMenuPress } from '../../core/item-menu';
+import { STATUSES, useProjectMenu } from './ProjectMenu';
 import { Panels, type ProjectsPanelProps } from '../../core/registry';
 import { AddInput, daysAgo, go, Linkify, Loading, todayLocal, useData } from '../../core/ui';
 
@@ -10,7 +12,6 @@ type Project = { id: string; name: string; category_id: string | null; status: s
 type Category = { id: string; label: string; color: string | null };
 type Backlog = { id: string; title: string; category_id: string | null; note: string | null };
 
-const STATUSES = ['active', 'paused', 'done', 'dropped'];
 type SortKey = 'name' | 'category' | 'status' | 'last_touched';
 
 function loadPrefs(): { status: string[]; sort: SortKey; dir: 1 | -1 } {
@@ -22,7 +23,7 @@ function loadPrefs(): { status: string[]; sort: SortKey; dir: 1 | -1 } {
 }
 
 export function Projects() {
-  const { data: projects, error } = useData<Project[]>('/projects?limit=2000');
+  const { data: projects, error, setData: setProjects } = useData<Project[]>('/projects?limit=2000');
   const { data: cats, setData: setCats } = useData<Category[]>('/categories');
   const [managing, setManaging] = useState(false);
   const { data: backlog } = useData<Backlog[]>('/backlog');
@@ -38,6 +39,8 @@ export function Projects() {
     setPrefsState(p);
     localStorageSet('ft.projects', JSON.stringify(p));
   };
+  const press = useMenuPress();
+  const projectMenu = useProjectMenu(cats ?? [], (id, fields) => setProjects((l) => l.map((p) => (p.id === id ? { ...p, ...fields } : p))));
   if (!projects) return <Loading error={error} />;
   const catName = (id: string | null) => cats?.find((c) => c.id === id)?.label ?? '';
   const today = todayLocal();
@@ -125,7 +128,7 @@ export function Projects() {
         </thead>
         <tbody>
           {rows.map((p) => (
-            <tr key={p.id} onClick={() => go(`/p/${p.id}`)} class="click">
+            <tr key={p.id} onClick={() => go(`/p/${p.id}`)} class="click" {...press(projectMenu.openFor(p))}>
               <td>
                 <a href={`#/p/${p.id}`}>{p.name}</a>
               </td>
@@ -136,6 +139,7 @@ export function Projects() {
           ))}
         </tbody>
       </table>
+      {projectMenu.menu}
       {!rows.length && <p class="empty">No projects match.</p>}
 
       <Panels<ProjectsPanelProps> place="projects" props={{ category: cat }} />

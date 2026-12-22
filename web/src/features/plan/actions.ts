@@ -1,5 +1,6 @@
 // Plan my week's changes: each shows on screen first and is sent behind (optimistic), so a refused one is rolled back.
 import { newId, optimistic, patch, post, put } from '../../core/api';
+import { todayLocal } from '../../core/ui';
 import type { Plan, Todo } from './types';
 
 export type SetPlan = (fn: (p: Plan) => Plan) => void;
@@ -57,6 +58,42 @@ export function moveTodo(set: SetPlan, plan: Plan, todo: Todo, day: string | nul
     },
     () => patch(`/todos/${todo.id}`, { day }),
     day == null ? 'To-do moved to anytime' : undefined,
+  );
+}
+
+/** Take a to-do off the screen; returns how to put it back. */
+export function takeOut(set: SetPlan, todo: Todo): () => void {
+  let before: Plan | null = null;
+  set((p) => {
+    before = p;
+    return without(p, todo.id);
+  });
+  return () => set((p) => before ?? p);
+}
+
+/** Show changed fields of a to-do; a new day moves it there (a day of another week takes it off this one). */
+export function changeTodo(set: SetPlan, todo: Todo, fields: Partial<Todo>) {
+  set((p) => {
+    const next = { ...todo, ...fields };
+    const patched = (t: Todo) => (t.id === todo.id ? next : t);
+    const shown = [...p.days.flatMap((d) => d.todos), ...p.unscheduled, ...p.earlier].find((t) => t.id === todo.id);
+    if (shown && (shown.day ?? null) === (next.day ?? null))
+      return { ...p, days: p.days.map((d) => ({ ...d, todos: d.todos.map(patched) })), unscheduled: p.unscheduled.map(patched), earlier: p.earlier.map(patched) };
+    const rest = without(p, todo.id);
+    if (next.day == null) return { ...rest, unscheduled: [...rest.unscheduled, next] };
+    if (next.day < p.week_of) return { ...rest, earlier: [...rest.earlier, next] };
+    return { ...rest, days: rest.days.map((d) => (d.day === next.day ? { ...d, todos: [...d.todos, next] } : d)) };
+  });
+}
+
+export function tickTodo(set: SetPlan, todo: Todo, done: boolean) {
+  return optimistic(
+    () => {
+      changeTodo(set, todo, { done: done ? todayLocal() : null });
+      return () => changeTodo(set, todo, { done: todo.done });
+    },
+    () => post(`/todos/${todo.id}/tick`, { done }),
+    done ? `Done: ${todo.title}` : undefined,
   );
 }
 

@@ -6,11 +6,11 @@
 
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { Menu, MenuItem } from '../../core/menu';
 import { tidyLinks } from '../../core/links';
-import { Panels, useCardMenuItems, type CardMenuItemDef, type CardTileProps } from '../../core/registry';
+import { Panels, type CardTileProps } from '../../core/registry';
 import { plainPreview } from '../../core/ui';
-import { cardChanged, deleteCard, moveCard, type BoardCtx } from './actions';
+import type { BoardCtx } from './actions';
+import { useBoardCardMenu } from './CardMenu';
 import { justDragged } from './drag';
 import { useGroupFold } from './memory';
 import './list-look.css';
@@ -61,49 +61,14 @@ function Clamped({ children, watch }: { children: ComponentChildren; watch: stri
   );
 }
 
-function ItemMenu({ b, c, groups, onOpen }: { b: BoardCtx; c: Card; groups: Column[]; onOpen: (c: Card) => void }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [opened, setOpened] = useState<CardMenuItemDef | null>(null);
-  const added = useCardMenuItems();
-  const others = groups.filter((g) => g.id !== c.column_id);
-  const Opened = opened?.dialog;
-  return (
-    <>
-      <button class="icon small ll-menu-btn" aria-label={`More for ${c.title}`} aria-haspopup="menu" aria-expanded={!!anchor} onClick={(e) => setAnchor(anchor ? null : (e.currentTarget as HTMLElement))}>
-        ⋯
-      </button>
-      {anchor && (
-        <Menu anchor={anchor} label={`More for ${c.title}`} onClose={() => setAnchor(null)}>
-          <MenuItem icon="✎" onClick={() => onOpen(c)}>
-            Edit
-          </MenuItem>
-          {added.map((line) => (
-            <MenuItem key={line.id} icon={line.icon} onClick={() => setOpened(line)}>
-              {line.label}
-            </MenuItem>
-          ))}
-          {others.map((g) => (
-            <MenuItem key={g.id} icon="➜" onClick={() => moveCard(b, c.id, g.id, g.cards.length)}>
-              Move to {g.name}
-            </MenuItem>
-          ))}
-          <MenuItem icon="🗑" danger onClick={() => deleteCard(b, c)}>
-            Delete
-          </MenuItem>
-        </Menu>
-      )}
-      {Opened && <Opened card={c} update={(fields) => cardChanged(b, c, fields)} onClose={() => setOpened(null)} />}
-    </>
-  );
-}
-
-/** One item of a plain list. `groups` are the list's groups (for Move to); `menu` false in the small panel. */
-export function ListItem({ b, c, groups, onOpen, menu = true, extra }: { b: BoardCtx; c: Card; groups: Column[]; onOpen: (c: Card) => void; menu?: boolean; extra?: ComponentChildren }) {
+/** One item of a plain list; `menu` false in the small panel: no ⋯, only a right click or a hold (CardMenu.tsx). */
+export function ListItem({ b, c, onOpen, menu = true, extra }: { b: BoardCtx; c: Card; onOpen: (c: Card) => void; menu?: boolean; extra?: ComponentChildren }) {
+  const more = useBoardCardMenu(b, c, onOpen);
   const { text, links } = tidyLinks(c.title);
   const note = c.note ? plainPreview(c.note, 2, 160) : '';
   const open = () => !justDragged() && onOpen(c);
   return (
-    <li data-id={c.id} class="ll-item">
+    <li data-id={c.id} class="ll-item" {...more.press}>
       <div class="ll-body" role="button" tabIndex={0} title="Open" onClick={open} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(c))}>
         {(text || note) && (
           <Clamped watch={`${text}|${note}`}>
@@ -116,7 +81,12 @@ export function ListItem({ b, c, groups, onOpen, menu = true, extra }: { b: Boar
       </div>
       {extra}
       {menu && <Panels place="card-extra" props={{ card: c, b, view: 'list' }} />}
-      {menu && <ItemMenu b={b} c={c} groups={groups} onOpen={onOpen} />}
+      {menu && (
+        <button class="icon small ll-menu-btn" aria-label={`More for ${c.title}`} aria-haspopup="menu" aria-expanded={more.isOpen} onClick={(e) => more.openAt(e.currentTarget as HTMLElement)}>
+          ⋯
+        </button>
+      )}
+      {more.menu}
     </li>
   );
 }

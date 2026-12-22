@@ -8,6 +8,7 @@ import { Panels, type CardTileProps } from '../../core/registry';
 import { AddInput, Linkify, plainPreview } from '../../core/ui';
 import { addCard, addColumn, moveCard, tickCard, type BoardCtx } from './actions';
 import { ColumnHead } from './BoardView';
+import { useBoardCardMenu } from './CardMenu';
 import { useCardDrag } from './drag';
 import { GroupBox, ListItem } from './ListItems';
 import { openColumns, type Card, type Column } from './model';
@@ -25,8 +26,9 @@ export function Tick({ b, c, done }: { b: BoardCtx; c: Card; done: boolean }) {
 
 function Row({ b, c, done, onOpen }: { b: BoardCtx; c: Card; done: boolean; onOpen: (c: Card) => void }) {
   const preview = c.note ? plainPreview(c.note, 1, 90) : '';
+  const more = useBoardCardMenu(b, c, onOpen);
   return (
-    <li data-id={c.id} class={`ub-item${c.color ? ` c-${c.color}` : ''}${done ? ' done' : ''}`}>
+    <li data-id={c.id} class={`ub-item${c.color ? ` c-${c.color}` : ''}${done ? ' done' : ''}`} {...more.press}>
       {b.done && <Tick b={b} c={c} done={done} />}
       <span class="ub-title" role="button" tabIndex={0} onClick={() => onOpen(c)} onKeyDown={(e) => e.key === 'Enter' && onOpen(c)}>
         <span class="ub-text">
@@ -37,6 +39,7 @@ function Row({ b, c, done, onOpen }: { b: BoardCtx; c: Card; done: boolean; onOp
       </span>
       <Panels<CardTileProps> place="card-tile" props={{ card: c }} />
       <Panels place="card-extra" props={{ card: c, b, view: 'list' }} />
+      {more.menu}
     </li>
   );
 }
@@ -45,14 +48,13 @@ function Row({ b, c, done, onOpen }: { b: BoardCtx; c: Card; done: boolean; onOp
 function PlainGroup({ b, cols, col, index, group, onOpen }: { b: BoardCtx; cols: Column[]; col: Column; index: number; group: string; onOpen: (c: Card) => void }) {
   const list = useRef<HTMLUListElement>(null);
   useCardDrag(list, group, (id, to, i) => moveCard(b, id, to, i), true, 'a, button, .ll-more, .sub-block');
-  const groups = openColumns(cols, b.done);
   return (
     <GroupBox col={col} index={index} head={<ColumnHead b={b} cols={cols} col={col} count={col.cards.length} what="items" earlier="↑" later="↓" />}>
       {(folded) => (
         <>
           <ul class="ub-items ub-drag ll-items" ref={list} data-col={col.id} hidden={folded}>
             {col.cards.map((c) => (
-              <ListItem key={c.id} b={b} c={c} groups={groups} onOpen={onOpen} extra={<Panels<CardTileProps> place="card-tile" props={{ card: c }} />} />
+              <ListItem key={c.id} b={b} c={c} onOpen={onOpen} extra={<Panels<CardTileProps> place="card-tile" props={{ card: c }} />} />
             ))}
           </ul>
           {!folded && <AddInput placeholder="Add an item" onAdd={(title) => addCard(b, col.id, title)} />}

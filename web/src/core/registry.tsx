@@ -530,15 +530,27 @@ export interface FileAddonDef {
   /** A filter of the Files tab: a query parameter of GET /api/files and its control, drawn under the type chips. */
   filter?: { param: string; component: ComponentType<{ value: string; onChange: (v: string) => void }> };
 }
-/** A line in an item's ⋯ menu (a plain list's items have one), with the dialog it opens: given the
- *  item, `update` to show what changed on screen at once, and `onClose`. */
+/** What a menu line that draws itself is given (`CardMenuItemDef.lines`). */
+export interface CardMenuLineProps {
+  card: any;
+  /** A plain list's item: it has no day, tick or place in the queue. */
+  plain: boolean;
+  /** Show the fields on screen at once and send them (PATCH /tasks/:id); `said` is the message, with Undo. */
+  save: (fields: Record<string, unknown>, said?: string) => void;
+  /** Open this def's `dialog`. */
+  openDialog: () => void;
+}
+/** A line in the menu of a card, to-do or list item (features/board/CardMenu.tsx: a right click, a hold, a list
+ *  item's ⋯), with the dialog it opens: given the item, `update` to show what changed on screen at once, and
+ *  `onClose`. `lines` draws its own `<MenuItem>`s or a `<SubMenu>` in place of the one line. */
 export interface CardMenuItemDef {
   id: string;
   order: number;
   feature?: string;
   label: string;
   icon: ComponentChildren;
-  dialog: ComponentType<{ card: any; update: (fields: Record<string, unknown>) => void; onClose: () => void }>;
+  dialog?: ComponentType<{ card: any; update: (fields: Record<string, unknown>) => void; onClose: () => void }>;
+  lines?: ComponentType<CardMenuLineProps>;
 }
 const cardMenuItems: CardMenuItemDef[] = [];
 export const registerCardMenuItem = (d: CardMenuItemDef) => add(cardMenuItems, d);

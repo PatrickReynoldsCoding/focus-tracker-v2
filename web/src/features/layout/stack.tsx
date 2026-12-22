@@ -142,14 +142,15 @@ export function Stack({ place, props, panels, all, store, own }: { place: string
       hold = { timer: window.setTimeout(fire, HOLD_MS), x: e.clientX, y: e.clientY, target: t, pointer: e.pointerId };
     };
     const move = (e: PointerEvent) => hold && e.pointerId === hold.pointer && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > SLOP && cancel();
-    // A phone's own long press (it comes a little before ours on some phones) starts it too.
+    // A phone's own long press (it comes a little before ours on some phones) starts it too, before any item's own menu.
     const menu = (e: Event) => {
-      if (!hold) return;
+      if (!hold || hold.target.closest('.sortable-chosen')) return;
       e.preventDefault();
+      e.stopPropagation();
       fire();
     };
     el.addEventListener('pointerdown', down);
-    el.addEventListener('contextmenu', menu);
+    el.addEventListener('contextmenu', menu, { capture: true });
     window.addEventListener('pointermove', move, { passive: true });
     window.addEventListener('pointerup', cancel);
     window.addEventListener('pointercancel', cancel);
@@ -157,7 +158,7 @@ export function Stack({ place, props, panels, all, store, own }: { place: string
     return () => {
       cancel();
       el.removeEventListener('pointerdown', down);
-      el.removeEventListener('contextmenu', menu);
+      el.removeEventListener('contextmenu', menu, { capture: true });
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', cancel);
       window.removeEventListener('pointercancel', cancel);
