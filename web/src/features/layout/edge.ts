@@ -10,8 +10,12 @@ const HEADER = '.card-head, h2, h3';
 /** The title may be a link to the panel's own page: a tap opens it, a hold arranges. */
 const TITLE_LINK = ':is(h2, h3) a';
 
+/** A menu drawn over the panel's edge, or past it, is not the edge. */
+const MENU = '.files-menu';
+
 /** Is this press on the edge or the header of the panel drawn in `panel`? */
 export function onHandle(e: PointerEvent, panel: Element): boolean {
+  if ((e.target as Element | null)?.closest(MENU)) return false;
   const box = panel.getBoundingClientRect();
   const inside = Math.min(e.clientX - box.left, box.right - e.clientX, e.clientY - box.top, box.bottom - e.clientY);
   const control = (e.target as Element | null)?.closest(CONTROLS);

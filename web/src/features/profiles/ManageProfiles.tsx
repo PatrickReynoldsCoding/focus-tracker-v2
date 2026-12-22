@@ -25,6 +25,7 @@ const KINDS: Record<string, [string, string]> = {
   whiteboards: ['whiteboard', 'whiteboards'],
   folders: ['folder', 'folders'],
   resources: ['link', 'links'],
+  resource_groups: ['resource group', 'resource groups'],
   reminders: ['reminder', 'reminders'],
   backlog: ['backlog item', 'backlog items'],
   log: ['logged session', 'logged sessions'],

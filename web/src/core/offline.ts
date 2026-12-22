@@ -214,7 +214,7 @@ export function learn(data: unknown, depth = 0) {
 // ---------- which changes may wait ----------
 
 /** Kinds whose rows can be changed offline with the generic routes. */
-const KINDS = 'tasks|subtasks|comments|todos|columns|lists|stickies|habits|resources|projects|whiteboards|categories|backlog|log|links|folders';
+const KINDS = 'tasks|subtasks|comments|todos|columns|lists|stickies|habits|resources|resource_groups|projects|whiteboards|categories|backlog|log|links|folders';
 const QUEUE_RULES: [method: string, path: RegExp][] = [
   // field edits (sent with base_updated_at)
   ['PATCH', new RegExp(`^/(${KINDS})/[\\w-]+$`)],
@@ -286,6 +286,7 @@ const WORDS: Record<string, string> = {
   stickies: 'sticky note',
   habits: 'habit',
   resources: 'link',
+  resource_groups: 'group',
   projects: 'project',
   whiteboards: 'whiteboard',
   categories: 'category',

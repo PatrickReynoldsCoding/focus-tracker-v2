@@ -1079,3 +1079,17 @@ Code: web `features/board/column-fold.tsx` and `column-fold.css` (`FoldColumnBut
 - **Where** (owner's choice): folded columns gather at the board's left edge, in board order, pinned there while the other columns scroll (as the folded Done strip is pinned on the right). Their place in the board's order does not change.
 - **Drops**: a card dropped on a strip goes to the top of that column.
 - **Remembered** on this device, for each board (`ft.cfold.<board>`: the folded column ids), as a to-do's Hide done is.
+
+## D90. Resources in groups, and groups in groups (owner, 2026-12-22: "a new panel where you can create new groups, move resources and groups are collapsable. we should also be able to have groups in groups"; chose mockup A, an outline)
+
+Code: server `src/modules/resource-groups.ts` (table `resource_groups`, `groupNamed`), `resources.ts` (`group_id`), `projects.ts` (`resource_groups` in `/api/projects/:id/full`); web `features/resources/`: `ResourceBlock.tsx` (the outline), `tree.ts`, `actions.ts`, `drag.ts`, `GroupField.tsx`. Tests `test/resource-groups.test.ts`, browser check `scripts/ui/resource-groups.mjs`. Migration 0038. No flag.
+
+- **It replaces the Resources panel's old sections** (the owner did not ask to keep both), in a project's Resources, its shared part and the Projects tab's Shared resources.
+- **A group is a row** (name, `parent_id`, and its owner: a project or a category). A resource and its group, and a group and its parent, always have the same owner; a resource that goes to another project leaves its group. There is no limit on depth; a group cannot go inside itself.
+- **Order**: at each level the resources come first, then the groups, each in the order they were put.
+- **Removing a group** keeps what is in it, one level up, in one Undo step.
+- **Dragging** is by the ⋮⋮ handle, with a mouse or a finger: between two rows, or on a group's name to go into it; resting on a folded group opens it. Not SortableJS: with lists inside lists its drops jump between the inner and the outer list. The ⋯ menu's Move to… does the same without dragging.
+- **Folds** are remembered on the device, for each project or category (`ft.res-fold.<owner>`).
+- **The old text groups** (`resources.grp`) became groups at the top level (migration 0038). The column keeps its values but nothing reads it.
+- **Claude**: `add_resource` and `add_resources` take `group`, a group's name (any case) or id; a new name makes a group. The `*_item` tools handle kind `resource_groups`.
+- A press in a menu drawn over a panel's edge no longer counts as a press on the edge (`layout/edge.ts`): it could swallow the click.

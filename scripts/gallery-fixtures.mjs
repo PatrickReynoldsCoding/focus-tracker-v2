@@ -86,9 +86,11 @@ async function seed() {
   await post(`/subtasks/${subs[0].id}/tick`, { done: true }).catch(() => patch(`/subtasks/${subs[0].id}`, { done: true }));
   await post('/links', { from_kind: 'tasks', from_id: quotes.id, type: 'blocks', to_kind: 'tasks', to_id: paint.id });
   await put(`/notes/of/project/${kitchen.id}`, { body: '## Budget\n- Tiles: £400 at most\n- Worktop: £650 (oak)\n\nThe plumber said **Tuesdays** are best.' });
+  const suppliers = await post('/resource_groups', { project_id: kitchen.id, name: 'Suppliers' });
+  const quotesGroup = await post('/resource_groups', { parent_id: suppliers.id, name: 'Quotes' });
   await post('/resources', { project_id: kitchen.id, title: 'Kitchen budget', type: 'drive', kind: 'sheet', value: 'https://docs.google.com/spreadsheets/d/example-kitchen-budget/edit' });
-  await post('/resources', { project_id: kitchen.id, title: 'Tile shop quote', type: 'drive', kind: 'pdf', value: 'https://drive.google.com/file/d/example-tile-quote/view' });
-  await post('/resources', { project_id: kitchen.id, title: 'Worktop supplier', type: 'link', kind: 'link', value: 'https://worktop-supplier.example.com' });
+  await post('/resources', { project_id: kitchen.id, group_id: quotesGroup.id, title: 'Tile shop quote', type: 'drive', kind: 'pdf', value: 'https://drive.google.com/file/d/example-tile-quote/view' });
+  await post('/resources', { project_id: kitchen.id, group_id: suppliers.id, title: 'Worktop supplier', type: 'link', kind: 'link', value: 'https://worktop-supplier.example.com' });
   await post('/resources', { category_id: home.id, title: 'Home insurance', type: 'drive', kind: 'doc', value: 'https://docs.google.com/document/d/example-home-insurance/edit' });
   for (const [d, minutes, where] of [[-1, 42, 'Measured the splashback; next, the tile shop'], [-3, 85, 'Two worktop quotes in, one to go'], [-5, 63, null]]) {
     await post('/log', { project_id: kitchen.id, date: day(d), minutes, where_stopped: where });

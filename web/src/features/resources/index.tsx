@@ -3,25 +3,42 @@
 // Registers the project page's 'resources' panel (it replaces the plain list that used to sit in
 // features/projects) and a panel on the Projects tab for the shared ones.
 import './resources.css';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { registerPanel, type ProjectPanelProps, type ProjectsPanelProps } from '../../core/registry';
 import { useData } from '../../core/ui';
+import type { SetStore } from './actions';
 import type { Resource } from './model';
 import { ResourceBlock } from './ResourceBlock';
+import type { Group } from './tree';
 
 type Category = { id: string; label: string };
 
 /** Resources shared by a category: loaded on their own, edited in place. */
 function Shared({ category, empty }: { category: string; empty?: string }) {
   const { data, setData } = useData<Resource[]>(`/resources?category_id=${category}&project_id=&limit=2000`);
-  if (!data) return <p class="muted small">Loading…</p>;
-  return <ResourceBlock items={data} setItems={(fn) => setData(fn)} owner={{ category_id: category }} empty={empty} />;
+  const { data: groups, setData: setGroups, error } = useData<Group[]>(`/resource_groups?category_id=${category}&project_id=&limit=2000`);
+  const store = { items: data ?? [], groups: groups ?? [] };
+  const latest = useRef(store);
+  latest.current = store;
+  if (!data || (!groups && !error)) return <p class="muted small">Loading…</p>;
+  const setStore: SetStore = (fn) => {
+    const next = fn(latest.current);
+    latest.current = next;
+    setData(() => next.items);
+    setGroups(() => next.groups);
+  };
+  return <ResourceBlock store={store} setStore={setStore} owner={{ category_id: category }} empty={empty} />;
 }
 
 function ProjectResources({ project, setProject }: ProjectPanelProps) {
   const { data: cats } = useData<Category[]>('/categories');
   const catName = cats?.find((c) => c.id === project.category_id)?.label;
   const items: Resource[] = project.resources;
+  const setStore: SetStore = (fn) =>
+    setProject((p: any) => {
+      const next = fn({ items: p.resources, groups: p.resource_groups ?? [] });
+      return { ...p, resources: next.items, resource_groups: next.groups };
+    });
   return (
     <section class="card resources-card">
       <div class="card-head">
@@ -29,8 +46,8 @@ function ProjectResources({ project, setProject }: ProjectPanelProps) {
         <span class="muted">{items.length || ''}</span>
       </div>
       <ResourceBlock
-        items={items}
-        setItems={(fn) => setProject((p: any) => ({ ...p, resources: fn(p.resources) }))}
+        store={{ items, groups: project.resource_groups ?? [] }}
+        setStore={setStore}
         owner={{ project_id: project.id }}
         empty="Links, Google Docs, phone numbers and notes for this project."
       />

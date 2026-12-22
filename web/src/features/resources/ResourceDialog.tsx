@@ -3,7 +3,10 @@ import { del, newId, optimistic, patch, post } from '../../core/api';
 import { Dialog } from '../../core/ui';
 import { detectResource, guessTitle, KIND_LABELS } from '../../../../src/core/resource-kinds';
 import { KindIcon } from './icons';
+import { GroupField, type GroupChoice } from './GroupField';
 import { RULE, type Owner, type Resource } from './model';
+import type { SetStore } from './actions';
+import type { Group } from './tree';
 
 const TYPES: { id: string; label: string; icon: Parameters<typeof KindIcon>[0]['kind']; hint: string; mode: 'url' | 'tel' | 'email' | 'text' }[] = [
   { id: 'link', label: 'Link', icon: 'link', hint: 'https://…', mode: 'url' },
@@ -13,14 +16,12 @@ const TYPES: { id: string; label: string; icon: Parameters<typeof KindIcon>[0]['
   { id: 'text', label: 'Text', icon: 'text', hint: 'Any text you want to keep and copy', mode: 'text' },
 ];
 
-type Setter = (fn: (items: Resource[]) => Resource[]) => void;
-
 /** Add or edit one resource. Delete shows an Undo message. */
-export function ResourceDialog({ initial, owner, groups, setItems, onClose }: { initial?: Resource; owner: Owner; groups: string[]; setItems: Setter; onClose: () => void }) {
+export function ResourceDialog({ initial, owner, groups, groupId, setStore, onClose }: { initial?: Resource; owner: Owner; groups: Group[]; /** The group a new one starts in. */ groupId?: string | null; setStore: SetStore; onClose: () => void }) {
   const [type, setType] = useState(initial?.type ?? 'link');
   const [title, setTitle] = useState(initial?.title ?? '');
   const [value, setValue] = useState(initial?.value ?? '');
-  const [grp, setGrp] = useState(initial?.grp ?? '');
+  const [choice, setChoice] = useState<GroupChoice>({ id: (initial ? initial.group_id : groupId) ?? null, newName: null });
   const [note, setNote] = useState(initial?.note ?? '');
   const t = TYPES.find((x) => x.id === type) ?? TYPES[0];
   const isWeb = type === 'link' || type === 'drive';
@@ -29,16 +30,33 @@ export function ResourceDialog({ initial, owner, groups, setItems, onClose }: { 
   const shownKind = detected ? detected.kind : type === 'phone' || type === 'email' || type === 'text' ? type : 'link';
   const looksWrong = isWeb && value.trim() && detected && detected.type !== 'drive' && detected.type !== 'link';
 
+  const setItems = (fn: (items: Resource[]) => Resource[]) => setStore((s) => ({ ...s, items: fn(s.items) }));
+
+  /** The chosen group's id, and how to make it first when it is new. */
+  function chosenGroup() {
+    const name = choice.newName?.trim();
+    if (!name) return { group_id: choice.id, makeGroup: async () => {}, undoGroup: () => {} };
+    const id = newId();
+    const group: Group = { id, name, parent_id: null, project_id: null, category_id: null, ...owner };
+    setStore((s) => ({ ...s, groups: [...s.groups, group] }));
+    return {
+      group_id: id,
+      makeGroup: () => post('/resource_groups', { id, name, ...owner }),
+      undoGroup: () => setStore((s) => ({ ...s, groups: s.groups.filter((g) => g.id !== id) })),
+    };
+  }
+
   function save(e: Event) {
     e.preventDefault();
     const v = value.trim();
     if (!v) return;
     const d = detectResource(v, type === 'link' ? undefined : type);
+    const { group_id, makeGroup, undoGroup } = chosenGroup();
     const fields = {
       title: title.trim() || (isWeb ? guessTitle(v, d.kind) : v.slice(0, 60)),
       type: isWeb ? (d.google ? 'drive' : type) : type,
       value: isWeb ? d.value : v,
-      grp: grp.trim() || null,
+      group_id,
       note: note.trim() || null,
     };
     const kind = isWeb ? d.kind : type;
@@ -47,18 +65,30 @@ export function ResourceDialog({ initial, owner, groups, setItems, onClose }: { 
       optimistic(
         () => {
           setItems((xs) => xs.map((x) => (x.id === before.id ? { ...x, ...fields, kind } : x)));
-          return () => setItems((xs) => xs.map((x) => (x.id === before.id ? before : x)));
+          return () => {
+            setItems((xs) => xs.map((x) => (x.id === before.id ? before : x)));
+            undoGroup();
+          };
         },
-        () => patch(`/resources/${before.id}`, fields),
+        async () => {
+          await makeGroup();
+          return patch(`/resources/${before.id}`, fields);
+        },
       );
     } else {
       const id = newId();
       optimistic(
         () => {
           setItems((xs) => [...xs, { id, ...fields, kind, ...owner } as Resource]);
-          return () => setItems((xs) => xs.filter((x) => x.id !== id));
+          return () => {
+            setItems((xs) => xs.filter((x) => x.id !== id));
+            undoGroup();
+          };
         },
-        () => post('/resources', { id, ...owner, ...fields }),
+        async () => {
+          await makeGroup();
+          return post('/resources', { id, ...owner, ...fields });
+        },
       );
     }
     onClose();
@@ -120,15 +150,7 @@ export function ResourceDialog({ initial, owner, groups, setItems, onClose }: { 
           Title
           <input placeholder={isWeb && value.trim() ? guessTitle(value) : 'A short name'} value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} />
         </label>
-        <label>
-          Group (optional)
-          <input list="res-groups" placeholder="Such as Code or Suppliers" value={grp} onInput={(e) => setGrp((e.target as HTMLInputElement).value)} />
-          <datalist id="res-groups">
-            {groups.map((g) => (
-              <option key={g} value={g} />
-            ))}
-          </datalist>
-        </label>
+        <GroupField label="Group (optional)" groups={groups} value={choice} onChange={setChoice} />
         <label>
           Note (optional)
           <input value={note} onInput={(e) => setNote((e.target as HTMLInputElement).value)} />

@@ -8,7 +8,7 @@ export type Resource = {
   type: string;
   kind?: string | null;
   value: string;
-  grp: string | null;
+  group_id?: string | null;
   note: string | null;
   project_id?: string | null;
   category_id?: string | null;
@@ -37,18 +37,6 @@ export function subtitle(r: Resource): string {
     return u ? u.hostname.replace(/^www\./, '') : r.value;
   }
   return r.value;
-}
-
-/** Ungrouped first (no heading), then each group in the order its first item appears. */
-export function groupItems(items: Resource[]): { name: string; items: Resource[] }[] {
-  const out: { name: string; items: Resource[] }[] = [];
-  for (const r of items) {
-    const name = (r.grp ?? '').trim();
-    let g = out.find((x) => x.name === name);
-    if (!g) out.push((g = { name, items: [] }));
-    g.items.push(r);
-  }
-  return out.sort((a, b) => (a.name === '' ? -1 : b.name === '' ? 1 : 0));
 }
 
 export async function copyText(text: string, what = 'Copied') {
