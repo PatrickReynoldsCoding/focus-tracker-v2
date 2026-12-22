@@ -53,15 +53,6 @@ export function usualProjectPills(panels: Panel[], removed: string[]): Pill[] {
   ].filter((p) => p.panels.length);
 }
 
-/** What a new layout for project pages can start from (D93): the page on screen, or the usual pills in another order. */
-export const LAYOUT_STARTS = [
-  { id: 'copy', label: 'A copy of this page' },
-  { id: 'notes', label: 'Notes first' },
-  { id: 'files', label: 'Files first' },
-] as const;
-export type LayoutStart = (typeof LAYOUT_STARTS)[number]['id'];
-export const startPills = (usual: Pill[], first: LayoutStart): Pill[] => [...usual.filter((p) => p.id === first), ...usual.filter((p) => p.id !== first)];
-
 /** A pill's panel ids with LINKED replaced by the project's lists that no pill names. */
 export function memberIds(pill: Pill, pills: Pill[], panels: Panel[], removed: string[]): string[] {
   const named = new Set(pills.flatMap((p) => p.panels));
@@ -79,8 +70,8 @@ export function looseIds(pills: Pill[], panels: Panel[], removed: string[]): str
   return panels.filter((p) => !p.fixed && p.id !== PINNED && !removed.includes(p.id) && !shown(p) && !covered.has(p.id)).map((p) => p.id);
 }
 
-/** These panels' places on the page's own grid, moved up to close the room the other panels took. */
-function closeUp(cells: Record<string, Cell> | undefined, ids: string[]): Record<string, Cell> | undefined {
+/** These panels' places among `cells`, moved up to close the room the other panels took. */
+export function closeUp(cells: Record<string, Cell> | undefined, ids: string[]): Record<string, Cell> | undefined {
   const mine = ids.filter((id) => cells?.[id]).map((id) => [id, cells![id]] as const);
   if (!mine.length) return undefined;
   mine.sort(([, a], [, b]) => a.y - b.y || a.x - b.x);

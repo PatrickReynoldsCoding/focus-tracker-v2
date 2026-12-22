@@ -7,6 +7,7 @@ import { useEffect, useReducer } from 'preact/hooks';
 import { del, get, HttpError, mode, newId, patch, post, put, say, undo, version } from '../../core/api';
 import * as offline from '../../core/offline';
 import { signal, useSignal } from '../../core/signal';
+import { readyLayout, readyPage } from '../../../../src/core/ready-layouts';
 import type { Grid, Pill } from './types';
 
 export type { Cell, Grid, PanelPrefs, Pill, Pos } from './types';
@@ -17,6 +18,11 @@ export type View = { focusCard?: 'compact' | 'full' | 'hidden'; pillCounts?: boo
  *  panels: the Desktop page's own panel ids (null = the usual ones, `usual`); other pages have none. */
 export type LayoutData = { grid: Grid | null; pills: Pill[] | null; grids: Record<string, Grid>; view: View; panels?: string[] | null; usual?: string[]; own?: string[]; layouts?: NamedLayout[]; uses?: Record<string, string> };
 const EMPTY: LayoutData = { grid: null, pills: null, grids: {}, view: {} };
+/** A place with nothing saved: a ready-made layout (D94) is itself. */
+function unsaved(place: string): LayoutData {
+  const start = readyPage(place);
+  return start ? { ...EMPTY, grid: start.grid, pills: start.pills, grids: start.grids } : EMPTY;
+}
 
 export const COLS = 12;
 export const MAX_PILLS = 12;
@@ -54,7 +60,7 @@ async function load(m: string, place: string, v: number) {
     if (rev === localRev && inFlight === 0 && mode.value === m) set(m, place, { grid: d.grid, pills: d.pills, grids: d.grids ?? {}, view: d.view ?? {}, panels: d.panels, usual: d.usual, own: d.own, layouts: d.layouts, uses: d.uses });
   } catch {
     // Offline with no saved copy, or the server is unhappy: draw the default layout.
-    if (!cache.value[k]) set(m, place, EMPTY);
+    if (!cache.value[k]) set(m, place, unsaved(place));
   }
 }
 
@@ -69,7 +75,7 @@ export function useLayout(place: string): LayoutData | undefined {
   return c[keyOf(m, place)];
 }
 
-export const layoutNow = (place: string): LayoutData => cache.value[keyOf(mode.value, place)] ?? EMPTY;
+export const layoutNow = (place: string): LayoutData => cache.value[keyOf(mode.value, place)] ?? unsaved(place);
 
 /** Change part of a place's layout on screen, then send it. A refusal puts the old one back. */
 export async function saveLayout(place: string, patchData: Partial<LayoutData>, send: () => Promise<unknown>): Promise<boolean> {
@@ -94,6 +100,8 @@ export async function saveLayout(place: string, patchData: Partial<LayoutData>, 
 }
 
 export const saveGrid = (place: string, grid: Grid) => saveLayout(place, { grid }, () => put(`${path(place)}/grid`, grid));
+/** Back to the usual pills (a ready-made layout: its own). */
+export const resetPills = (place: string) => saveLayout(place, { pills: unsaved(place).pills }, () => del(`${path(place)}/pills`));
 export const savePills = (place: string, pills: Pill[]) => saveLayout(place, { pills }, () => put(`${path(place)}/pills`, { pills }));
 /** One pill's own grid (the desktop's layout inside that pill). */
 export const savePillGrid = (place: string, pill: string, grid: Grid) =>
@@ -118,11 +126,11 @@ export type NamedLayout = { id: string; name: string };
 export const STANDARD = 'standard';
 export const OWN = 'own';
 
-/** The layout a project uses: OWN, a named one's id or STANDARD. `shared` is the place 'project'. */
+/** The layout a project uses: OWN, STANDARD, or the id of a ready-made one or one made here. `shared` is the place 'project'. */
 export function layoutOf(shared: LayoutData | undefined, projectId: string): string {
   if (shared?.own?.includes(projectId)) return OWN;
   const id = shared?.uses?.[projectId];
-  return id && shared?.layouts?.some((l) => l.id === id) ? id : STANDARD;
+  return id && (readyLayout(id) || shared?.layouts?.some((l) => l.id === id)) ? id : STANDARD;
 }
 /** The place that keeps it. */
 export const placeOf = (layout: string, projectId: string) => (layout === OWN ? ownPlace(projectId) : layout === STANDARD ? 'project' : namedPlace(layout));
@@ -147,14 +155,14 @@ export async function chooseLayout(projectId: string, layout: string, pills: Pil
   return saveLayout('project', using(shared, projectId, layout), () => post('/layout/project/use', { project: projectId, layout, pills: from.pills ? undefined : pills }));
 }
 
-/** Make a layout and use it for this project: a copy of the page on screen, or only `pills`. */
-export async function createLayout(projectId: string, name: string, pills: Pill[], copy: boolean): Promise<boolean> {
+/** Make a layout, a copy of the page on screen, and use it for this project. */
+export async function createLayout(projectId: string, name: string, pills: Pill[]): Promise<boolean> {
   const shared = layoutNow('project');
   const from = layoutNow(placeOf(layoutOf(shared, projectId), projectId));
   const id = newId();
-  prefill(namedPlace(id), copy ? { ...from, pills } : { ...EMPTY, grid: from.grid && { items: {}, removed: from.grid.removed }, pills });
+  prefill(namedPlace(id), { ...from, pills });
   const layouts = [...(shared.layouts ?? []), { id, name }];
-  return saveLayout('project', { layouts, ...using(shared, projectId, id) }, () => post('/layout/project/layouts', { id, name, project: projectId, copy, pills: copy && from.pills ? undefined : pills }));
+  return saveLayout('project', { layouts, ...using(shared, projectId, id) }, () => post('/layout/project/layouts', { id, name, project: projectId, pills: from.pills ? undefined : pills }));
 }
 
 export const renameLayout = (id: string, name: string) =>
@@ -169,7 +177,9 @@ export function deleteLayout(id: string) {
 /** "Reset this pill": back to its usual layout, undoable from the message. */
 export async function resetPillGrid(place: string, pill: string, noun = 'pill') {
   const grids = { ...layoutNow(place).grids };
-  delete grids[pill];
+  const start = unsaved(place).grids[pill];
+  if (start) grids[pill] = start;
+  else delete grids[pill];
   const ok = await saveLayout(place, { grids }, () => del(`${path(place)}/grids/${pill}`));
   if (ok) say(`This ${noun} is back to its usual layout.`, 'info', { label: 'Undo', run: undo });
 }

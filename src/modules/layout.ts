@@ -11,7 +11,7 @@
 //   layout.<page>.grids  { <pill id>: { items, removed: [] } }                              (each pill's own desktop grid)
 //   layout.<page>.view   { focusCard, pillCounts, pillSwipe, pillLast, pillAll }           (switches)
 //   layout.project-<project id>{,.pills,.grids}   one project's own pills (D92); without them it uses layout.project's
-//   layout.projects-<layout id>{,.pills,.grids}   a named layout for project pages (D93, src/modules/project-layouts.ts)
+//   layout.projects-<layout id>{,.pills,.grids}   a named layout for project pages (D93, src/modules/project-layouts.ts); a ready-made one (D94, src/core/ready-layouts.ts) has only what was changed
 //   layout.project.layouts { list: [{ id, name }], uses: { <project id>: <layout id> } }   those layouts and who uses them
 //   layout.desktop.panels [<panel id>]                                                   (the Desktop page's own panels, src/modules/desktop.ts)
 // The browser draws everything (web/src/features/layout/); the server only checks and keeps it.
@@ -24,6 +24,7 @@ import { requireFeature } from '../core/features';
 import type { Ctx } from '../core/ctx';
 import { bad } from '../core/errors';
 import type { Module } from '../core/registry';
+import { READY_LAYOUTS, readyLayout, readyPage } from '../core/ready-layouts';
 import { parseScope, scopedSetting, SCOPES, writeScoped, type Scope, type ScopedSetting } from '../core/setting-scope';
 import { setSettingWithUndo } from '../core/store';
 import { DESKTOP_PANELS_MAX, DESKTOP_USUAL, FLAG as DESKTOP_FLAG, readDesktopPanels, saveDesktopPanels } from './desktop';
@@ -196,7 +197,10 @@ export function cleanView(body: unknown): View {
   return out;
 }
 
-export async function readLayout(ctx: Ctx, p: string) {
+type SavedLayout = { grid: Grid | null; pills: Pill[] | null; grids: Record<string, Grid>; view: View };
+type PageExtras = { own?: string[]; layouts?: ProjectLayouts['list']; uses?: Record<string, string>; panels?: string[] | null; usual?: string[] };
+
+export async function readLayout(ctx: Ctx, p: string): Promise<SavedLayout & PageExtras> {
   const [grid, pills, grids, view, panels] = await Promise.all([
     ctx.jsonSetting<Grid | null>(`layout.${p}`, null),
     ctx.jsonSetting<Pill[] | null>(`layout.${p}.pills`, null),
@@ -205,6 +209,9 @@ export async function readLayout(ctx: Ctx, p: string) {
     p === 'desktop' ? readDesktopPanels(ctx) : Promise.resolve(null),
   ]);
   const own = p === 'project' ? await projectChoices(ctx) : {};
+  // A ready-made layout: what was changed goes over it.
+  const start = readyPage(p);
+  if (start) return { grid: grid ?? start.grid, pills: pills ?? start.pills, grids: { ...start.grids, ...grids }, view };
   if (isProjectPage(p)) {
     const notes = await linkedNoteIds(ctx, [grid, ...Object.values(grids)]);
     if (notes.size) return { grid: grid && swapLinkedNotes(grid, notes), pills, grids: Object.fromEntries(Object.entries(grids).map(([k, g]) => [k, swapLinkedNotes(g, notes)])), view, ...own };
@@ -225,6 +232,9 @@ export type ProjectLayouts = { list: { id: string; name: string }[]; uses: Recor
 export const PROJECT_LAYOUTS = 'layout.project.layouts';
 export const readProjectLayouts = (ctx: Ctx) => ctx.jsonSetting<ProjectLayouts>(PROJECT_LAYOUTS, { list: [], uses: {} });
 
+/** A ready-made layout or one the owner made. */
+export const isLayout = (list: ProjectLayouts['list'], id: string | undefined) => !!readyLayout(id) || list.some((l) => l.id === id);
+
 /** What decides each project's page: own pills, else the named layout it uses, else Standard. */
 async function projectChoices(ctx: Ctx) {
   const [own, { list, uses }] = await Promise.all([projectsWithOwnPills(ctx), readProjectLayouts(ctx)]);
@@ -235,7 +245,7 @@ async function projectChoices(ctx: Ctx) {
 export async function projectPage(ctx: Ctx, projectId: string): Promise<string> {
   const { own, layouts, uses } = await projectChoices(ctx);
   if (own.includes(projectId)) return ownPage(projectId);
-  return layouts.some((l) => l.id === uses[projectId]) ? namedPage(uses[projectId]) : 'project';
+  return isLayout(layouts, uses[projectId]) ? namedPage(uses[projectId]) : 'project';
 }
 
 /** Move a panel from one pill (or the computer's last section, REST) to another, with the grids that
@@ -378,7 +388,7 @@ async function toolPage(ctx: Ctx, p: string, project?: string, layout?: string):
   if (p !== 'project') throw bad('project and layout go with page "project"');
   if (layout) {
     if (layout === 'standard') return 'project';
-    if (!(await readProjectLayouts(ctx)).list.some((l) => l.id === layout)) throw bad(`No layout with id ${layout}`);
+    if (!isLayout((await readProjectLayouts(ctx)).list, layout)) throw bad(`No layout with id ${layout}`);
     return namedPage(layout);
   }
   const at = await projectPage(ctx, project!);
@@ -552,7 +562,7 @@ export const layoutModule: Module = {
       name: 'get_today_pills',
       description:
         'Today’s pills (the same on every device: named tabs on a phone, sections one under the other on a computer, with panels in no pill in a last section “Everything else”; each shows the panels listed in it, in order), their switches, and the panel ids a pill can hold with their names. ' +
-        'page "project": the pills of project pages: the Standard layout, or the named one given as layout; and layouts (the named ones), uses (which project uses which; the others use Standard) and own (the projects with pills of their own; project gives one’s). ' +
+        'page "project": the pills of project pages: the Standard layout, or the named one given as layout; ready_made (layouts always there), layouts (the ones the owner made), uses (which project uses which; the others use Standard) and own (the projects with pills of their own; project gives one’s). ' +
         `pills null means none are saved and the app shows its usual ones: ${USUAL_PILLS}. An “All” pill (every panel on Today) is added at the end unless view.pillAll is false.`,
       readOnly: true,
       feature: 'today-pills',
@@ -561,7 +571,7 @@ export const layoutModule: Module = {
         const p = await toolPage(ctx, a.page, a.project, a.layout);
         if (isProjectPage(p)) await requireFeature(ctx, 'project-pills');
         const { pills, view } = await readLayout(ctx, p);
-        const own = isProjectPage(p) ? await projectChoices(ctx) : {};
+        const own = isProjectPage(p) ? { ready_made: READY_LAYOUTS.map(({ id, name, hint }) => ({ id, name, hint })), ...(await projectChoices(ctx)) } : {};
         return { pills, view, ...own, panels: isProjectPage(p) ? await projectPillPanels(ctx, a.project) : await pillPanels(ctx), icons: PILL_ICONS, max_pills: MAX_PILLS };
       },
     },

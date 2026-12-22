@@ -1,11 +1,12 @@
 // Layouts for project pages to pick from (DECISIONS D93). Every project's page uses one of:
 //   Standard       the page 'project' (always there)
+//   a ready-made   the page 'projects-<its id>' (src/core/ready-layouts.ts, D94: always there, not renamed or deleted)
 //   a named one    the page 'projects-<layout id>', listed in layout.project.layouts with who uses it
 //   its own        the page 'project-<project id>' (D92)
 // A layout is a page like any other (pills, grids, removed panels: src/modules/layout.ts), so changing
 // one changes every project that uses it. Each call here is one undo step.
 //   POST   /api/layout/project/use          { project, layout: 'standard' | 'own' | <layout id>, pills? }
-//   POST   /api/layout/project/layouts      { id?, name, project?, pills?, copy? }   (project: starts from its page, and uses it)
+//   POST   /api/layout/project/layouts      { id?, name, project?, pills? }   (project: starts from its page, and uses it; copy: false, from the app before v0.90.0: only `pills`)
 //   PATCH  /api/layout/project/layouts/:id  { name }
 //   DELETE /api/layout/project/layouts/:id  (its projects go back to Standard)
 // `pills` is what the app shows while the page copied has none saved (the usual pills).
@@ -15,9 +16,10 @@ import type { Ctx } from '../core/ctx';
 import { bad } from '../core/errors';
 import { requireFeature } from '../core/features';
 import { newId } from '../core/ids';
+import { readyLayout } from '../core/ready-layouts';
 import type { Module } from '../core/registry';
 import { setSettingWithUndo } from '../core/store';
-import { cleanPills, namedPage, ownPage, PROJECT_LAYOUTS, projectPage, readLayout, readProjectLayouts, type ProjectLayouts } from './layout';
+import { cleanPills, isLayout, namedPage, ownPage, PROJECT_LAYOUTS, projectPage, readLayout, readProjectLayouts, type ProjectLayouts } from './layout';
 
 const FLAG = 'project-pills';
 export const STANDARD = 'standard';
@@ -60,7 +62,7 @@ function nameOf(raw: string): string {
 export async function useLayout(ctx: Ctx, project: string, layout: string, pills?: unknown) {
   await checkProject(ctx, project);
   const all = await readProjectLayouts(ctx);
-  if (layout !== STANDARD && layout !== OWN && !all.list.some((l) => l.id === layout)) throw bad(`No layout with id ${layout}`);
+  if (layout !== STANDARD && layout !== OWN && !isLayout(all.list, layout)) throw bad(`No layout with id ${layout}`);
   const at = await projectPage(ctx, project);
   if (layout === OWN) {
     if (at !== ownPage(project)) await copyPage(ctx, at, ownPage(project), pills);
@@ -75,7 +77,7 @@ export async function createLayout(ctx: Ctx, b: { id?: string; name: string; pro
   const all = await readProjectLayouts(ctx);
   if (all.list.length >= LAYOUTS_MAX) throw bad(`At most ${LAYOUTS_MAX} layouts`);
   const id = b.id ?? newId();
-  if (!LAYOUT_ID.test(id) || all.list.some((l) => l.id === id)) throw bad('Not a new layout id');
+  if (!LAYOUT_ID.test(id) || readyLayout(id) || all.list.some((l) => l.id === id)) throw bad('Not a new layout id');
   const layout = { id, name: nameOf(b.name) };
   if (b.project) await checkProject(ctx, b.project);
   await copyPage(ctx, b.project ? await projectPage(ctx, b.project) : 'project', namedPage(id), b.pills, b.copy !== false);
@@ -86,6 +88,7 @@ export async function createLayout(ctx: Ctx, b: { id?: string; name: string; pro
 
 async function found(ctx: Ctx, id: string) {
   const all = await readProjectLayouts(ctx);
+  if (readyLayout(id)) throw bad('A ready-made layout cannot be renamed or deleted');
   if (!all.list.some((l) => l.id === id)) throw bad(`No layout with id ${id}`);
   return all;
 }
@@ -150,10 +153,10 @@ export const projectLayoutsModule: Module = {
     {
       name: 'project_layouts',
       description:
-        'The layouts project pages pick from: "standard" (always there, used by every project that has not picked), named ones, or a project’s "own". ' +
-        'action use: project uses layout (an id from get_today_pills page "project", "standard", or "own", which starts as a copy of the one it used; leaving "own" drops it). ' +
+        'The layouts project pages pick from: "standard" (always there, used by every project that has not picked), ready-made ones, ones the owner made, or a project’s "own". ' +
+        'action use: project uses layout (an id from ready_made or layouts of get_today_pills page "project", "standard", or "own", which starts as a copy of the one it used; leaving "own" drops it). ' +
         'create: a new one called name, a copy of project’s page (which then uses it) or of Standard. rename: layout gets name. delete: layout goes and its projects use Standard. ' +
-        'Change what is in a layout with set_today_pills (page "project", layout). Can be undone.',
+        'Ready-made ones cannot be renamed or deleted. Change what is in a layout with set_today_pills (page "project", layout). Can be undone.',
       feature: FLAG,
       input: z.object({
         action: z.enum(['use', 'create', 'rename', 'delete']),

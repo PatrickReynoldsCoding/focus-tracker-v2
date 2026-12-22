@@ -2,7 +2,9 @@
 // moving a panel between pills and deleting a pill without losing its panels.
 import { describe, expect, it } from 'vitest';
 import { call, tool } from './helpers';
-import { LINKED, looseIds, memberIds, REST, startGrid, startPills, usualProjectPills } from '../web/src/features/layout/members';
+import { LINKED, looseIds, memberIds, REST, startGrid, usualProjectPills } from '../web/src/features/layout/members';
+import { READY_LAYOUTS } from '../src/core/ready-layouts';
+import { cleanGrid, cleanPills } from '../src/modules/layout';
 
 let n = 0;
 async function fresh() {
@@ -195,7 +197,6 @@ describe('layouts for project pages (D93)', () => {
     await call('POST', '/layout/project/layouts', { id: 'files12345', name: 'Files', project, copy: false, pills: [pill('files', ['resources'])] }, at);
     const l = await call('GET', '/layout/projects-files12345', undefined, at);
     expect([l.pills[0].id, l.grid]).toEqual(['files', { items: {}, removed: ['links'] }]);
-    expect(startPills([pill('work', []), pill('notes', []), pill('files', [])], 'files').map((p) => p.id)).toEqual(['files', 'work', 'notes']);
   });
 
   it('refuses what is not there', async () => {
@@ -222,5 +223,68 @@ describe('layouts for project pages (D93)', () => {
     expect([got.pills[0].id, got.uses]).toEqual(['read', { [project]: made.id }]);
     await call('DELETE', `/projects/${project}`, undefined, at);
     expect((await layouts(at)).uses).toEqual({});
+  });
+});
+
+describe('ready-made layouts (D94)', () => {
+  const PANELS = ['session', 'board', 'notes', 'notebooks', 'whiteboards', 'resources', 'habits', 'links', 'sessions', LINKED];
+
+  it.each(READY_LAYOUTS.map((l) => [l.id, l] as const))('%s is sound: every panel once, or off the page, and none overlapping', (id, l) => {
+    expect(id).toMatch(/^[a-z0-9]{4,20}$/);
+    expect(cleanPills({ pills: l.pills })).toEqual(l.pills);
+    expect([...l.pills.flatMap((p) => p.panels), ...(l.grid?.removed ?? [])].sort()).toEqual([...PANELS].sort());
+    for (const p of l.pills) {
+      const grid = l.grids[p.id];
+      expect(cleanGrid(grid)).toEqual(grid);
+      const cells = Object.entries(grid.cells!);
+      expect(cells.every(([panel]) => p.panels.includes(panel))).toBe(true);
+      const hit = cells.some(([, a], i) => cells.some(([, b], j) => i < j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
+      expect(hit).toBe(false);
+    }
+  });
+
+  it('is used without being made, keeps changes for all its projects, and resets to itself', async () => {
+    const { at, project } = await fresh();
+    const second = (await call('POST', '/projects', { name: 'Garden' }, at)).id as string;
+    const writing = READY_LAYOUTS.find((l) => l.id === 'writing')!;
+    const read = () => call('GET', '/layout/projects-writing', undefined, at);
+    expect(await read()).toMatchObject({ pills: writing.pills, grids: writing.grids });
+    for (const p of [project, second]) await call('POST', '/layout/project/use', { project: p, layout: 'writing' }, at);
+    expect((await call('GET', '/layout/project', undefined, at)).uses).toEqual({ [project]: 'writing', [second]: 'writing' });
+
+    // One section arranged: the others keep their places.
+    const mine = { items: {}, removed: [], cells: { notes: cell(0, 0, 12, 9) } };
+    await call('PUT', '/layout/projects-writing/grids/write', mine, at);
+    expect((await read()).grids).toEqual({ ...writing.grids, write: mine });
+    await call('DELETE', '/layout/projects-writing/grids/write', undefined, at);
+    expect((await read()).grids).toEqual(writing.grids);
+    await call('PUT', '/layout/projects-writing/pills', { pills: [pill('write', ['notes'])] }, at);
+    expect((await read()).pills).toEqual([pill('write', ['notes'])]);
+    await call('DELETE', '/layout/projects-writing/pills', undefined, at);
+    expect((await read()).pills).toEqual(writing.pills);
+
+    // A project's own copy starts with its places too.
+    await call('POST', '/layout/project/use', { project, layout: 'own' }, at);
+    expect(await call('GET', `/layout/project-${project}`, undefined, at)).toMatchObject({ pills: writing.pills, grids: writing.grids });
+  });
+
+  it('keeps what it takes off the page off, until it is added back', async () => {
+    const { at } = await fresh();
+    await call('POST', '/layout/projects-simple/add', { panel: 'resources', pill: 'work' }, at);
+    const l = await call('GET', '/layout/projects-simple', undefined, at);
+    expect(l.pills[0].panels).toContain('resources');
+    expect(l.grid.removed).toContain('links');
+    expect(l.grid.removed).not.toContain('resources');
+  });
+
+  it('cannot be renamed, deleted or made again, and Claude sees it', async () => {
+    const { at, project } = await fresh();
+    await call('PATCH', '/layout/project/layouts/writing', { name: 'Mine' }, { ...at, expect: 400 });
+    await call('DELETE', '/layout/project/layouts/writing', undefined, { ...at, expect: 400 });
+    await call('POST', '/layout/project/layouts', { id: 'writing', name: 'Mine', project }, { ...at, expect: 400 });
+    await tool('project_layouts', { action: 'use', project, layout: 'research', mode: at.mode });
+    const got = await tool('get_today_pills', { page: 'project', layout: 'research', mode: at.mode });
+    expect(got.ready_made.map((l: { id: string }) => l.id)).toEqual(READY_LAYOUTS.map((l) => l.id));
+    expect([got.pills[0].id, got.uses]).toEqual(['sources', { [project]: 'research' }]);
   });
 });

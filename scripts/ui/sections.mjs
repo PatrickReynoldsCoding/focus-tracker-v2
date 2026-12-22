@@ -74,47 +74,72 @@ const undo = async (page) => {
   await page.waitForTimeout(900);
 };
 
-/** Choose in the page's Layout menu. */
-async function pick(page, name) {
+const tile = (name) => `dialog [role=radio][aria-label^="${name}:"]`;
+/** Open the page's layout picker. */
+async function picker(page) {
   await page.click('.secs-layout');
-  await page.click(`[role=menuitem]:has-text("${name}")`);
-  await page.waitForTimeout(900);
+  await page.waitForSelector('dialog .lp-panel');
+  await page.waitForTimeout(700);
 }
+/** Choose a layout in it. */
+async function pick(page, name) {
+  await picker(page);
+  await page.click(tile(name));
+  await page.waitForTimeout(1200);
+}
+const inPicture = (page, name) => page.$$eval(`${tile(name)} .lp-head`, (els) => els.map((e) => e.textContent.replace(/^[^A-Za-z]+/, '')));
 
-/** Layouts to pick from (D93): made on one project, picked on another, edited for both, renamed and deleted. */
+const READY = ['Side by side', 'Writing', 'Research', 'Drawing', 'All together', 'Simple'];
+
+/** Layouts to pick from (D93, D94): ready-made ones with pictures; one made on one project, picked on another, edited for both, renamed and deleted. */
 async function layouts() {
   const { page, ctx } = await open(browser, { width: 1280, height: 900 }, errors, { name: 'layouts' });
   const button = () => page.textContent('.secs-layout');
   await go(page, `/p/${project.id}`);
   ok((await button()).includes('Standard'), 'layouts: a project starts on Standard');
-  await pick(page, 'New layout');
-  await page.fill('dialog input', 'Writing');
-  await page.click('dialog label:has-text("Notes first")');
+  await picker(page);
+  ok((await page.$$('dialog .ly-tile')).length === READY.length + 2, 'layouts: the picker has Standard, the ready-made ones and Only this project');
+  ok((await page.$$eval('dialog .ly-tile', (els) => els.map((e) => e.querySelectorAll('.lp-panel').length))).every((n) => n >= 2), 'layouts: each with a picture');
+  await page.screenshot({ path: `${OUT}/sections-layout-picker.png` });
+  const pictures = Object.fromEntries(await Promise.all(READY.map(async (n) => [n, await inPicture(page, n)])));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  for (const name of READY) {
+    await pick(page, name);
+    ok((await button()).includes(name) && (await names(page)).join() === pictures[name].join(), `layouts: ${name} looks as its picture (${pictures[name].join(', ')})`);
+    ok((await sideways(page)) <= 0, `layouts: ${name}: no sideways scroll`);
+    await shot(page, `layout-${name.toLowerCase().replaceAll(' ', '-')}`);
+  }
+  await pick(page, 'Side by side');
+  const at = await page.$$eval('.sec[aria-label="Work"] .fr-item', (els) => Object.fromEntries(els.map((e) => [e.dataset.panel, e.getBoundingClientRect().toJSON()])));
+  ok(at.notes.left > at.board.right - 2 && Math.abs(at.notes.top - at.board.top) < 3, 'layouts: Side by side has the notes beside the board');
+
+  await pick(page, 'Writing');
+  await picker(page);
+  await page.click('dialog button:has-text("New layout")');
+  await page.locator('dialog[open]').last().locator('input').fill('Study');
   await page.screenshot({ path: `${OUT}/sections-layout-new.png` });
   await page.click('dialog button:has-text("Make layout")');
   await page.waitForTimeout(1200);
-  ok((await button()).includes('Writing') && (await names(page))[0] === 'Notes', 'layouts: a new one, notes first, is used at once');
+  ok((await button()).includes('Study') && (await names(page))[0] === 'Write', 'layouts: a new one, a copy of the page, is used at once');
   await go(page, `/p/${other.id}`);
   ok((await names(page))[0] === 'Work', 'layouts: another project is still on Standard');
-  await page.click('.secs-layout');
-  await page.waitForTimeout(200);
-  await page.screenshot({ path: `${OUT}/sections-layout-menu.png` });
-  await page.keyboard.press('Escape');
-  await pick(page, 'Writing');
-  ok((await names(page))[0] === 'Notes', 'layouts: until it picks the new one');
-  await page.hover('.sec[aria-label="Notes"] .sec-head');
-  await page.click('[aria-label="Edit Notes"]');
+  await pick(page, 'Study');
+  ok((await names(page))[0] === 'Write', 'layouts: until it picks the new one');
+  await page.hover('.sec[aria-label="Write"] .sec-head');
+  await page.click('[aria-label="Edit Write"]');
   await page.fill('dialog input', 'Draft');
   await page.click('dialog button:has-text("Save")');
   await page.waitForTimeout(500);
   await go(page, `/p/${project.id}`);
   ok((await names(page))[0] === 'Draft', 'layouts: a change shows on both');
-  await pick(page, 'Rename or delete');
-  await page.click('[aria-label="Rename Writing"]');
+  await picker(page);
+  ok((await inPicture(page, 'Study'))[0] === 'Draft' && (await inPicture(page, 'Writing'))[0] === 'Write', 'layouts: and in its picture, not in the one it was copied from');
+  await page.click('[aria-label="Rename Study"]');
   await page.locator('dialog[open]').last().locator('input').fill('Essays');
   await page.locator('dialog[open]').last().locator('button:has-text("Save")').click();
   await page.waitForTimeout(600);
-  await page.screenshot({ path: `${OUT}/sections-layout-settings.png` });
+  await page.screenshot({ path: `${OUT}/sections-layout-mine.png` });
   await page.click('[aria-label="Delete Essays"]');
   await page.waitForTimeout(900);
   ok((await button()).includes('Standard') && (await names(page))[0] === 'Work', 'layouts: deleted, its project is on Standard');
@@ -122,6 +147,25 @@ async function layouts() {
   await page.waitForTimeout(1200);
   ok((await button()).includes('Essays') && (await names(page))[0] === 'Draft', 'layouts: Undo brings it back, renamed');
   await ctx.close();
+
+  for (const theme of ['light', 'eink', 'dark']) {
+    const p = await open(browser, { width: 390, height: 844 }, errors, { name: `layouts phone ${theme}`, init: `localStorage.setItem('ft.theme', '${theme}')` });
+    await go(p.page, `/p/${project.id}`, '.pl-gear');
+    await p.page.click('.pl-gear');
+    await p.page.waitForSelector('dialog .lp-panel');
+    await p.page.waitForTimeout(700);
+    ok(await p.page.$eval('dialog[open]', (d) => d.scrollWidth <= d.clientWidth + 1), `layouts phone ${theme}: the pictures fit`);
+    await p.page.screenshot({ path: `${OUT}/sections-layout-phone-${theme}.png` });
+    if (theme === 'light') {
+      await p.page.click(tile('Research'));
+      await p.page.waitForTimeout(1000);
+      ok((await p.page.getAttribute(tile('Research'), 'aria-checked')) === 'true', 'layouts phone: a tap picks one');
+      await p.page.keyboard.press('Escape');
+      await p.page.waitForTimeout(400);
+      ok((await p.page.textContent('.pl-pill')).includes('Sources'), 'layouts phone: its sections are the pills');
+    }
+    await p.ctx.close();
+  }
 }
 
 async function computer(theme) {

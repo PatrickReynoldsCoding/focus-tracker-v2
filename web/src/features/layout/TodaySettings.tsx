@@ -4,16 +4,16 @@
 // + New pill). Every change shows at once and is saved behind; pill changes can be undone.
 
 import { useState } from 'preact/hooks';
-import { del, undo } from '../../core/api';
+import { undo } from '../../core/api';
 import { useFlag, useFlags } from '../../core/features';
 import { lookupPanel, standIn, type PanelDef } from '../../core/registry';
 import { OwnValue, scopedChange, ScopeChoice, useScopeStates } from '../../core/scope';
 import { Dialog } from '../../core/ui';
 import { groupByKind, useAddable } from './AddFeature';
 import { readingOrder } from './grid';
-import { LayoutList, type LayoutChoice } from './layouts';
+import { LayoutSettings, type LayoutChoice } from './layouts';
 import { isProject, LINKED } from './members';
-import { deletePill, layoutNow, MAX_PILLS, newPill, OWN, PILL_ICONS, PILL_NAME_MAX, PINNED, saveLayout, savePillGrid, savePills, saveView, titleOf, type Pill, type View } from './store';
+import { deletePill, layoutNow, MAX_PILLS, newPill, OWN, PILL_ICONS, PILL_NAME_MAX, PINNED, resetPills, savePillGrid, savePills, saveView, titleOf, type Pill, type View } from './store';
 
 type Option = { id: string; title: string; kind?: string; description?: string };
 
@@ -126,7 +126,7 @@ export function TodaySettings({ place, page = place, noun = 'pill', choice, pane
   // The sheet sits above the page's messages, so what can be undone is said here, with its Undo.
   const [notice, setNotice] = useState<string | null>(null);
   const save = (list: Pill[], done?: string) => savePills(page, list).then((ok) => setNotice(ok && done ? done : null));
-  const reset = () => saveLayout(page, { pills: null }, () => del(`/layout/${page}/pills`)).then((ok) => setNotice(ok ? `${cap(noun)}s are back to the usual ones.` : null));
+  const reset = () => resetPills(page).then((ok) => setNotice(ok ? `${cap(noun)}s are back to the usual ones.` : null));
   const moveBy = (i: number, d: -1 | 1) => {
     const j = i + d;
     if (j < 0 || j >= pills.length) return;
@@ -161,7 +161,7 @@ export function TodaySettings({ place, page = place, noun = 'pill', choice, pane
   return (
     <Dialog title={choice ? 'Project page settings' : 'Today settings'} onClose={onClose} wide>
       <div class="pl-settings">
-        {choice && !plain && <LayoutList choice={choice} />}
+        {choice && !plain && <LayoutSettings choice={choice} />}
         {plain ? (
           <section>
             <h3>Pills</h3>
