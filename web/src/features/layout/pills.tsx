@@ -1,7 +1,7 @@
 // The pills of Today (V1-GAPS 40, flag `today-pills`) and of project pages (D92, flag `project-pills`).
 // On a computer they are sections one under the other (sections.tsx, flag `desktop-sections`); with
 // that off, one page of panels, or (flag `desktop-pills`) the row of pills as on a phone. Project
-// pages use the Standard layout, kept under the page 'project', or a named one ('projects-<id>', D93,
+// pages use the Standard layout, kept under the page 'project', or a named or ready-made one ('projects-<id>', D93, D94,
 // layouts.tsx); a project with its own keeps it under
 // 'project-<id>' (`page` below; `place` stays 'project', the kind of page its panels are registered for).
 // The row of pills: the focus card pinned at the
@@ -22,7 +22,7 @@ import { isEink } from '../../core/theme';
 import { isFilePanel, pageTarget, pillTarget, removeFilePanel } from './adding';
 import { pageStore, removeFromPage } from './grid';
 import { isProject, looseIds, memberIds, REST, startGrid, usualProjectPills, usualTodayPills } from './members';
-import { LayoutButton, type LayoutChoice } from './layouts';
+import { LayoutButton, LayoutDialog, type LayoutChoice } from './layouts';
 import { GridScope, type GridStore } from './scope';
 import { Sections } from './sections';
 import { PillSheet, TodaySettings } from './TodaySettings';
@@ -75,6 +75,7 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
   const data = useLayout(page);
   const noun = sections ? 'section' : 'pill';
   const [settings, setSettings] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [sheet, setSheet] = useState<{ pill: Pill; isNew: boolean } | null>(null);
   const Adder = usePanelAdder();
   const [adding, setAdding] = useState<PanelAdderTarget | null>(null);
@@ -267,7 +268,7 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
   /** The All pill of a project not on the Standard layout keeps its own page. */
   const all = (list: PanelDef<any>[]) =>
     page !== place ? <GridScope.Provider value={pageStore(page, panels, props, data?.grid ?? null, !!Adder)}>{next(list.filter((p) => p.alwaysShown || !removed.includes(p.id)))}</GridScope.Provider> : next(list);
-  const choice: LayoutChoice | undefined = project ? { project, now: layout, layouts: shared?.layouts ?? [], pills: () => pillsNow.current, usual: () => usualProjectPills(panels, removed) } : undefined;
+  const choice: LayoutChoice | undefined = project ? { project, now: layout, layouts: shared?.layouts ?? [], pills: () => pillsNow.current, panels, props } : undefined;
   const settingsName = onProject ? 'Project page settings' : 'Today settings';
   const editable = current && current.pill.id !== ALL ? current.pill : null;
 
@@ -290,7 +291,7 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
             saved={!!data.pills}
             tools={
               <>
-                {choice && <LayoutButton choice={choice} onManage={() => setSettings(true)} />}
+                {choice && <LayoutButton choice={choice} onOpen={() => setPicking(true)} />}
                 <button class="pl-gear icon" aria-label={settingsName} title={settingsName} onClick={() => setSettings(true)}>
                   ⚙
                 </button>
@@ -379,6 +380,7 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
           <Slot key={p.id} node={p.render(props)} />
         ))}
       {adding && Adder && <Adder.component place={place} {...adding} onClose={() => setAdding(null)} />}
+      {picking && choice && <LayoutDialog choice={choice} onClose={() => setPicking(false)} />}
       {settings && <TodaySettings place={place} page={page} noun={noun} choice={choice} panels={panels} pills={pills} plain={plain} saved={!!data?.pills} view={view} onClose={() => setSettings(false)} />}
       {sheet && (
         <PillSheet

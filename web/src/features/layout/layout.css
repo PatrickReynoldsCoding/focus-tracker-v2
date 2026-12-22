@@ -311,11 +311,27 @@ html[data-theme='eink'] .sec-tools { opacity: 1; transition: none; }
 html[data-theme='eink'] .sec-drop { outline: 3px dashed #000; background: transparent; }
 html[data-theme='eink'] .sec-empty { border: 2px dashed #000; }
 
-/* ---------- layouts for project pages (layouts.tsx, D93) ---------- */
-.ly-pick { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 0; border: 0; background: transparent; text-align: left; overflow-wrap: anywhere; }
-.ly-dot { flex: none; width: 18px; height: 18px; border: 2px solid var(--muted); border-radius: 50%; }
-.ly-pick[aria-checked='true'] { font-weight: 600; }
-.ly-pick[aria-checked='true'] .ly-dot { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 45%, transparent 50%); }
-.ly-starts { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; border: 0; }
-.ly-starts legend { font-size: 0.9rem; color: var(--muted); }
-.ly-starts label { min-height: 40px; }
+/* ---------- layouts for project pages (layouts.tsx D93, their pictures picture.tsx D94) ---------- */
+.ly-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 46%), 1fr)); gap: 10px; }
+.ly-tile { position: relative; display: flex; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.ly-tile:hover { border-color: var(--muted); }
+.ly-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.ly-pick { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; padding: 0 0 8px; border: 0; border-radius: 0; background: transparent; text-align: left; font-weight: 400; }
+.ly-pick > span { padding: 0 10px; overflow-wrap: anywhere; }
+.ly-pick .ly-name { padding-top: 8px; font-weight: 600; }
+.ly-tile.mine .ly-pick > span { padding-right: 84px; }
+.ly-acts { position: absolute; bottom: 6px; right: 6px; display: flex; }
+.ly-acts .icon { min-width: 36px; min-height: 36px; }
+@media (pointer: coarse) { .ly-acts .icon { min-width: 40px; min-height: 44px; } }
+.lp { display: block; width: 100%; background: var(--bg); border-bottom: 1px solid var(--line); }
+.lp-head { font-size: 9px; font-weight: 700; fill: var(--fg); }
+.lp-name { font-size: 8px; fill: var(--fg); }
+.lp-panel { fill: var(--surface); stroke: var(--line); }
+.lp-soft { fill: var(--surface-2); }
+.lp-ink { fill: var(--muted); opacity: 0.35; }
+.lp-stroke { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity: 0.6; }
+.ly-tile.on .lp-panel { stroke: var(--accent); }
+html[data-theme='eink'] .ly-tile { border: 2px solid #000; }
+html[data-theme='eink'] .ly-tile.on { box-shadow: 0 0 0 3px #000; }
+html[data-theme='eink'] :is(.lp-panel, .ly-tile.on .lp-panel) { stroke: #000; }
+html[data-theme='eink'] :is(.lp-ink, .lp-stroke) { opacity: 1; }

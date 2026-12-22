@@ -1127,8 +1127,18 @@ Code: server `src/modules/project-layouts.ts`, `layout.ts` (`projectPage`, `name
 
 - **A layout** is a set of pills (sections) with their places. A project uses **Standard** (the shared set of D92, also when it never picked), a **named layout**, or **Only this project** (its own copy).
 - **Shared live**: changing a layout changes every project that uses it.
-- **Where**: "Layout: … ▾" at the top of a project's page on a computer; on a phone (and a computer) the list in the page's settings, where layouts are renamed and deleted.
-- **A new layout** starts as a copy of the page, Notes first or Files first, and the project on screen uses it. At most 12, names up to 40 characters.
+- **Where**: "Layout: … ▾" at the top of a project's page on a computer; on a phone (and a computer) in the page's settings. Since D94 both show the same picker.
+- **A new layout** starts as a copy of the page (since D94; before, also Notes first or Files first), and the project on screen uses it. At most 12, names up to 40 characters.
 - **Leaving "Only this project"** removes that project's own copy. **Deleting a layout** puts its projects on Standard. Both undo in one step.
 - **Kept** in the setting `layout.project.layouts` (`list`, and `uses`: project id to layout id) with each layout's rows under `layout.projects-<id>.*`. A new profile that copies settings gets the layouts, not which project uses them.
 - **Claude**: `project_layouts` (use, create, rename, delete) replaces `set_project_pills_scope`; the pill and page layout tools take `layout`.
+
+## D94. Ready-made layouts, and a picture of each in the picker (owner, 2026-12-22: "There should be several layouts and the picker should show you a small mockup of what each looks like")
+
+Code: `src/core/ready-layouts.ts` (the layouts, shared by the server and the web app); web `features/layout/picture.tsx` (the pictures), `layouts.tsx` (the picker). Tests `test/sections.test.ts`; browser check `sections.mjs layouts`. No migration.
+
+- **Six ready-made**, beside Standard: Side by side (notes beside the board), Writing, Research, Drawing, All together (one section), Simple (only the board, lists and notes; Add panel brings the others back).
+- **Always there**: a ready-made layout is the page `projects-<its id>`. Only what is changed is saved, over the one in the code (pills, page grid, and each section's grid on its own), so a reset brings it back. They can be changed as any layout, for every project using them, but not renamed or deleted.
+- **The pictures** are drawn from the saved layout and the project's own panels, not fixed images, so they follow every change. Each shows the headings and the panels where they sit on a computer, with a sketch of what they hold. Heights are pressed together, the thin Session bar is left out, and a long page is cut at the bottom.
+- **The picker** opens from "Layout: … ▾" on a computer, and is in the page's settings everywhere: tiles, three a row (two on a phone). It replaces D93's menu and list.
+- **Adding one**: add it to `READY_LAYOUTS`; the test checks that it names every panel once and that nothing overlaps. Keep an id once released: projects refer to it.
