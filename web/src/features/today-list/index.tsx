@@ -67,7 +67,7 @@ function CardDay({ card, columns, save }: CardSectionProps) {
 }
 registerPanel('card', { id: 'day', order: 25, feature: FLAG, render: (p) => <CardDay {...p} /> });
 
-/** The card menu's Day: Today, Tomorrow, a date, or none (D95). */
+/** The card menu's Day: Today, Tomorrow, a date, or none (D96). */
 function DayLines({ card, plain, save, openDialog }: CardMenuLineProps) {
   if (plain || card.done) return null;
   const today = todayLocal();

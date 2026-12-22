@@ -205,7 +205,7 @@ type RowActs = {
   update: (x: TodayItem, fields: Record<string, unknown>) => void;
 };
 
-/** A to-do's or card's line, with its menu on a right click or a hold (D95). */
+/** A to-do's or card's line, with its menu on a right click or a hold (D96). */
 function Row({ x, acts, done = false, children }: { x: TodayItem; acts: RowActs; done?: boolean; children: ComponentChildren }) {
   const more = useCardMenu(() => ({
     card: { ...x, done: done ? 'today' : null },

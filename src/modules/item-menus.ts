@@ -1,4 +1,4 @@
-// Menus on a right click or a hold (D95) live in the browser (web/src/core/item-menu.ts, menu.tsx); this
+// Menus on a right click or a hold (D96) live in the browser (web/src/core/item-menu.ts, menu.tsx); this
 // module only declares their flag.
 
 import type { Module } from '../core/registry';

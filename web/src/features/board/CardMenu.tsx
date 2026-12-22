@@ -1,4 +1,4 @@
-// The menu of a card, a to-do or a list item (D95): a right click, a hold, or a plain list item's ⋯. Done, Edit,
+// The menu of a card, a to-do or a list item (D96): a right click, a hold, or a plain list item's ⋯. Done, Edit,
 // what other features add (registerCardMenuItem: the focus queue, the day, tags), Move to and Delete. On a board
 // it uses the board's own changes (`useBoardCardMenu`); away from one (the Today list, the focus queue, Plan my
 // week) it loads what it needs when asked (`useCardMenu`).

@@ -1,4 +1,4 @@
-// A project's menu on the Projects tab (D95): a right click or a hold on its row.
+// A project's menu on the Projects tab (D96): a right click or a hold on its row.
 import { useState } from 'preact/hooks';
 import { change, optimistic, patch, put } from '../../core/api';
 import type { MenuSpot } from '../../core/item-menu';

@@ -1152,3 +1152,17 @@ Code: web `features/notebooks/palm.ts` (is the pen near, which touches to ignore
 - **Palm**: a touch that begins while the pen is at the screen, or within a second after, does nothing until it lifts: no ink, no page turned, no tap. The tray, top bar and pocket still take a finger unless the pen is on the glass.
 - **A palm that lands first** is taken back when the pen comes near.
 - **Once a pen has drawn on a device, fingers no longer draw there** (kept on the device, `ft.nb.fingers`). A finger button then shows in the tray to let them draw again. Two fingers still move, resize and turn things. A device that never saw a pen is as before.
+
+## D96. Menus on a right click or a hold (owner, 2026-12-22: "Add more right clicking and touch screen hold options to the app"; chose all three groups suggested)
+
+Code: web `core/item-menu.ts` (the press: `useMenuPress`), `core/menu.tsx` (`Menu` takes `at`, new `SubMenu`), `core/place-at.ts`, `features/board/CardMenu.tsx` (one menu for every card, to-do and list item), `features/projects/ProjectMenu.tsx`; server `src/modules/item-menus.ts` (only the flag). Test `item-menus.test.ts`; browser check `item-menus.mjs`. No migration. Flag **`item-menus`** (on; off: only the ⋯ buttons open menus).
+
+- **Where**: to-dos and cards (Today list, boards and lists, their panels, the focus queue and its Now card, Plan my week), projects on the Projects tab, files and folders, resources and their groups, pills, sections, board columns. Habits had theirs already (D81).
+- **A card's menu**: Done, Edit, Focus on this now, Add to queue (or Take off), Day… (Today, Tomorrow, Pick a day, No day), Tags…, Move to, Delete. A plain list's item has only Edit, Tags…, Move to, Delete; its ⋯ is the same menu. More than three columns to move to are behind Move to….
+- **Hold and let go is the menu; hold and move still drags.** The menu shows while the finger is down and closes itself when the finger moves 12 px.
+- **A panel's edge and header keep the hold for arranging** (D82): they take the event before the item does.
+- **A link in an item's text keeps the browser's own menu**, and so do text boxes. Where the row itself is the link (a file, a resource, a project) our menu opens, with Open in it.
+- **A tap outside only closes the menu**; it does not also open what is under it.
+- **Our own timer as well as the phone's long press** (550 ms): Safari on an iPhone sends no `contextmenu`. Whichever comes first opens the menu.
+- **Left alone**: note text, whiteboards, notebooks, sticky notes.
+- **Adding lines**: `registerCardMenuItem` (a `dialog`, or `lines` that draw themselves) puts a line in every card's menu. A new kind of item: `press(open)` on it and a `<Menu anchor at>`.

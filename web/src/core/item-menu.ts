@@ -1,4 +1,4 @@
-// A right click (a hold on a touch screen) on an item opens its menu (D95, flag `item-menus`). Put what
+// A right click (a hold on a touch screen) on an item opens its menu (D96, flag `item-menus`). Put what
 // `useMenuPress` gives on the item and draw a `<Menu anchor at>` for the spot. A hold that goes on to move is
 // a drag: the menu closes itself (core/menu.tsx). A panel's edge and header keep the hold for arranging the
 // panels (D82): they take the event first (features/layout).

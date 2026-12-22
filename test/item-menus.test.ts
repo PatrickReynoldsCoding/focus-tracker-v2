@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { placeAt } from '../web/src/core/place-at';
 import { call } from './helpers';
 
-describe('right-click and hold menus (D95)', () => {
+describe('right-click and hold menus (D96)', () => {
   it('are on by default and the owner can switch them off', async () => {
     const find = async () => (await call('GET', '/features')).find((x: any) => x.id === 'item-menus');
     expect(await find()).toMatchObject({ enabled: true });

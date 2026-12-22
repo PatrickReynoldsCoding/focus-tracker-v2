@@ -81,7 +81,7 @@ function Pills({ place, props, panels, next }: PanelLayoutProps) {
   const [sheet, setSheet] = useState<{ pill: Pill; isNew: boolean } | null>(null);
   const Adder = usePanelAdder();
   const [adding, setAdding] = useState<PanelAdderTarget | null>(null);
-  /** A pill's menu: a right click or a hold on it (D95). */
+  /** A pill's menu: a right click or a hold on it (D96). */
   const [pillMenu, setPillMenu] = useState<{ at: MenuSpot; pill: Pill } | null>(null);
   const press = useMenuPress();
   const view = shared?.view ?? {};

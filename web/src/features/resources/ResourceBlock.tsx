@@ -18,7 +18,7 @@ const isWeb = (r: Resource) => r.type === 'link' || r.type === 'drive';
 const copied = (r: Resource) => copyText(r.value, r.type === 'phone' ? 'Copied number' : r.type === 'email' ? 'Copied email' : r.type === 'text' ? 'Copied' : 'Copied address');
 
 type OpenMenu = (anchor: HTMLElement, what: Held, at?: MenuSpot) => void;
-/** A right click or a hold on a row opens its ⋯ menu there, also on its link (D95). */
+/** A right click or a hold on a row opens its ⋯ menu there, also on its link (D96). */
 const PRESS = { onLinks: true };
 
 function MoreButton({ name, what, onMenu }: { name: string; what: Held; onMenu: OpenMenu }) {

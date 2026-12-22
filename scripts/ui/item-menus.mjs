@@ -1,4 +1,4 @@
-// Browser check for the menus on a right click or a hold (D95, flag `item-menus`): at 1280 px with a mouse and
+// Browser check for the menus on a right click or a hold (D96, flag `item-menus`): at 1280 px with a mouse and
 // 390 px with real touches. A Today to-do, a board card, a list row, a plain list's item, a queued card, a to-do of
 // Plan my week, a project, a file, a folder, a resource, a column heading, a pill and a section open their menu; its
 // lines do what they say; a tap outside only closes it; a hold that goes on to move drags the card and shows no

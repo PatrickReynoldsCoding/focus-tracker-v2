@@ -149,7 +149,7 @@ function tick(item: { task_id: string; title: string }, bar?: FocusBarProps) {
   );
 }
 
-// ---------- the card menu (D95) ----------
+// ---------- the card menu (D96) ----------
 
 /** The card menu's lines: focus on it now, queue it, or take it off. */
 function QueueLines({ card, plain }: CardMenuLineProps) {

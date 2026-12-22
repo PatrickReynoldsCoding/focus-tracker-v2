@@ -101,7 +101,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
   const folders = data.folders.filter((f) => !hiddenFinished.includes(f));
   const drag = canDrag();
   const press = useMenuPress();
-  /** A right click or a hold on a file or folder opens its ⋯ menu there (D95). */
+  /** A right click or a hold on a file or folder opens its ⋯ menu there (D96). */
   const pressProps = (entry: Entry) => press((at) => setMenu({ anchor: at.el, at, entry }), { onLinks: true });
 
   // ---------- changes ----------
