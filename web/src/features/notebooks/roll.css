@@ -4,15 +4,15 @@
 .nb-rp { position: absolute; inset: 0; }
 .nb-win { position: absolute; inset: 0; }
 /* while it fits, the sheet starts below the floating bar (--nb-top, Book.tsx), and its drawings with it */
-.nb-sheet { position: absolute; inset: 0; top: var(--nb-top, 0px); padding: 1.65em 8% 9% 13%; }
+.nb-sheet { position: absolute; inset: 0; top: var(--nb-top, 0px); padding: calc(1.65em * var(--nb-space)) 8% 9% 13%; }
 .nb-sheet .nb-kind { top: calc(var(--ph) * 0.025); }
-.nb-sheet-body { height: calc(100% - 3.3em); overflow: hidden; -webkit-mask-image: linear-gradient(black 82%, transparent); mask-image: linear-gradient(black 82%, transparent); }
+.nb-sheet-body { height: calc(100% - 3.3em * var(--nb-space)); overflow: hidden; -webkit-mask-image: linear-gradient(black 82%, transparent); mask-image: linear-gradient(black 82%, transparent); }
 .nb-rp.writing .nb-sheet-body { -webkit-mask-image: none; mask-image: none; }
 
 /* rolled: the sheet is as long as its content; the middle lies flat between the curls */
 .nb-rp.long { overflow: clip; background: var(--nb-paper); }
 .nb-rp.long .nb-win { clip-path: inset(calc(var(--roll-r) * 1.9) 0 calc(var(--roll-r) * 1.9) 0); }
-.nb-rp.long .nb-sheet { top: 0; bottom: auto; height: auto; padding-bottom: 1.65em; background-color: var(--nb-paper); }
+.nb-rp.long .nb-sheet { top: 0; bottom: auto; height: auto; padding-bottom: calc(1.65em * var(--nb-space)); background-color: var(--nb-paper); }
 .nb-rp.long .nb-sheet-body { height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none; }
 .nb-rp.long .nb-kind { top: calc(var(--ph) * 0.025); }
 /* the page number stays in the page's bottom outer corner, just above the bottom roll, in the
@@ -62,13 +62,13 @@
 
 /* writing on the page */
 .nb-sheet-body { pointer-events: auto; cursor: text; }
-.nb-write { display: block; width: 100%; min-height: 1.65em; margin: 0; padding: 0; border: 0; border-radius: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: var(--nb-ink); font: inherit; line-height: 1.65em; caret-color: var(--nb-pen); cursor: text; user-select: text; -webkit-user-select: text; }
+.nb-write { display: block; width: 100%; min-height: calc(1.65em * var(--nb-space)); margin: 0; padding: 0; border: 0; border-radius: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: var(--nb-ink); font: inherit; line-height: calc(1.65em * var(--nb-space)); caret-color: var(--nb-pen); cursor: text; user-select: text; -webkit-user-select: text; }
 .nb-rp .nb-write:focus, .nb-rp .nb-write:focus-visible { outline: none; box-shadow: none; }
 .nb-write-line { flex: 1; min-width: 0; }
 .nb-write::placeholder { color: var(--nb-faint); }
 .nb-hint { margin: 0; }
 .nb-rp .nb-ticks li::before { content: none; }
-.nb-tick { position: relative; flex: none; width: 0.85em; height: 0.85em; min-height: 0; margin-top: 0.4em; padding: 0; border: 1.5px solid var(--nb-ink); border-radius: 2px; background: none; cursor: pointer; }
+.nb-tick { position: relative; flex: none; width: 0.85em; height: 0.85em; min-height: 0; margin-top: calc(0.825em * var(--nb-space) - 0.425em); padding: 0; border: 1.5px solid var(--nb-ink); border-radius: 2px; background: none; cursor: pointer; }
 .nb-tick::before { content: ''; position: absolute; inset: -0.55em; }
 .nb-ticks li.done .nb-tick { background: linear-gradient(45deg, transparent 42%, var(--nb-tick) 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, var(--nb-tick) 42% 58%, transparent 58%); }
 .nb-items li.nb-add::before { content: none; }

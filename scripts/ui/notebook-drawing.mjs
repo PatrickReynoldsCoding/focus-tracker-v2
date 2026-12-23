@@ -118,9 +118,9 @@ async function check(browser, api, name, viewport, theme) {
     await page.waitForTimeout(TURNED);
     await page.locator('.nb-face.nb-on .nb-add-page').last().click();
     const dialog = page.locator('dialog[open]');
-    ok((await dialog.getByText('Full spread', { exact: true }).count()) === 0, 'there is no size to pick');
     await dialog.getByRole('button', { name: 'Plain' }).click();
     await dialog.getByRole('button', { name: 'Drawing' }).click();
+    ok((await dialog.getByRole('button', { name: 'Whole spread' }).getAttribute('aria-pressed')) === 'true', 'a whole spread is the usual size');
     await shot('new-page');
     await dialog.getByRole('button', { name: 'Add page' }).click();
     await page.waitForTimeout(TURNED);

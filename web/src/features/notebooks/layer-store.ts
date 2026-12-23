@@ -155,9 +155,11 @@ export class LayerStore {
     e.timer = window.setTimeout(() => void this.save(key), ms);
   }
 
-  /** Save every page changed and not yet saved (closing the book, the app hidden). */
-  flush(keepalive = false) {
-    for (const [k, e] of this.entries) if (e.rev !== e.saved) (clearTimeout(e.timer), void this.save(k, keepalive));
+  /** Save every page changed and not yet saved (closing the book, the app hidden). Done once all are sent. */
+  async flush(keepalive = false): Promise<void> {
+    const saves: Promise<void>[] = [];
+    for (const [k, e] of this.entries) if (e.rev !== e.saved) (clearTimeout(e.timer), saves.push(this.save(k, keepalive)));
+    await Promise.all(saves);
   }
 
   private async save(key: string, keepalive = false) {

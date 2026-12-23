@@ -1,7 +1,7 @@
 // All pages of the open notebook at once: little sheets under their sections' headings. Drag them
-// (or Alt+arrows) to rearrange, tick some to move them to another notebook, tap one to open it.
+// (or Alt+arrows) to rearrange, tick some (or all) to move them to another notebook or delete them, tap one to open it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { change, optimistic, patch, post } from '../../core/api';
+import { change, newId, optimistic, patch, post, version } from '../../core/api';
 import type { FileItem } from '../../core/registry';
 import { Dialog, useData } from '../../core/ui';
 import { MiniCover } from './Cover';
@@ -15,6 +15,8 @@ import './overview.css';
 
 type PageFile = FileItem & { paper?: string; spread?: boolean };
 
+/** The server deletes this many pages at a time (MAX_DELETE in src/modules/notebooks.ts). */
+const DELETE_AT_ONCE = 5;
 const DRAG_AFTER = 8;
 const HOLD_MS = 350;
 const HOLD_SLOP = 10;
@@ -58,6 +60,7 @@ export function Overview({ book, store, shown, onPick, onClose, onNewPage }: {
   const chosen = pageKeys.filter((k) => sel.has(k));
   const [drag, setDrag] = useState<{ key: string; keys: string[] } | null>(null);
   const [moving, setMoving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -82,6 +85,23 @@ export function Overview({ book, store, shown, onPick, onClose, onNewPage }: {
       if (!n.delete(k)) n.add(k);
       return n;
     });
+
+  const allChosen = pageKeys.length > 0 && chosen.length === pageKeys.length;
+  const removeChosen = async () => {
+    const many = chosen.length > 1;
+    if (!confirm(`Delete ${many ? `these ${chosen.length} pages` : 'this page'} and everything on ${many ? 'them' : 'it'}? Undo brings ${many ? 'them' : 'it'} back.`)) return;
+    setDeleting(true);
+    await store.flush(); // so that Undo brings the latest ink back
+    const batch = newId();
+    let sent = 0;
+    const done = await change(async () => {
+      for (; sent < chosen.length; sent += DELETE_AT_ONCE) await post(`/notebooks/${notebook.id}/pages/delete`, { pages: chosen.slice(sent, sent + DELETE_AT_ONCE), batch });
+      return true;
+    }, many ? `${chosen.length} pages deleted` : 'Page deleted');
+    setDeleting(false);
+    if (done) setSel(new Set());
+    else if (sent) version.value++; // some went before it failed: show what is left
+  };
 
   const buttons = () => [...(list.current?.querySelectorAll<HTMLButtonElement>('.nb-ov-open') ?? [])];
   const buttonOf = (k: string) => buttons().find((b) => b.dataset.key === k);
@@ -273,6 +293,11 @@ export function Overview({ book, store, shown, onPick, onClose, onNewPage }: {
       <header class="nb-ov-head">
         <h2>All pages</h2>
         <span class="nb-ov-count">{pagesLabel(pageKeys.length)}</span>
+        {pageKeys.length > 0 && (
+          <button type="button" class="nb-ov-btn" onClick={() => setSel(new Set(allChosen ? [] : pageKeys))}>
+            {allChosen ? 'Select none' : 'Select all'}
+          </button>
+        )}
         {onNewPage && (
           <button type="button" class="nb-ov-btn" onClick={onNewPage}>
             New page
@@ -325,8 +350,11 @@ export function Overview({ book, store, shown, onPick, onClose, onNewPage }: {
       {chosen.length > 0 && (
         <div class="nb-ov-foot">
           <span role="status">{chosen.length} selected</span>
-          <button type="button" class="nb-ov-btn" onClick={() => setMoving(true)}>
+          <button type="button" class="nb-ov-btn" disabled={deleting} onClick={() => setMoving(true)}>
             Move to notebook…
+          </button>
+          <button type="button" class="nb-ov-btn" disabled={deleting} onClick={() => void removeChosen()}>
+            {deleting ? 'Deleting…' : 'Delete'}
           </button>
           <button type="button" class="nb-ov-btn" onClick={() => setSel(new Set())}>
             Clear
@@ -346,7 +374,7 @@ export function Overview({ book, store, shown, onPick, onClose, onNewPage }: {
           onClose={() => setMoving(false)}
           onMove={async (to, name) => {
             setMoving(false);
-            store.flush();
+            void store.flush();
             const done = chosen.length === 1 ? `Moved to ${name}` : `${chosen.length} pages moved to ${name}`;
             const ok = await change(async () => (await post(`/notebooks/${notebook.id}/pages/move`, { pages: chosen, to }), true), done);
             if (ok) setSel(new Set());

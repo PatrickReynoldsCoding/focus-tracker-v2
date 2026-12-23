@@ -1255,3 +1255,12 @@ Code: web `features/notebooks/ink.ts` (the curve, the outline, which points are 
 - **A palm that had begun to drag a page** lets go of it when the pen touches down.
 - **Handwriting to text**: tried and left out. Cloudflare's vision models read it well, but the owner asked for a way without AI, and the free libraries that are not models read handwriting badly; the owner then chose the pen only.
 - Checked with simulated pen input, not yet with the owner's pen.
+
+## D105. Notebooks: delete and select all, half-spread drawings, and a gear with the spacing of the paper (owner, 2026-12-23: "all pages mode needs a delete an select all option", "Drawing should have option for whole spread (current) and half spread", "Add gear setting option to bottom bar. One setting in here will be to adjust the spacing of lines grids or dotted"; changes "A drawing is always a full spread" in D99)
+
+Code: `src/modules/notebooks.ts` (`deletePages`, `Look.half`, `Spacing`), web `features/notebooks/BookSettings.tsx`, `Overview.tsx`, `NewPage.tsx`, `notebooks.css` (`--nb-space`). No migration: all of it is in the notebook's meta. Tests `notebook-gear.test.ts`; browser check `notebook-gear.mjs`.
+
+- **Delete** in All pages deletes the files, with what is written and drawn on them, after asking once. One Undo brings them all back. The web app sends 5 pages a request, as a page takes about 40 queries; the requests share a `batch`, which makes them one undo step.
+- **Half spread** is a choice in New page, for a drawing only: a page on one side of the book. The whole spread stays the usual, also for the one-tap Drawing on the last page. A drawing made one way cannot be changed to the other. A half spread zooms but does not turn round (D100).
+- **The gear** is in the bottom bar. The spacing is set for lines, squares and dots apart, from 70% to 200% of the usual, and is kept with the notebook, so it is the same on every device.
+- **What is typed follows the lines**, so it still sits on them. Ink does not move: handwriting done at one spacing no longer sits on the lines at another.

@@ -1,5 +1,6 @@
 // The ＋ on every page (D97): a new page straight after it, on the paper chosen, of any kind. A
-// drawing (D99) is a full spread: one big page across both sides of the open book, with no crease.
+// drawing (D99) is a full spread, one big page across both sides of the open book with no crease, or
+// a page on one side of it (D105).
 import { useState } from 'preact/hooks';
 import { localStorageGet, localStorageSet } from '../../core/api';
 import { Dialog } from '../../core/ui';
@@ -7,20 +8,25 @@ import { newPageIcon, usePageKinds } from './kinds';
 import { DRAWING, PAGE_KINDS } from './layer-model';
 import { PAPERS, type Paper } from './model';
 
-export type NewPageWish = { type: string; paper: Paper };
+export type NewPageWish = { type: string; paper: Paper; half: boolean };
 const LAST_KEY = 'ft.nb.newpage';
 
-/** The kind and paper chosen last time on this device. */
+const SIZES = [
+  { half: false, label: 'Whole spread', hint: 'One big page across both sides of the open book.' },
+  { half: true, label: 'Half spread', hint: 'A page on one side of the open book.' },
+];
+
+/** The kind, paper and size chosen last time on this device. */
 function lastWish(): NewPageWish {
-  const [type, paper] = (localStorageGet(LAST_KEY) ?? '').split(' ');
-  return { type: (PAGE_KINDS as readonly string[]).includes(type) ? type : 'note', paper: PAPERS.some((p) => p.id === paper) ? (paper as Paper) : 'lined' };
+  const [type, paper, size] = (localStorageGet(LAST_KEY) ?? '').split(' ');
+  return { type: (PAGE_KINDS as readonly string[]).includes(type) ? type : 'note', paper: PAPERS.some((p) => p.id === paper) ? (paper as Paper) : 'lined', half: size === 'half' };
 }
 
 export function NewPageDialog({ where, onClose, onMake }: { where: string; onClose: () => void; onMake: (w: NewPageWish) => void }) {
   const kinds = usePageKinds();
   const [wish, setWish] = useState(lastWish);
   const make = () => {
-    localStorageSet(LAST_KEY, `${wish.type} ${wish.paper}`);
+    localStorageSet(LAST_KEY, `${wish.type} ${wish.paper} ${wish.half ? 'half' : 'whole'}`);
     onClose();
     onMake(wish);
   };
@@ -47,8 +53,20 @@ export function NewPageDialog({ where, onClose, onMake }: { where: string; onClo
             </button>
           ))}
         </div>
-        {wish.type === DRAWING && <p class="muted small nb-np-hint">A full spread: one big page across both sides of the open book.</p>}
       </fieldset>
+      {wish.type === DRAWING && (
+        <fieldset class="nb-np-set">
+          <legend>Size</legend>
+          <div class="chips">
+            {SIZES.map((size) => (
+              <button key={size.label} type="button" class={`chip ${wish.half === size.half ? 'on' : ''}`} aria-pressed={wish.half === size.half} onClick={() => setWish({ ...wish, half: size.half })}>
+                {size.label}
+              </button>
+            ))}
+          </div>
+          <p class="muted small nb-np-hint">{SIZES.find((size) => size.half === wish.half)!.hint}</p>
+        </fieldset>
+      )}
       <button type="button" class="primary" onClick={make}>
         Add page
       </button>

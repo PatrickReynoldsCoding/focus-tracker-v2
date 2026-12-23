@@ -173,7 +173,7 @@ type Edit = { kind: 'note'; caret: number } | { kind: 'item'; id: string } | { k
 
 /** A drawing has nothing to load: only its ink. */
 const NOTHING_WRITTEN: Full = {};
-const PAD_LINE = 1.65; // em: a ruled line
+const PAD_LINE = 1.65; // em: a ruled line, at the usual spacing
 /** A drawing this little (px) below the page's foot does not roll it. */
 const INK_SLACK = 24;
 
@@ -335,18 +335,19 @@ export function RollPage({ hub, store, top: sheetTop, file, near, label, num, si
       if (near && data && (below || bd.scrollHeight > bd.clientHeight + 2)) setLong(true);
       return;
     }
-    const fs = parseFloat(getComputedStyle(sh).fontSize) || 16;
+    const style = getComputedStyle(sh);
+    const line = PAD_LINE * (parseFloat(style.fontSize) || 16) * (parseFloat(style.getPropertyValue('--nb-space')) || 1);
     const h3 = sh.querySelector('h3')?.offsetHeight ?? 0;
-    const room = ph - sheetTop - PAD_LINE * fs - 0.09 * pw - h3;
+    const room = ph - sheetTop - line - 0.09 * pw - h3;
     if (!below && bd.offsetHeight < room - 4) return setLong(false);
-    sh.style.minHeight = below ? `${Math.ceil(foot + PAD_LINE * fs)}px` : '';
+    sh.style.minHeight = below ? `${Math.ceil(foot + line)}px` : '';
     const g = rollGeometry(pw, ph, !reducedMotion());
     m.pw = pw;
     m.ph = ph;
     m.g = g;
     w.style.setProperty('--flat-t', `${g.top}px`);
     w.style.setProperty('--flat-b', `${ph - g.bottom}px`);
-    const r = scrollRange(sh.offsetHeight, PAD_LINE * fs, g);
+    const r = scrollRange(sh.offsetHeight, line, g);
     m.lo = r.lo;
     m.hi = r.hi;
     if (!m.placed) {

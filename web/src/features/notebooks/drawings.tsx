@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { del, get, patch } from '../../core/api';
 import { FileHeaderAddons, registerFileType, registerRoute } from '../../core/registry';
 import { FileGlyph, Loading, replaceRoute, useData } from '../../core/ui';
-import { DRAWING, layerKey, normalize } from './layer-model';
+import { DRAWING, footOf, layerKey, normalize } from './layer-model';
 import { LayerView } from './Layer';
 import { LayerStore } from './layer-store';
 import { FLAG, forgetFace, keepRibbon } from './model';
@@ -66,7 +66,8 @@ function LooseDrawing({ drawing }: { drawing: Drawing }) {
         </div>
       </div>
       <p class="muted">Move it into a notebook to draw on it.</p>
-      <div class="nb-loose-drawing">
+      {/* As tall as what is drawn: a drawing for one side of the book is taller than a full spread. */}
+      <div class="nb-loose-drawing" style={`aspect-ratio: 1000 / ${Math.max(625, Math.ceil(footOf(layer)) + 24)}`}>
         <LayerView layer={layer} store={stillStore} k={layerKey(DRAWING, drawing.id)} />
       </div>
     </div>

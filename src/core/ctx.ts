@@ -32,7 +32,8 @@ const DEFAULT_TZ = 'Europe/London';
 export class Ctx {
   readonly db: D1Database;
   readonly changes: Change[] = [];
-  readonly batch = newId(12);
+  /** The undo step this request's changes belong to; requests that share one are undone together. */
+  batch = newId(12);
   readonly nowDate: Date;
   label = 'change';
   /** Which client asked (?client=android|swiftbar|web), for per-client notification settings. */

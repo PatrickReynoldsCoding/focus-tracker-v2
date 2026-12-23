@@ -301,33 +301,39 @@ html[data-theme='eink'] .nb-toc-pop { animation: none; }
 .nb-inside { border: 7px solid var(--cover); border-right: 0; border-left-width: 9px; }
 
 /* paper */
-.nb-paper { background-color: var(--nb-paper); color: var(--nb-ink); font: max(11px, calc(var(--pw) * 0.041)) / 1.65 Georgia, 'Times New Roman', serif; padding: calc(1.65em + var(--nb-top, 0px)) 8% 9% 13%; cursor: grab; }
+/* How far apart the lines, squares and dots are (D105): the notebook's own multiple of the usual,
+   per paper (--nb-space-*, set on the scene by Book.tsx). What is written follows it, line by line. */
+.nb-paper, .nb-np-sheet { --nb-space: 1; }
+.nb-lined.nb-lined { --nb-space: var(--nb-space-lined, 1); }
+.nb-grid.nb-grid { --nb-space: var(--nb-space-grid, 1); }
+.nb-dots.nb-dots, .nb-dotted.nb-dotted { --nb-space: var(--nb-space-dots, 1); }
+.nb-paper { background-color: var(--nb-paper); color: var(--nb-ink); font: max(11px, calc(var(--pw) * 0.041)) / calc(1.65 * var(--nb-space)) Georgia, 'Times New Roman', serif; padding: calc(1.65em * var(--nb-space) + var(--nb-top, 0px)) 8% 9% 13%; cursor: grab; }
 /* --nb-top: the content starts below the floating bar (Book.tsx clearOfBar); the ruled lines follow it */
 .nb-paper.nb-lined { background-position: 0 var(--nb-top, 0px); }
 .nb-paper.nb-plain { cursor: default; }
-.nb-lined { background-image: linear-gradient(90deg, transparent 9.5%, var(--nb-margin) 9.5%, var(--nb-margin) calc(9.5% + 1px), transparent calc(9.5% + 1px)), linear-gradient(transparent calc(1.65em - 1px), var(--nb-rule) calc(1.65em - 1px)); background-size: 100% 100%, 100% 1.65em; }
+.nb-lined { background-image: linear-gradient(90deg, transparent 9.5%, var(--nb-margin) 9.5%, var(--nb-margin) calc(9.5% + 1px), transparent calc(9.5% + 1px)), linear-gradient(transparent calc(1.65em * var(--nb-space) - 1px), var(--nb-rule) calc(1.65em * var(--nb-space) - 1px)); background-size: 100% 100%, 100% calc(1.65em * var(--nb-space)); }
 /* Squared and dotted paper (D97): two squares to a ruled line, so writing sits on them too. */
-.nb-grid { background-image: linear-gradient(transparent calc(0.825em - 1px), var(--nb-rule) calc(0.825em - 1px)), linear-gradient(90deg, transparent calc(0.825em - 1px), var(--nb-rule) calc(0.825em - 1px)); background-size: 0.825em 0.825em; }
-.nb-dotted { background-image: radial-gradient(circle at 50% calc(100% - 1px), var(--nb-edge-line) 0 1px, transparent 1.6px); background-size: 0.825em 0.825em; }
+.nb-grid { background-image: linear-gradient(transparent calc(0.825em * var(--nb-space) - 1px), var(--nb-rule) calc(0.825em * var(--nb-space) - 1px)), linear-gradient(90deg, transparent calc(0.825em * var(--nb-space) - 1px), var(--nb-rule) calc(0.825em * var(--nb-space) - 1px)); background-size: calc(0.825em * var(--nb-space)) calc(0.825em * var(--nb-space)); }
+.nb-dotted { background-image: radial-gradient(circle at 50% calc(100% - 1px), var(--nb-edge-line) 0 1px, transparent 1.6px); background-size: calc(0.825em * var(--nb-space)) calc(0.825em * var(--nb-space)); }
 .nb-paper.nb-grid, .nb-paper.nb-dotted { background-position: 0 var(--nb-top, 0px); }
-.nb-dots { background-image: radial-gradient(circle, var(--nb-edge-line) 0 1px, transparent 1.5px); background-size: 16px 16px; }
+.nb-dots { background-image: radial-gradient(circle, var(--nb-edge-line) 0 1px, transparent 1.5px); background-size: calc(16px * var(--nb-space)) calc(16px * var(--nb-space)); }
 .nb-paper.r { box-shadow: inset 18px 0 18px -14px var(--nb-shade); }
 .nb-paper.l { box-shadow: inset -18px 0 18px -14px var(--nb-shade); }
-.nb-paper h3 { margin: 0; font: 700 2.1em / 1.571 'Caveat', 'Segoe Print', 'Bradley Hand', cursive; color: var(--nb-head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-paper h3 { margin: 0; font: 700 2.1em / calc(1.571 * var(--nb-space)) 'Caveat', 'Segoe Print', 'Bradley Hand', cursive; color: var(--nb-head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nb-kind { position: absolute; right: 7%; top: calc(var(--nb-top, 0px) + var(--ph) * 0.025); font: 12px system-ui, sans-serif; color: var(--nb-faint); }
-.nb-body { height: calc(100% - 3.3em); overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(black 82%, transparent); mask-image: linear-gradient(black 82%, transparent); }
-.nb-md * { margin: 0; font-size: 1em; line-height: 1.65em; }
+.nb-body { height: calc(100% - 3.3em * var(--nb-space)); overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(black 82%, transparent); mask-image: linear-gradient(black 82%, transparent); }
+.nb-md * { margin: 0; font-size: 1em; line-height: calc(1.65em * var(--nb-space)); }
 .nb-md h1, .nb-md h2, .nb-md h3 { font-weight: 700; color: var(--nb-head); }
 .nb-md ul, .nb-md ol { padding-left: 1.2em; }
 .nb-md img { max-width: 100%; }
 .nb-md a { color: var(--nb-pen); }
 .nb-pre { margin: 0; white-space: pre-wrap; }
 .nb-faint { color: var(--nb-faint); }
-.nb-hand { margin: 0; font: 700 1.4em / 1.18 'Caveat', 'Segoe Print', cursive; }
+.nb-hand { margin: 0; font: 700 1.4em / calc(1.18 * var(--nb-space)) 'Caveat', 'Segoe Print', cursive; }
 .nb-items { list-style: none; margin: 0; padding: 0; }
 .nb-items li { display: flex; gap: 0.5em; }
 .nb-items li::before { content: '–'; color: var(--nb-faint); }
-.nb-ticks li::before { content: ''; flex: none; width: 0.85em; height: 0.85em; margin-top: 0.4em; border: 1.5px solid var(--nb-ink); border-radius: 2px; }
+.nb-ticks li::before { content: ''; flex: none; width: 0.85em; height: 0.85em; margin-top: calc(0.825em * var(--nb-space) - 0.425em); border: 1.5px solid var(--nb-ink); border-radius: 2px; }
 .nb-ticks li.done::before { background: linear-gradient(45deg, transparent 42%, var(--nb-tick) 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, var(--nb-tick) 42% 58%, transparent 58%); }
 .nb-ticks li.done span { text-decoration: line-through; opacity: 0.55; }
 .nb-wb { display: block; max-width: 100%; max-height: 85%; margin: 0.4em auto 0; mix-blend-mode: multiply; }
@@ -346,19 +352,19 @@ html[data-theme='eink'] .nb-toc-pop { animation: none; }
 .nb-wrap.nb-foot .nb-paper.l .nb-pn { left: 0; width: 9.5%; }
 .nb-contents h3 { white-space: normal; }
 .nb-contents ol { list-style: none; margin: 0; padding: 0; }
-.nb-toc { display: flex; align-items: baseline; gap: 6px; width: 100%; min-height: 1.65em; padding: 0; border: 0; border-radius: 0; background: none; color: var(--nb-ink); font: inherit; line-height: 1.65em; text-align: left; cursor: pointer; }
+.nb-toc { display: flex; align-items: baseline; gap: 6px; width: 100%; min-height: calc(1.65em * var(--nb-space)); padding: 0; border: 0; border-radius: 0; background: none; color: var(--nb-ink); font: inherit; line-height: calc(1.65em * var(--nb-space)); text-align: left; cursor: pointer; }
 .nb-toc span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the dotted leader runs on the text's baseline (an empty item's baseline is its bottom edge) */
 .nb-toc i { flex: 1; min-width: 1em; border-bottom: 1px dotted var(--nb-edge-line); }
-@media (pointer: coarse) { .nb-toc { min-height: 3.3em; line-height: 3.3em; } }
-.nb-newpage { display: grid; place-items: center; height: 100%; margin-top: -1.65em; text-align: center; }
+@media (pointer: coarse) { .nb-toc { min-height: calc(3.3em * var(--nb-space)); line-height: calc(3.3em * var(--nb-space)); } }
+.nb-newpage { display: grid; place-items: center; height: 100%; margin-top: calc(-1.65em * var(--nb-space)); text-align: center; }
 .nb-newpage-go { min-height: 44px; padding: 0.3em 0.8em; border: 2px dashed var(--nb-edge-line); border-radius: 12px; background: none; color: var(--nb-faint); font: 700 2em 'Caveat', 'Segoe Print', cursive; }
 .nb-newpage-kinds { display: grid; gap: 8px; min-width: 60%; }
 .nb-contents li.nb-toc-in { padding-left: 0.8em; }
 /* a section's heading takes one ruled line (two on a touch screen), as a page's line does */
-.nb-toc.nb-toc-sechead { min-height: calc(1.65em / 1.35); color: var(--sec); font: 700 1.35em / calc(1.65em / 1.35) 'Caveat', 'Segoe Print', 'Bradley Hand', cursive; }
+.nb-toc.nb-toc-sechead { min-height: calc(1.65em / 1.35 * var(--nb-space)); color: var(--sec); font: 700 1.35em / calc(1.65em / 1.35 * var(--nb-space)) 'Caveat', 'Segoe Print', 'Bradley Hand', cursive; }
 .nb-toc.nb-toc-sechead span { padding: 0.2em 0.25em 0.2em 0; margin-block: -0.2em; }
-@media (pointer: coarse) { .nb-toc.nb-toc-sechead { min-height: calc(3.3em / 1.35); line-height: calc(3.3em / 1.35); } }
+@media (pointer: coarse) { .nb-toc.nb-toc-sechead { min-height: calc(3.3em / 1.35 * var(--nb-space)); line-height: calc(3.3em / 1.35 * var(--nb-space)); } }
 .nb-newpage-kinds .nb-newpage-sec { border-style: dashed; background: none; color: var(--nb-faint); }
 .nb-newpage-sec span { color: var(--nb-ribbon); }
 .nb-newpage-kinds button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--nb-edge-line); border-radius: 10px; background: var(--nb-paper); color: var(--nb-ink); font: 1rem system-ui, sans-serif; }
@@ -372,9 +378,9 @@ html[data-theme='eink'] .nb-toc-pop { animation: none; }
 .nb-ll.half { overflow: hidden; }
 .nb-live { z-index: 9700; overflow: visible; }
 .nb-scene.nb-moving .nb-live, .nb-book.closed .nb-live { visibility: hidden; }
-.nb-paper.nb-spread { padding: calc(1.65em + var(--nb-top, 0px)) 4% 4.5% 6.5%; box-shadow: none; }
-.nb-paper.nb-spread .nb-sheet { padding: 1.65em 4% 4.5% 6.5%; }
-.nb-spread.nb-lined, .nb-spread .nb-lined { background-image: linear-gradient(90deg, transparent 4.75%, var(--nb-margin) 4.75%, var(--nb-margin) calc(4.75% + 1px), transparent calc(4.75% + 1px)), linear-gradient(transparent calc(1.65em - 1px), var(--nb-rule) calc(1.65em - 1px)); }
+.nb-paper.nb-spread { padding: calc(1.65em * var(--nb-space) + var(--nb-top, 0px)) 4% 4.5% 6.5%; box-shadow: none; }
+.nb-paper.nb-spread .nb-sheet { padding: calc(1.65em * var(--nb-space)) 4% 4.5% 6.5%; }
+.nb-spread.nb-lined, .nb-spread .nb-lined { background-image: linear-gradient(90deg, transparent 4.75%, var(--nb-margin) 4.75%, var(--nb-margin) calc(4.75% + 1px), transparent calc(4.75% + 1px)), linear-gradient(transparent calc(1.65em * var(--nb-space) - 1px), var(--nb-rule) calc(1.65em * var(--nb-space) - 1px)); }
 .nb-wrap.nb-foot .nb-paper.nb-spread .nb-pn, .nb-paper.nb-spread .nb-rp.long > .nb-pn { width: 4%; }
 
 /* Leaves away from the open pages keep their place but are not painted (Book.tsx, cull). */

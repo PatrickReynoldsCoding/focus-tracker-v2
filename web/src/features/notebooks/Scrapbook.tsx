@@ -20,6 +20,7 @@
 //   and goes over to the facing page (in the same change) when its centre does; it may hang over
 //   the gutter. A stroke drawn across the gutter is split there, one stroke a page, in one change
 //   (Undo takes it all back).
+import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { localStorageGet, localStorageSet, say } from '../../core/api';
 import {
@@ -100,7 +101,10 @@ export function useScrap(store: LayerStore) {
   const [penMenu, setPenMenu] = useState(false);
   const [sel, setSel] = useState<Sel>(null);
   const [editing, setEditing] = useState<Sel>(null);
-  const [pocket, setPocket] = useState(false);
+  const [pocket, setPocketState] = useState(false);
+  /** The notebook's settings, over the tray (BookSettings.tsx). */
+  const [settings, setSettings] = useState(false);
+  const setPocket = (on: boolean) => (setPocketState(on), on && setSettings(false));
   const [dropId, setDropId] = useState<string | null>(null);
   const [fingers, setFingersState] = useState(savedFingers);
   const palm = useRef(new Palm()).current;
@@ -113,7 +117,7 @@ export function useScrap(store: LayerStore) {
   return {
     store,
     tool,
-    setTool: (t: Tool) => (setTool(t), setPenMenu(false), setSel(null), setEditing(null)),
+    setTool: (t: Tool) => (setTool(t), setPenMenu(false), setSettings(false), setSel(null), setEditing(null)),
     /** The owner's three pens and colours, and a change of them. */
     box,
     change,
@@ -124,6 +128,7 @@ export function useScrap(store: LayerStore) {
     takePen: (i: number) => {
       setPenMenu(tool === 'pen' && pen === i && !penMenu);
       setPen(i);
+      setSettings(false);
       setTool('pen');
       setSel(null);
       setEditing(null);
@@ -137,6 +142,11 @@ export function useScrap(store: LayerStore) {
     setEditing,
     pocket,
     setPocket,
+    settings,
+    setSettings: (on: boolean) => {
+      setSettings(on);
+      if (on) (setPocketState(false), setPenMenu(false));
+    },
     dropId,
     root,
     panes,
@@ -716,6 +726,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
     }
     if (store.layer(key).strokes.length >= LIMITS.strokes) return say('This page cannot take more ink: rub some out, or write on another page.');
     if (s.penMenu) s.setPenMenu(false);
+    if (s.settings) s.setSettings(false);
     const mine = s.box.pens[s.pen];
     const feels = mine.kind === 'pen';
     const stroke: Stroke = { id: itemId(), kind: mine.kind === 'hl' ? 'hl' : 'pen', c: mine.c, w: Math.max(1, mine.w * scaleOf(s, key)), pts: [] };
@@ -867,6 +878,7 @@ const ICON: Record<string, string> = {
   sticky: 'M4 4h16v11l-5 5H4zM15 20v-5h5',
   image: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 18l5-5 4 4 3-3 5 5M9 8.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z',
   pocket: 'M3 8h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 8V5h10v3M3 12h18',
+  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM10.3 3h3.4l.5 2.6 1.9 1.1 2.5-.9 1.7 2.9-2 1.7v2.2l2 1.7-1.7 2.9-2.5-.9-1.9 1.1-.5 2.6h-3.4l-.5-2.6-1.9-1.1-2.5.9-1.7-2.9 2-1.7v-2.2l-2-1.7 1.7-2.9 2.5.9 1.9-1.1z',
   undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
 };
 const Icon = ({ d }: { d: string }) => (
@@ -876,7 +888,8 @@ const Icon = ({ d }: { d: string }) => (
 );
 const PEN_NAME = { pen: 'pen', marker: 'marker', hl: 'highlighter' } as const;
 
-export function ToolTray({ s, onHide }: { s: Scrap; onHide: () => void }) {
+/** `settings`: the notebook's settings, shown over the tray while the gear is on. */
+export function ToolTray({ s, onHide, settings }: { s: Scrap; onHide: () => void; settings: ComponentChildren }) {
   const file = useRef<HTMLInputElement>(null);
   const tool = (t: Tool, label: string) => (
     <button type="button" class={s.tool === t ? 'on' : ''} aria-pressed={s.tool === t} aria-label={label} title={label} onClick={() => s.setTool(t)}>
@@ -895,12 +908,13 @@ export function ToolTray({ s, onHide }: { s: Scrap; onHide: () => void }) {
   };
   return (
     <div class="nb-tray-wrap">
-      {s.tool === 'pen' && (
+      {s.settings && <div class="nb-inks-at">{settings}</div>}
+      {s.tool === 'pen' && !s.settings && (
         <div class="nb-inks-at">
           <InkBar box={s.box} change={s.change} pen={s.pen} menu={s.penMenu} onMenu={s.setPenMenu} />
         </div>
       )}
-      <div class="nb-tray" role="toolbar" aria-label="Write and stick" style={`--buttons: ${s.fingers === null ? 10 : 11}`}>
+      <div class="nb-tray" role="toolbar" aria-label="Write and stick" style={`--buttons: ${s.fingers === null ? 11 : 12}`}>
         {tool('hand', 'Hand: turn pages, move things')}
         {s.box.pens.map((p, i) => {
           const on = s.tool === 'pen' && s.pen === i;
@@ -931,6 +945,9 @@ export function ToolTray({ s, onHide }: { s: Scrap; onHide: () => void }) {
           <Icon d={ICON.undo} />
         </button>
         <span class="nb-sep" />
+        <button type="button" class={s.settings ? 'on' : ''} aria-pressed={s.settings} aria-label="Notebook settings" title="Notebook settings" onClick={() => s.setSettings(!s.settings)}>
+          <Icon d={ICON.gear} />
+        </button>
         <button type="button" aria-label="Hide the controls" title="Hide the controls" onClick={onHide}>
           <Icon d="M6 9l6 6 6-6" />
         </button>
@@ -1073,7 +1090,8 @@ export function useScrapKeys(s: Scrap) {
       if ((e.ctrlKey || e.metaKey) && k === 'z' && !e.shiftKey) {
         s.setSel(null);
         if (!s.store.undo()) say('Nothing to undo');
-      } else if (k === 'escape' && s.pocket) s.setPocket(false);
+      } else if (k === 'escape' && s.settings) s.setSettings(false);
+      else if (k === 'escape' && s.pocket) s.setPocket(false);
       else if (k === 'escape' && s.sel) s.setSel(null);
       else if ((k === 'delete' || k === 'backspace') && s.sel) {
         const { key: pk, id } = s.sel;

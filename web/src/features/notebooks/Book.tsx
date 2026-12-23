@@ -13,7 +13,7 @@
 // be written on, with sticky notes and photos stuck on it (step 4, Scrapbook.tsx). Sections start
 // at a divider page of their colour and have index tabs on the book's edge (Tabs.tsx).
 //
-// A full spread (D97; a drawing, D99) is one page across both sides, with no crease. In the leaves it is two still
+// A full spread (D97; a drawing, D99, unless made for one side, D105) is one page across both sides, with no crease. In the leaves it is two still
 // halves, which turn like any pages; at rest one live page lies over both (`live`), and is the one
 // written, drawn and scrolled on. On a phone it is a page like the others.
 //
@@ -25,12 +25,13 @@ import { api, change, localStorageGet, localStorageSet, post } from '../../core/
 import { useFileTypes, type FileItem } from '../../core/registry';
 import { Loading, useData } from '../../core/ui';
 import { coverStyle } from './Cover';
+import { BookSettings, useSpacing } from './BookSettings';
 import { DRAWING, layerKey } from './layer-model';
 import { NewPageDialog, type NewPageWish } from './NewPage';
 import { Overview } from './Overview';
 import { LayerStore } from './layer-store';
 import { LayerOverlay, LeafLayer, Pocket, ToolTray, useScrap, useScrapKeys, type Pane } from './Scrapbook';
-import { forgetFace, keepRibbon, leaveBook, patternOf, reducedMotion, rememberFace, resumeFace, resumeKey, ribbonFace, ribbonOf, RIBBON_CONTENTS, sameRibbon, takeFlight, type Book, type Section } from './model';
+import { forgetFace, keepRibbon, leaveBook, patternOf, reducedMotion, rememberFace, resumeFace, resumeKey, ribbonFace, ribbonOf, RIBBON_CONTENTS, sameRibbon, spacingVars, takeFlight, type Book, type Section } from './model';
 import { bookFaces, FaceContent, paperOf, type Face } from './Pages';
 import { RollHub, RollsOver, useRolled, type PageCtl } from './Roll';
 import { MoveToSectionDialog, NewSectionDialog, SectionDialog } from './Sections';
@@ -163,8 +164,9 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
   const setBare = (on: boolean) => {
     setBareState(on);
     localStorageSet(BARE_KEY, on ? '1' : '0');
-    if (on) scrap.setPocket(false);
+    if (on) (scrap.setPocket(false), scrap.setSettings(false));
   };
+  const spacing = useSpacing(notebook);
   const hub = useMemo(() => new RollHub(), []);
   hub.putDownAt = scrap.putDownAt;
   const rolled = useRolled(hub);
@@ -218,16 +220,16 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     void store.load();
     const hidden = () => {
       if (document.visibilityState !== 'hidden') return;
-      store.flush(true);
+      void store.flush(true);
       sendRibbon(true);
     };
-    const gone = () => (store.flush(true), sendRibbon(true));
+    const gone = () => (void store.flush(true), sendRibbon(true));
     document.addEventListener('visibilitychange', hidden);
     addEventListener('pagehide', gone);
     return () => {
       document.removeEventListener('visibilitychange', hidden);
       removeEventListener('pagehide', gone);
-      store.flush(true);
+      void store.flush(true);
       sendRibbon(true);
     };
   }, [store]);
@@ -444,7 +446,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     if (closing.current) return;
     leaveFullscreen();
     setView(HOME);
-    store.flush();
+    void store.flush();
     // The ribbon stays where the book was left, not where the closing riffle passes.
     sendRibbon();
     ribbon.current.held = true;
@@ -475,7 +477,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     if (!t) return;
     const follow = () => (t.open ? t.open(face.file) : (location.hash = t.href(face.file).replace(/^#/, '')));
     if (t.external) return void window.open(t.href(face.file), '_blank', 'noopener');
-    store.flush();
+    void store.flush();
     if (reduced()) return follow();
     moving(1500);
     const r = el.getBoundingClientRect();
@@ -486,6 +488,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     const drawn = el.parentElement?.querySelector(`.nb-ll[data-k="${CSS.escape(layerKey(face.file.type, face.file.id))}"] .nb-layer`);
     if (drawn) lift.append(drawn.cloneNode(true));
     Object.assign(lift.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, fontSize: getComputedStyle(el).fontSize });
+    for (const [name, value] of spacingVars(spacing.spacing)) lift.style.setProperty(name, value);
     document.body.append(lift);
     el.classList.add('nb-lifted');
     requestAnimationFrame(() =>
@@ -765,7 +768,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
   const shownFaces = mode.double ? [2 * spread - 2, 2 * spread - 1] : [spread - 1];
   // New page: one tap makes it (no name: the server calls it "Page n") and turns to it.
   const goTo = useRef<string | null>(null);
-  const makePage = async (type: string, where: { section?: string; after?: string; paper?: string } = {}) => {
+  const makePage = async (type: string, where: { section?: string; after?: string; paper?: string; half?: boolean } = {}) => {
     const r = await change(() => post<{ file: FileItem }>(`/notebooks/${notebook.id}/pages`, { type, ...where }));
     if (r?.file) goTo.current = layerKey(r.file.type, r.file.id);
   };
@@ -784,7 +787,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
   };
   const makeWish = (after: string | undefined, w: NewPageWish) => {
     setAllPages(false);
-    void makePage(w.type, { after, paper: w.paper });
+    void makePage(w.type, { after, paper: w.paper, half: w.type === DRAWING && w.half });
   };
   /** The face a section's heading or tab turns to: its divider. */
   const sectionFace = (s: Section) => dividerFace[sections.findIndex((x) => x.id === s.id)] ?? 0;
@@ -927,7 +930,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     ) : null;
 
   return (
-    <div class={`nb-scene ${mode.double ? 'two' : 'one'} ${bare ? 'nb-bare' : ''} ${zoomed ? 'nb-zoomed' : ''} ${askew ? 'nb-askew' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--turn-edge: ${TURN_EDGE}px`}>
+    <div class={`nb-scene ${mode.double ? 'two' : 'one'} ${bare ? 'nb-bare' : ''} ${zoomed ? 'nb-zoomed' : ''} ${askew ? 'nb-askew' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--turn-edge: ${TURN_EDGE}px; ${spacingVars(spacing.spacing).map(([name, value]) => `${name}: ${value}`).join('; ')}`}>
       <div class="nb-stage">
         <div class={`nb-wrap ${mode.double ? 'two' : 'one'} ${foot ? 'nb-foot' : ''}`} ref={wrapEl} style={`--pw: ${mode.pw}px; --ph: ${mode.ph}px; --nb-top: ${mode.top}px; --nb-foot: ${foot}px; --roll-r: ${geo.R}px; --roll-zone: ${geo.zone}px; ${coverStyle(notebook)}`}>
           <div class="nb-book" ref={bookEl} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={swallowClick}>
@@ -981,12 +984,13 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
           ref={allBtn}
           onClick={() => {
             scrap.setPocket(false);
+            scrap.setSettings(false);
             scrap.setSel(null);
             setToc(false);
             setAllPages(true);
           }}
           aria-label="All pages"
-          title="All pages: rearrange, or move to another notebook"
+          title="All pages: rearrange, move to another notebook, or delete"
           aria-haspopup="dialog"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1045,7 +1049,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
       <button type="button" class="nb-turn next nb-glass nb-chrome-ui" {...swipeFrom} onClick={() => turnTo(cur.current + 1)} disabled={spread >= max} aria-label="Next page">
         ›
       </button>
-      {spread > 0 && !bare && <ToolTray s={scrap} onHide={() => setBare(true)} />}
+      {spread > 0 && !bare && <ToolTray s={scrap} onHide={() => setBare(true)} settings={<BookSettings {...spacing} onClose={() => scrap.setSettings(false)} />} />}
       <Pocket s={scrap} />
       {bare && (
         <button type="button" class="nb-show" onClick={() => setBare(false)} aria-label="Show the controls" title="Show the controls">

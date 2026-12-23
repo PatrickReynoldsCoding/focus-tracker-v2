@@ -47,6 +47,12 @@
 .nb-pen-try { display: grid; flex: none; justify-items: center; border-radius: 10px; background: var(--nb-paper); color: var(--c); }
 .nb-inkbar .nb-pen-width { flex: none; width: 100%; height: 40px; margin: 0; accent-color: var(--nb-tray-ink); touch-action: none; }
 
+/* the notebook's settings (BookSettings.tsx), in the same glass */
+.nb-spacing { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; column-gap: 10px; color: inherit; font: 600 14px system-ui, sans-serif; }
+.nb-spacing .nb-np-sheet { grid-row: span 2; }
+.nb-spacing output { font-variant-numeric: tabular-nums; }
+.nb-inkbar .nb-spacing .nb-pen-width { grid-column: 2 / -1; }
+
 /* the wheel */
 .nb-wheel { align-items: center; width: min(280px, calc(100vw - 8px)); }
 .nb-wheel-disc { position: relative; flex: none; width: min(200px, 34vh); aspect-ratio: 1; margin: 6px 0; border-radius: 50%; background: radial-gradient(circle closest-side, hsl(0 0% 100%), hsl(0 0% 100% / 0)), conic-gradient(hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%), hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%)); cursor: crosshair; touch-action: none; }
