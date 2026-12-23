@@ -1202,3 +1202,14 @@ Code: `src/modules/drawings.ts` (table `drawings`), `notebooks.ts` (`PAGE_TYPES`
 - **In Files** it has its own type and chip. It opens in its notebook, at its page. One moved out of its notebook is shown but cannot be drawn on: the pens are the notebook's.
 - **Full spreads made before**: those that were notes with nothing written became drawings, with their ink. One with writing, on Today or linked to something stays a note across both sides, so that nothing written is hidden; so do lists, to-dos and whiteboards.
 - **An app still open from before** that asks for a full spread gets a drawing.
+
+## D100. A drawing turns round with two fingers (owner, 2026-12-22: "allows full spread to be rotated with 2 fingers when you pitch and zoom"; adds to "Zoom" in D97)
+
+Code: web `features/notebooks/view.ts` (`View.r`, `pinch`, `settleView`, `uprightView`), `Book.tsx`, `Scrapbook.tsx` (`boxOf`, `pointOn`: where a finger or the pen is on a turned page). Tests `notebook-view.test.ts`; browser check `notebook-drawing.mjs`.
+
+- **Only a full spread turns**, on any screen. Notes, lists and whiteboards zoom as before.
+- **The view turns, not the drawing**: nothing is saved, so the drawing is upright the next time, on every device.
+- **A small twist (6°) does nothing**, as fingers that only pinch always twist a little. Let go within 5° of upright or a quarter turn, it goes to it; any other angle stays.
+- **The button at the top** says the scale and the angle; a tap on it, or `0`, goes back to upright and life size.
+- **On its side it can be made smaller than life size**, until all of it shows.
+- **Pages turn only upright**: one finger moves a turned drawing about, and ‹ ›, the slider or the arrow keys put it straight first. A drawing longer than the window scrolls only upright. The edge strips that turn pages take ink while it is turned.

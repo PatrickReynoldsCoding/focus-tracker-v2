@@ -6,7 +6,9 @@
 // left open at is kept on the notebook (its `ribbon`, no longer drawn, D97), so on every device:
 // opening the book from its cover riffles to it. ＋ on a page puts a new one after it (NewPage.tsx);
 // ▦ shows every page at once (Overview.tsx). Two fingers, or Ctrl and the wheel, zoom the book
-// (view.ts); zoomed in, a drag pans it, and turns the page at the book's edge. A note, list or
+// (view.ts); zoomed in, a drag pans it, and turns the page at the book's edge. On a full spread the
+// two fingers also turn the book round (D100); pages turn only upright, so going to another page
+// puts it straight. A note, list or
 // to-do is written on in place, and rolls up when it is longer than the page (step 5, Roll.tsx). Any page can
 // be written on, with sticky notes and photos stuck on it (step 4, Scrapbook.tsx). Sections start
 // at a divider page of their colour and have index tabs on the book's edge (Tabs.tsx).
@@ -37,7 +39,7 @@ import { clearOf, layTabs, type TabSlot } from './tabs-model';
 import { TocPopup, tocEntries } from './Toc';
 import { rollGeometry } from './roll-model';
 import { canFullscreen, leaveFullscreen, useFullscreen } from './useFullscreen';
-import { atEdge, clampView, HOME, limits, pinch, settleView, speed, track, turnsPage, zoomAbout, type Frame, type Trail, type View } from './view';
+import { atEdge, clampView, HOME, isHome, limits, pinch, settleView, speed, track, turnsPage, uprightView, zoomAbout, type Frame, type Trail, type View } from './view';
 
 const PERSPECTIVE = 2400;
 /** The controls hidden (a dot brings them back), kept on this device. */
@@ -94,6 +96,8 @@ export function clearOfBar(W: number, H: number, double: boolean, pw: number, ph
   const first = Math.min(ph * 0.025, 1.65 * Math.max(11, pw * 0.041));
   return Math.max(0, Math.ceil(BAR_BOTTOM + BAR_GAP - pageTop - first));
 }
+/** What the zoom button says: the scale, and how far the page is turned. */
+const viewLabel = (v: View) => `${Math.round(v.z * 100)}%${v.r === 0 ? '' : ` ${Math.round(v.r)}°`}`;
 const measure = () => fitBook(innerWidth, innerHeight);
 function useMode(): Mode {
   const [m, setM] = useState(measure);
@@ -268,6 +272,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
   };
   const zOf = (i: number, turned: boolean) => String(turned ? i + 1 : 5000 - i);
   const show = (s: number) => {
+    if (view.current.r !== 0) setView(uprightView(view.current, frame()));
     cur.current = s;
     setSpread(s);
     if (s > 0) {
@@ -409,8 +414,9 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
   }, [leaves.length]);
 
   // Zooming (view.ts): the book is shifted and scaled by hand, as the leaves are.
-  const view = useRef<View>(HOME);
+  const view = scrap.view;
   const [zoomed, setZoomed] = useState(false);
+  const [askew, setAskew] = useState(false);
   const zoomText = useRef<HTMLSpanElement>(null);
   const frame = (): Frame => {
     const w = wrapEl.current!;
@@ -421,14 +427,15 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     view.current = v;
     const w = wrapEl.current;
     if (!w) return;
-    w.style.transform = v.z === 1 ? '' : `translate(${v.x.toFixed(2)}px, ${v.y.toFixed(2)}px) scale(${v.z.toFixed(4)})`;
-    if (v.z !== 1) w.style.transformOrigin = '0 0';
-    if (zoomText.current) zoomText.current.textContent = `${Math.round(v.z * 100)}%`;
-    setZoomed(v.z !== 1);
+    w.style.transform = isHome(v) ? '' : `translate(${v.x.toFixed(2)}px, ${v.y.toFixed(2)}px) rotate(${v.r.toFixed(3)}deg) scale(${v.z.toFixed(4)})`;
+    if (!isHome(v)) w.style.transformOrigin = '0 0';
+    if (zoomText.current) zoomText.current.textContent = viewLabel(v);
+    setZoomed(!isHome(v));
+    setAskew(v.r !== 0);
   };
   // A render may write the book's style anew, and the window's size may have changed.
   useLayoutEffect(() => {
-    if (view.current.z !== 1) setView(clampView(view.current, frame()));
+    if (!isHome(view.current)) setView(clampView(view.current, frame()));
   });
   const zoomBy = (k: number, at: [number, number] = [innerWidth / 2, innerHeight / 2]) => setView(zoomAbout(view.current, view.current.z * k, at, at, frame()));
   const [full, toggleFull] = useFullscreen();
@@ -533,7 +540,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     const zoom = view.current.z;
-    if (d.pan) return setView(clampView({ z: zoom, x: d.pan.x + dx, y: d.pan.y + dy }, frame()));
+    if (d.pan) return setView(clampView({ ...d.pan, x: d.pan.x + dx, y: d.pan.y + dy }, frame()));
     if (d.scroll) {
       // Scrolling a long page: the paper follows the finger, and is let go with its speed.
       const now = performance.now();
@@ -545,13 +552,13 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
       return;
     }
     if (!d.moving) {
-      if (zoom > 1) {
-        // Zoomed in: a drag pans, but at the book's edge it does what it does at life size.
+      if (!isHome(view.current)) {
+        // Zoomed in or turned: a drag pans, but at the book's edge it does what it does at life size.
         if (Math.hypot(dx, dy) < START) return;
         const f = frame();
         const y = limits(zoom, f).y;
         const sideways = Math.abs(dx) > Math.abs(dy);
-        const stuck = sideways ? atEdge(view.current, f, dx) : !!d.roll?.long() && (dy < 0 ? view.current.y <= y[0] + 1 : view.current.y >= y[1] - 1);
+        const stuck = sideways ? atEdge(view.current, f, dx) : view.current.r === 0 && !!d.roll?.long() && (dy < 0 ? view.current.y <= y[0] + 1 : view.current.y >= y[1] - 1);
         if (!stuck) {
           d.pan = { ...view.current, x: view.current.x - dx, y: view.current.y - dy };
           bookEl.current?.setPointerCapture(e.pointerId);
@@ -622,6 +629,8 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
       if (d.ui || e.type !== 'pointerup' || performance.now() - d.t > 600) return;
       // A tap that put down a selected sticky note or photo does nothing more.
       if (performance.now() - scrap.putDownAt.current < 700) return;
+      // The edges and corners that turn the page are not where they look while the page is turned.
+      if (view.current.r !== 0) return;
       if (d.face && d.slot?.kind === 'page') {
         const r = d.face.getBoundingClientRect();
         const live = d.face.classList.contains('nb-live');
@@ -675,11 +684,11 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
       pinchFrom.current = view.current;
       sceneEl.current?.classList.add('nb-zooming');
     },
-    pinch: (a, b) => setView(pinch(pinchFrom.current, a, b, frame())),
+    pinch: (a, b) => setView(pinch(pinchFrom.current, a, b, frame(), panes.some((p) => p.spread))),
     pinchEnd: () => {
       sceneEl.current?.classList.remove('nb-zooming');
       dragEnded.current = performance.now();
-      setView(settleView(view.current));
+      setView(settleView(view.current, frame()));
     },
   };
 
@@ -702,7 +711,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
       // A pinch on a touchpad comes as the wheel with Ctrl.
       if (e.ctrlKey) return zoomBy(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * px)) * 0.01), [e.clientX, e.clientY]);
       const v = view.current;
-      if (v.z !== 1) return setView(clampView({ z: v.z, x: v.x - e.deltaX * px, y: v.y - e.deltaY * px }, frame()));
+      if (!isHome(v)) return setView(clampView({ ...v, x: v.x - e.deltaX * px, y: v.y - e.deltaY * px }, frame()));
       // Up and down over a long page scrolls its paper.
       if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
         const roll = rollAt(e.clientX, e.clientY);
@@ -918,7 +927,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     ) : null;
 
   return (
-    <div class={`nb-scene ${mode.double ? 'two' : 'one'} ${bare ? 'nb-bare' : ''} ${zoomed ? 'nb-zoomed' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--turn-edge: ${TURN_EDGE}px`}>
+    <div class={`nb-scene ${mode.double ? 'two' : 'one'} ${bare ? 'nb-bare' : ''} ${zoomed ? 'nb-zoomed' : ''} ${askew ? 'nb-askew' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--turn-edge: ${TURN_EDGE}px`}>
       <div class="nb-stage">
         <div class={`nb-wrap ${mode.double ? 'two' : 'one'} ${foot ? 'nb-foot' : ''}`} ref={wrapEl} style={`--pw: ${mode.pw}px; --ph: ${mode.ph}px; --nb-top: ${mode.top}px; --nb-foot: ${foot}px; --roll-r: ${geo.R}px; --roll-zone: ${geo.zone}px; ${coverStyle(notebook)}`}>
           <div class="nb-book" ref={bookEl} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={swallowClick}>
@@ -1026,8 +1035,8 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
         />
       )}
       {zoomed && (
-        <button type="button" class="nb-zoom nb-glass" onClick={() => setView(HOME)} aria-label="Back to life size" title="Back to life size (0)">
-          <span ref={zoomText}>{Math.round(view.current.z * 100)}%</span> ×
+        <button type="button" class="nb-zoom nb-glass" onClick={() => setView(HOME)} aria-label={askew ? 'Back to upright and life size' : 'Back to life size'} title={askew ? 'Back to upright and life size (0)' : 'Back to life size (0)'}>
+          <span ref={zoomText}>{viewLabel(view.current)}</span> ×
         </button>
       )}
       <button type="button" class="nb-turn prev nb-glass nb-chrome-ui" {...swipeFrom} onClick={() => turnTo(cur.current - 1)} disabled={spread <= 1} aria-label="Previous page">

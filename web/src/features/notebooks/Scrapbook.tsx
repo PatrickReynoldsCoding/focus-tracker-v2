@@ -13,7 +13,7 @@
 // - A stylus draws lines as wide as it presses, and once it has drawn, fingers do not (palm.ts):
 //   a finger then turns, scrolls and pans the pages as with the hand (D97).
 // - Two fingers on a photo or a sticky note move, pinch and twist it, whatever the tool; anywhere
-//   else on the book they zoom it (view.ts, D97).
+//   else on the book they zoom it, and turn a full spread round (view.ts, D97, D100).
 // - Across the gutter (two pages side by side): a thing belongs to the page its centre is over,
 //   and goes over to the facing page (in the same change) when its centre does; it may hang over
 //   the gutter. A stroke drawn across the gutter is split there, one stroke a page, in one change
@@ -61,6 +61,7 @@ import { Palm } from './palm';
 import { inkCss } from './pens';
 import { usePens } from './usePens';
 import { shrinkImage } from './shrink';
+import { HOME, turned, type View } from './view';
 import './scrapbook.css';
 
 export type Tool = 'hand' | 'pen' | 'eraser';
@@ -106,6 +107,7 @@ export function useScrap(store: LayerStore) {
   const panes = useRef<Pane[]>([]);
   const putDownAt = useRef(0);
   const paper = useRef<PaperHands | null>(null);
+  const view = useRef<View>(HOME);
   return {
     store,
     tool,
@@ -125,6 +127,8 @@ export function useScrap(store: LayerStore) {
       setEditing(null);
     },
     paper,
+    /** How the book is zoomed and turned (Book.tsx changes it). */
+    view,
     sel,
     setSel,
     editing,
@@ -153,16 +157,33 @@ export type Scrap = ReturnType<typeof useScrap>;
 
 /** Half on a full spread, whose units are twice as big. */
 const scaleOf = (s: Scrap, key: string) => unitScale(s.panes.current.find((p) => p.key === key)?.spread);
-const boxOf = (el: HTMLElement) => el.getBoundingClientRect();
+type PaneBox = { left: number; top: number; width: number; height: number };
+/** An open page on screen, as it would lie were the book not turned: turned back about its middle. */
+function boxOf(s: Scrap, el: HTMLElement): PaneBox {
+  const around = el.getBoundingClientRect();
+  const { r, z } = s.view.current;
+  if (r === 0) return around;
+  const [width, height] = [el.offsetWidth * z, el.offsetHeight * z];
+  return { left: around.left + (around.width - width) / 2, top: around.top + (around.height - height) / 2, width, height };
+}
+/** A point on screen, turned back with that page. */
+function pointOn(s: Scrap, box: PaneBox, x: number, y: number): [number, number] {
+  const middle = [box.left + box.width / 2, box.top + box.height / 2];
+  const [dx, dy] = turned([x - middle[0], y - middle[1]], -s.view.current.r);
+  return [middle[0] + dx, middle[1] + dy];
+}
 const unitsAt = (s: Scrap, key: string, x: number, y: number): Pt | null => {
   const el = s.paneEl(key);
-  return el ? toUnits(x, y, boxOf(el), s.store.scrollOf(key)) : null;
+  if (!el) return null;
+  const box = boxOf(s, el);
+  return toUnits(...pointOn(s, box, x, y), box, s.store.scrollOf(key));
 };
 /** The open page (with a layer) under a point on screen. */
 function paneAt(s: Scrap, x: number, y: number): string | null {
   for (const el of s.root.current?.querySelectorAll<HTMLElement>('.nb-pane[data-key]') ?? []) {
-    const r = boxOf(el);
-    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return el.dataset.key!;
+    const box = boxOf(s, el);
+    const [px, py] = pointOn(s, box, x, y);
+    if (px >= box.left && px <= box.left + box.width && py >= box.top && py <= box.top + box.height) return el.dataset.key!;
   }
   return null;
 }
@@ -177,7 +198,7 @@ function middleOf(s: Scrap, key: string): Pt {
   const el = s.paneEl(key);
   const sy = s.store.scrollOf(key);
   if (!el) return [500, 600 + sy];
-  const r = boxOf(el);
+  const r = boxOf(s, el);
   return [500, sy + (r.height / r.width) * 500];
 }
 
@@ -292,7 +313,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
     const pane = s.paneEl(key);
     const el = pane?.querySelector<HTMLElement>(`[data-id="${it.id}"]`);
     if (!pane || !el || !el.offsetWidth) return;
-    const box = boxOf(pane);
+    const box = boxOf(s, pane);
     const top = s.store.scrollOf(key);
     const h = (el.offsetHeight / el.offsetWidth) * it.w;
     Object.assign(it, tuckIn(it, h, sideOf(key), !!facingOf(key), { top, bottom: top + (box.height / box.width) * UNITS }));
@@ -887,7 +908,7 @@ export function Pocket({ s }: { s: Scrap }) {
     e.preventDefault();
     const from = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const pane = s.root.current?.querySelector<HTMLElement>('.nb-pane[data-key]');
-    const pw = pane ? boxOf(pane).width : 300;
+    const pw = pane ? boxOf(s, pane).width : 300;
     const sticky = 'color' in what;
     const g = document.createElement('div');
     g.className = `nb-ghost ${sticky ? 'peel' : ''}`;

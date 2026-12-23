@@ -65,6 +65,8 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 .nb-draw.eraser { cursor: cell; }
 .nb-over.two .nb-pane.full { left: 0; width: 100%; }
 .nb-pane.full .nb-draw { left: var(--turn-edge, 40px); }
+/* while a full spread is turned round its edges turn no page, so all of it takes ink (D100) */
+.nb-askew .nb-pane .nb-draw { left: 0; right: 0; }
 
 /* a selected thing: dashed ring, round turn-and-resize handle, ×, and a sticky note's colours */
 .nb-chrome { top: calc((var(--y) - var(--sy, 0)) * 0.1cqw); pointer-events: none; }

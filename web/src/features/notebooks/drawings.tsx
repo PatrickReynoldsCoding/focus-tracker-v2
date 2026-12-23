@@ -7,7 +7,7 @@ import { FileGlyph, Loading, replaceRoute, useData } from '../../core/ui';
 import { DRAWING, layerKey, normalize } from './layer-model';
 import { LayerView } from './Layer';
 import { LayerStore } from './layer-store';
-import { FLAG, keepRibbon } from './model';
+import { FLAG, forgetFace, keepRibbon } from './model';
 
 type Drawing = { id: string; name: string };
 
@@ -39,6 +39,7 @@ function DrawingPage({ id }: { id: string }) {
       .then(({ notebooks: [notebook] }) => {
         if (!live) return;
         if (!notebook) return setInNoNotebook(true);
+        forgetFace(notebook.id); // or it would open at the page it was last left at
         keepRibbon(notebook.id, layerKey(DRAWING, id));
         replaceRoute(`/nb/${notebook.id}`);
       })
