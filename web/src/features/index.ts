@@ -41,3 +41,4 @@ import './habits/ProjectHabits';
 import './focus-queue';
 import './panel-gallery';
 import './notebooks';
+import './storage';

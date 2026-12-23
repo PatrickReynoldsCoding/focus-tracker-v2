@@ -37,6 +37,7 @@ import { resourcesModule } from './resources';
 import { sessionsModule } from './sessions';
 import { settingScopeModule } from './setting-scope';
 import { stickiesModule } from './stickies';
+import { storageModule } from './storage';
 import { subtasksModule } from './subtasks';
 import { relationsModule } from './relations';
 import { swiftbarModule } from './swiftbar';
@@ -98,5 +99,6 @@ export const MODULES: Module[] = [
   widgetsModule,
   swiftbarModule,
   settingScopeModule,
+  storageModule,
   systemModule,
 ];
