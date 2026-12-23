@@ -68,6 +68,7 @@ Updated 2026-11-22. Phases from the spec (`SPEC.md` §7).
 | Pinned files | v0.97.0: Pin in a file's menu; a Pinned section first in Files and in the file's folder (D101, migration 0042). |
 | Notebooks, blank drawings | v0.97.1: a drawing's page no longer shows its name (D102). |
 | 9 Stretch | Parked: **export all data** button (wanted later), Work-mode PRs tab, fitness view. |
+| Owner's item, 23 Dec (storage) | v0.98.0: a line under Settings' sections says how much storage the tracker takes; a click shows it by profile, by kind and the biggest files and projects (D103). |
 
 ## To do next
 

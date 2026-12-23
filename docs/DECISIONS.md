@@ -1231,3 +1231,13 @@ Code: web `features/notebooks/Roll.tsx`, `Overview.tsx`. Browser check `notebook
 
 - **On the page**: the paper, the ink and the ＋. Its small sheet in All pages has no name on it either.
 - **The name is kept** and still shows where a drawing is picked from a list: Contents, under its sheet in All pages, and Files.
+
+## D103. How much storage the tracker takes (owner, 2026-12-23: "add a text at the bottom of the settings sidebar that shows how much storage the app is taking up. clicking it shows a breakdown of profiles and insights of what elements take up what storage")
+
+Code: `src/modules/storage.ts`, web `features/storage/`. Browser check `storage.mjs`.
+
+- **The line** ("3.4 MB of storage used") is under the sections of Settings: the side bar on a computer, the list on a phone. It is the size of the whole database, every profile together, which D1 gives with any answer, so it reads no rows.
+- **The pop-out**: the size against the 500 MB of Cloudflare's free plan, what this device keeps for use offline, each profile, each kind of thing, and the biggest files and projects. A tap on a profile shows only what is in it.
+- **How it is measured**: D1 gives no size per table, so the breakdown adds up the bytes of every value. The rest of the database is shown as "Database upkeep" (indexes and free space), so the parts add up to the total. It reads every row once (about 1,700 on 2026-12-23), only when the pop-out is opened.
+- **A file's size** is its text, cards, ink and drawing together. A deleted profile is counted until it is gone for good.
+- It shows; it deletes nothing.

@@ -370,6 +370,7 @@ export function Settings({ section }: { section?: string }) {
               </ul>
             )}
             {query && sections.every((s) => !shown(s.id)) && <p class="muted small">Nothing matches “{query}”.</p>}
+            <Panels place="settings-nav" props={{}} />
           </nav>
         )}
         <div class="settings-sections" ref={body}>

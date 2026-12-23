@@ -1,0 +1,22 @@
+/* Storage (D103): the line under Settings' sections, and its pop-out: one hue, every bar with its number beside it. */
+.storage-line { align-self: flex-start; border: 0; padding: 4px 12px; min-height: 44px; color: var(--muted); font-size: 0.85rem; text-align: left; }
+.storage-line:hover { color: var(--fg); text-decoration: underline; }
+.storage { display: flex; flex-direction: column; gap: 18px; }
+.storage p { margin: 0; }
+.storage h3 { margin: 0 0 4px; font-size: 1rem; }
+.storage h3 + p { margin-bottom: 6px; }
+.st-total { font-size: 1.05rem; }
+.st-total strong { font-size: 1.7rem; }
+.storage .st-bar { display: block; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.storage .st-bar > span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.storage > div > .st-bar { margin: 6px 0; }
+/* The dialog sits inside .settings-nav, whose lists are chips. */
+.storage ul.st-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; flex-wrap: nowrap; gap: 0; }
+.storage .st-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; padding: 8px 0; }
+.storage .st-row .st-bar { grid-column: 1 / -1; }
+.storage .st-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.storage .st-size { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.storage button.st-pick { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--fg); text-align: left; font: inherit; }
+.storage button.st-pick:hover { background: var(--surface-2); }
+.storage button.st-pick[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); }
+.storage button.st-pick[aria-pressed='true'] .st-bar { background: var(--surface); }

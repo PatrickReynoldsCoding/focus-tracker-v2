@@ -306,6 +306,8 @@ export function registerPanel(place: 'card-tile', p: PanelDef<CardTileProps>): v
 export function registerPanel(place: 'card-under', p: PanelDef<CardTileProps>): void;
 export function registerPanel(place: 'focus' | 'focus-head', p: PanelDef<FocusBarProps>): void;
 export function registerPanel(place: 'settings', p: PanelDef<SettingsSectionProps>): void;
+/** Under the list of sections in Settings (the side bar on a computer, the list on a phone). */
+export function registerPanel(place: 'settings-nav', p: PanelDef<SettingsSectionProps>): void;
 export function registerPanel(place: 'habits', p: PanelDef<HabitsSectionProps>): void;
 export function registerPanel(place: string, p: PanelDef<any>): void;
 export function registerPanel(place: string, p: PanelDef<any>) {
