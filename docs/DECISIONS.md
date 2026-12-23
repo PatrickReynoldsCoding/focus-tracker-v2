@@ -1192,3 +1192,13 @@ Code: `src/core/habit-groups.ts` (`inHabitOrder`, `moveGroup`), `src/modules/cat
 - **In the app**: hold a category's heading (right click on a computer) for Move to the top, Move up, Move down (flag `item-menus`). It moves past the next group on screen, so a category with nothing today is never a move that shows nothing. Works offline; one undo.
 - **On the widget**: ⚙ → Category order, with ▲ ▼, shown while habits are grouped by category or both. Save sends it; when the server cannot be reached the screen stays open and says so.
 - A category that was never placed (a new one) comes after the placed ones. No category stays last.
+
+## D99. Drawings: a notebook's full spread is a file type of its own (owner, 2026-12-22: "full spread should not be a note but a new file type called drawing. It shouldnt have: page number, tap to write, file type in top right, arrow in top right to go to file type"; changes "A full spread" in D97)
+
+Code: `src/modules/drawings.ts` (table `drawings`), `notebooks.ts` (`PAGE_TYPES`, `lookOf`, `pageName`), web `features/notebooks/drawings.tsx` (file type, `#/drawing/<id>`), `kinds.tsx`, `Roll.tsx` (draws it without the four things). Migration 0041. Tests `drawings.test.ts`; browser check `notebook-drawing.mjs`.
+
+- **A drawing is always a full spread, and nothing else can be made one**: New page has a kind Drawing in place of the Size choice. Its paper is the one chosen, plain when none is.
+- **On the page**: its name, the ＋ and the ink. No type, page number, "Tap to write" or ↗, and a tap with the hand does nothing. It is named "Drawing 1", not "Page 7", so that its name is not a page number either.
+- **In Files** it has its own type and chip. It opens in its notebook, at its page. One moved out of its notebook is shown but cannot be drawn on: the pens are the notebook's.
+- **Full spreads made before**: those that were notes with nothing written became drawings, with their ink. One with writing, on Today or linked to something stays a note across both sides, so that nothing written is hidden; so do lists, to-dos and whiteboards.
+- **An app still open from before** that asks for a full spread gets a drawing.

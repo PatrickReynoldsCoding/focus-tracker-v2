@@ -392,8 +392,9 @@ html[data-theme='eink'] .nb-toc-pop { animation: none; }
 .nb-np-paper { display: grid; justify-items: center; gap: 6px; min-height: 44px; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font-size: 0.85rem; }
 .nb-np-paper.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
 .nb-np-sheet { width: 100%; max-width: 72px; aspect-ratio: 1 / 1.2; border: 1px solid var(--nb-edge-line); border-radius: 2px; background-color: var(--nb-paper); font-size: 6px; }
-.nb-np-size { width: 34px; height: 42px; border: 1px solid var(--nb-edge-line); border-radius: 2px; background: var(--nb-paper); }
-.nb-np-size.both { width: 68px; }
+.nb-np-hint { margin: 8px 0 0; }
+/* a drawing outside any notebook, on its own page */
+.nb-loose-drawing { position: relative; aspect-ratio: 2 / 1.25; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--nb-paper); }
 html[data-theme='eink'] .nb-np-paper.on { outline: 3px solid #000; }
 
 /* a page lifted into its file's own page */

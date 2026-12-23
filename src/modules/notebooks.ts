@@ -4,11 +4,11 @@
 // the cover (colour, material), the stack and the page order. A notebook holds files, never folders.
 // Stacks (notebook_stacks) are named groups of notebooks. A project's shelf shows its own notebooks
 // and the others put on it (notebook_shelves). Every change goes through the store: one undo step.
-// A notebook's pages are notes, lists, to-dos and whiteboards; links cannot go in one, and a link
+// A notebook's pages are notes, lists, to-dos, whiteboards and drawings (D99); links cannot go in one, and a link
 // put in before that rule is left alone but is not a page. What is drawn on a page is in
 // page-layers.ts. Sections (optional groups of pages, each starting at a divider) are kept in the
 // meta too: `sections` and a "section:<id>" marker in the order where each divider lies. So is how a
-// page looks (`looks`: its paper, or that it is a full spread).
+// page looks (`looks`: its paper; `spread` for a full spread made before drawings, D99).
 
 import { z } from 'zod';
 import type { Ctx } from '../core/ctx';
@@ -16,6 +16,7 @@ import type { Entity, Row } from '../core/entity';
 import { bad, notFound } from '../core/errors';
 import { requireFeature } from '../core/features';
 import { entity, type Module } from '../core/registry';
+import type { FileItem } from '../core/files';
 import { newId } from '../core/ids';
 import { create, get, getRaw, list, remove, update } from '../core/store';
 import { fileCounts, foldersEntity, listFiles, moveFiles, projectFolder } from './files';
@@ -27,9 +28,13 @@ export const COVER_COLORS = ['green', 'red', 'blue', 'teal', 'mustard', 'plum', 
 export const MATERIALS = ['cloth', 'leather', 'kraft'] as const;
 const MAX_ORDER = 2000;
 /** The types of file a notebook's pages are (src/core/files.ts). */
-export const PAGE_TYPES = ['note', 'list', 'todo', 'whiteboard'] as const;
+export const PAGE_TYPES = ['note', 'list', 'todo', 'whiteboard', 'drawing'] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
-const NO_LINKS = 'A notebook holds notes, lists, to-dos and whiteboards, not links';
+const NO_LINKS = 'A notebook holds notes, lists, to-dos, whiteboards and drawings, not links';
+/** The table of a page type that has one of its own; the others are kinds of `lists`. */
+const OWN_TABLE: Partial<Record<string, string>> = { whiteboard: 'whiteboards', drawing: 'drawings' };
+/** A drawing is always a full spread, and plain when no paper is chosen. */
+const DRAWING_PAPER = 'plain';
 
 /** A section of a notebook: a named, coloured group of pages that starts at a divider. Kept in the
  *  notebook's meta; where its divider lies is a marker "section:<id>" in the page order. */
@@ -37,16 +42,16 @@ export type Section = { id: string; name: string; color: string };
 /** The paper a page is written on. The first is the default and is not stored. */
 export const PAPERS = ['lined', 'grid', 'dots', 'plain'] as const;
 /** How a page looks, when not the usual: its paper, and `spread` for one big page across both sides
- *  of the open book. */
+ *  of the open book (kept only on pages made before drawings, which always are one). */
 export type Look = { paper?: Exclude<(typeof PAPERS)[number], 'lined'>; spread?: true };
 export type NotebookMeta = { color: string; material: string; stack_id?: string | null; order?: string[]; ribbon?: string | null; sections?: Section[]; looks?: Record<string, Look> };
-const PAGE_KEY_RE = /^(note|list|todo|whiteboard):[A-Za-z0-9_-]{1,64}$/;
+const PAGE_KEY_RE = /^(note|list|todo|whiteboard|drawing):[A-Za-z0-9_-]{1,64}$/;
 
 /** The bookmark ribbon: the page a notebook was last left open at ("<type>:<id>" of a page,
  *  "section:<id>" of a divider, or "contents"). Kept in the notebook's meta, set by the web app when
  *  the book is left. */
 export const RIBBON_CONTENTS = 'contents';
-const RIBBON_RE = /^(contents|(note|list|todo|whiteboard|section):[A-Za-z0-9_-]{1,64})$/;
+const RIBBON_RE = /^(contents|(note|list|todo|whiteboard|drawing|section):[A-Za-z0-9_-]{1,64})$/;
 
 export const MAX_SECTIONS = 40;
 const SECTION_NAME_MAX = 60;
@@ -247,10 +252,7 @@ export async function readNotebooks(ctx: Ctx) {
  *  one day be in more than one; today it is none or one (a notebook is the file's folder). One query. */
 export async function notebooksOf(ctx: Ctx, type: string, id: string): Promise<{ id: string; name: string; color: string }[]> {
   if (!(PAGE_TYPES as readonly string[]).includes(type)) return [];
-  const sql =
-    type === 'whiteboard'
-      ? 'SELECT f.id, f.name, f.meta FROM whiteboards x JOIN folders f ON f.id = x.folder_id AND f.mode = x.mode WHERE x.mode = ? AND x.id = ? AND f.kind = ?'
-      : 'SELECT f.id, f.name, f.meta FROM lists x JOIN folders f ON f.id = x.folder_id AND f.mode = x.mode WHERE x.mode = ? AND x.id = ? AND f.kind = ?';
+  const sql = `SELECT f.id, f.name, f.meta FROM ${OWN_TABLE[type] ?? 'lists'} x JOIN folders f ON f.id = x.folder_id AND f.mode = x.mode WHERE x.mode = ? AND x.id = ? AND f.kind = ?`;
   const rows = (await ctx.db.prepare(sql).bind(ctx.mode, id, NOTEBOOK).all<{ id: string; name: string; meta: string | null }>()).results;
   return rows.map((r) => ({ id: r.id, name: r.name, color: cleanMeta(parseMeta(r.meta)).color }));
 }
@@ -258,6 +260,9 @@ export async function notebooksOf(ctx: Ctx, type: string, id: string): Promise<{
 /** A section as read: in book order, `first` the index in `pages` of its first page (where its
  *  divider lies: the number of pages before it) and `count` how many pages it has. */
 export type BookSection = Section & { first: number; count: number };
+
+/** A page's look as it is read: a drawing is always a full spread. */
+const lookOf = (type: string, look: Look | undefined): Look => (type === 'drawing' ? { ...look, spread: true } : { ...look });
 
 /** A notebook and its pages (its files) in the notebook's order; files not in the order come last,
  *  oldest first (so in the last section). Its sections in book order: a page belongs to the section
@@ -273,7 +278,7 @@ export async function readNotebook(ctx: Ctx, id: string) {
   const pages = files
     .filter((f) => isPageType(f.type))
     .sort((a, b) => pos(a) - pos(b) || a.created.localeCompare(b.created))
-    .map((f) => ({ ...f, ...looks[`${f.type}:${f.id}`] }));
+    .map((f) => ({ ...f, ...lookOf(f.type, looks[`${f.type}:${f.id}`]) }));
   const marks = notebook.sections.map((s) => ({ s, at: at.get(marker(s.id)) ?? Infinity })).sort((a, b) => a.at - b.at);
   let p = 0;
   const sections: BookSection[] = marks.map(({ s, at: m }) => {
@@ -356,7 +361,7 @@ export async function createNotebook(ctx: Ctx, input: z.infer<typeof createInput
   return (await readNotebooks(ctx)).notebooks.find((n) => n.id === made.id) ?? null;
 }
 
-/** A ribbon must be "contents", a page of this notebook (a note, list, to-do or whiteboard in it) or one of its dividers. One query. */
+/** A ribbon must be "contents", a page of this notebook (a note, list, to-do, whiteboard or drawing in it) or one of its dividers. One query. */
 async function checkRibbon(ctx: Ctx, notebookId: string, sections: Section[], ribbon: string | null) {
   if (ribbon === null || ribbon === RIBBON_CONTENTS) return;
   if (!RIBBON_RE.test(ribbon)) throw bad(`ribbon must be "contents" or a page as "<type>:<id>" (type: ${PAGE_TYPES.join(", ")}), or a divider as "section:<id>"`);
@@ -367,9 +372,10 @@ async function checkRibbon(ctx: Ctx, notebookId: string, sections: Section[], ri
     if (!sections.some((s) => s.id === fileId)) throw bad(`ribbon: “${ribbon}” is not a section of this notebook`);
     return;
   }
+  const own = OWN_TABLE[type];
   const there =
-    type === 'whiteboard'
-      ? await ctx.db.prepare('SELECT 1 AS x FROM whiteboards WHERE mode = ? AND id = ? AND folder_id = ?').bind(ctx.mode, fileId, notebookId).first()
+    own
+      ? await ctx.db.prepare(`SELECT 1 AS x FROM ${own} WHERE mode = ? AND id = ? AND folder_id = ?`).bind(ctx.mode, fileId, notebookId).first()
       : await ctx.db.prepare('SELECT 1 AS x FROM lists WHERE mode = ? AND id = ? AND folder_id = ? AND kind = ?').bind(ctx.mode, fileId, notebookId, type).first();
   if (!there) throw bad(`ribbon: “${ribbon}” is not a page of this notebook`);
 }
@@ -426,24 +432,30 @@ async function keepSections(ctx: Ctx, id: string, order: string[]): Promise<stri
   return [...groups.get(null)!, ...sections.flatMap((s) => [marker(s.id), ...groups.get(s.id)!])];
 }
 
-/** The name a new page gets: "Page <n>", n one more than the pages there are (or the first free number after). */
-function pageName(names: Set<string>, count: number): string {
-  let n = count + 1;
-  while (names.has(`Page ${n}`)) n++;
-  return `Page ${n}`;
+/** The name a new page gets: "Page <n>", n one more than the pages there are (or the first free number
+ *  after); a drawing, which shows no page number, "Drawing <n>", counting the drawings. */
+function pageName(type: PageType, pages: { type: string; name: string }[]): string {
+  const word = type === 'drawing' ? 'Drawing' : 'Page';
+  const names = new Set(pages.map((p) => p.name));
+  let n = (type === 'drawing' ? pages.filter((p) => p.type === type) : pages).length + 1;
+  while (names.has(`${word} ${n}`)) n++;
+  return `${word} ${n}`;
 }
 
+/** What the Files listing says of a new, empty page of each type. */
+const NEW_PAGE_EXTRAS: Record<PageType, Partial<FileItem>> = { note: { preview: '' }, list: { count: 0 }, todo: { count: 0 }, whiteboard: { thumbnail: false }, drawing: {} };
+
 const newPageInput = z.object({
-  type: z.enum(PAGE_TYPES).describe('note, list, todo or whiteboard'),
+  type: z.enum(PAGE_TYPES).describe('note, list, todo, whiteboard or drawing (a full spread to draw on)'),
   after: z.string().nullable().optional().describe('Put it after this page ("<type>:<id>") or divider ("section:<id>"), or "contents" = first; none = last'),
   section: z.string().nullable().optional().describe('Put it last in this section (its id; null = last of the pages before the first section). Ignored with `after`.'),
   id: z.string().optional().describe('An id for the new file (made by the client, for offline)'),
-  paper: z.enum(PAPERS).optional().describe('Its paper (none = lined)'),
-  spread: z.boolean().optional().describe('A full spread: one big page across both sides of the open book'),
+  paper: z.enum(PAPERS).optional().describe('Its paper (none = lined; a drawing: plain)'),
+  spread: z.boolean().optional().describe('An app still open from before drawings asks for a full spread this way: it gets a drawing'),
 });
 
 /**
- * A new page in a notebook: a note, list, to-do or whiteboard named "Page <n>" (a file needs a name;
+ * A new page in a notebook: a note, list, to-do, whiteboard or drawing named by pageName (a file needs a name;
  * the owner can rename it), put after `after` or last in the page order. One undo step.
  */
 export async function addPage(ctx: Ctx, notebookId: string, input: z.infer<typeof newPageInput>) {
@@ -458,18 +470,19 @@ export async function addPage(ctx: Ctx, notebookId: string, input: z.infer<typeo
     if (i < 0 && input.after !== RIBBON_CONTENTS) throw bad(`after: “${input.after}” is not a page of this notebook`);
     at = i + 1;
   } else if (input.section !== undefined) at = sectionEnd(order, sections, input.section);
-  const name = pageName(new Set(pages.map((p) => p.name)), pages.length);
+  const type = input.spread ? 'drawing' : input.type;
+  const name = pageName(type, pages);
   const row: Record<string, unknown> = { name, folder_id: notebookId };
   if (input.id) row.id = input.id;
-  const made =
-    input.type === 'whiteboard' ? await create(ctx, entity('whiteboards'), row) : await create(ctx, entity('lists'), { ...row, kind: input.type });
-  const key = `${input.type}:${made.id}`;
+  const own = OWN_TABLE[type];
+  const made = own ? await create(ctx, entity(own), row) : await create(ctx, entity('lists'), { ...row, kind: type });
+  const key = `${type}:${made.id}`;
   order.splice(at, 0, key);
   const before = parseMeta(nb.meta);
-  const meta = cleanMeta({ ...before, order, looks: { ...before.looks, [key]: { paper: input.paper, spread: input.spread } as Look } });
+  const meta = cleanMeta({ ...before, order, looks: { ...before.looks, [key]: { paper: input.paper ?? (type === 'drawing' ? DRAWING_PAPER : undefined) } as Look } });
   await update(ctx, foldersEntity, notebookId, { meta });
   const file = {
-    type: input.type,
+    type,
     id: made.id,
     name: String(made.name),
     folder_id: notebookId,
@@ -477,8 +490,8 @@ export async function addPage(ctx: Ctx, notebookId: string, input: z.infer<typeo
     show_today: false,
     created: String(made.created),
     updated_at: String(made.updated_at),
-    ...meta.looks?.[key],
-    ...(input.type === 'whiteboard' ? { thumbnail: false } : input.type === 'note' ? { preview: '' } : { count: 0 }),
+    ...lookOf(type, meta.looks?.[key]),
+    ...NEW_PAGE_EXTRAS[type],
   };
   return { file, order };
 }
@@ -658,7 +671,7 @@ async function beforeWrite(ctx: Ctx, e: Entity, data: Record<string, unknown>, b
   const parent = 'parent_id' in data ? (data.parent_id as string | null) : null;
   if (parent && (!before || parent !== before.parent_id)) {
     const p = await getRaw(ctx, foldersEntity, parent);
-    if (p?.kind === NOTEBOOK) throw bad(`“${p.name}” is a notebook: it holds notes, lists and whiteboards, not folders`);
+    if (p?.kind === NOTEBOOK) throw bad(`“${p.name}” is a notebook: it holds notes, lists, whiteboards and drawings, not folders`);
   }
   if (before && 'kind' in data && kind === NOTEBOOK && before.kind !== NOTEBOOK) {
     const inside = await list(ctx, foldersEntity, { where: { parent_id: before.id }, limit: 1 });
@@ -678,13 +691,13 @@ async function refuseLinks(ctx: Ctx, data: Record<string, unknown>, before: Row 
 
 export const notebooksModule: Module = {
   id: 'notebooks',
-  description: 'Notebooks: folders of notes, lists and whiteboards shown as skeuomorphic notebooks, in stacks and on project shelves.',
+  description: 'Notebooks: folders of notes, lists, whiteboards and drawings shown as skeuomorphic notebooks, in stacks and on project shelves.',
   entities: [stacksEntity, shelvesEntity],
   features: [
     {
       id: NOTEBOOKS_FLAG,
       label: 'Notebooks',
-      description: 'Notebooks hold notes, lists and whiteboards as pages you turn. A Notebooks view on Files, a shelf on project pages, and stacks. Off: a notebook is shown as a plain folder.',
+      description: 'Notebooks hold notes, lists, whiteboards and drawings as pages you turn. A Notebooks view on Files, a shelf on project pages, and stacks. Off: a notebook is shown as a plain folder.',
       default: true,
     },
   ],
@@ -780,7 +793,7 @@ export const notebooksModule: Module = {
     {
       name: 'list_notebooks',
       description:
-        'List the notebooks (id, name, project_id, cover, stack_id, page count, ribbon: the page it was last left open at, "<type>:<id>" or "contents", read-only) and the stacks. A notebook is a folder: get_notebook gives its pages in order (and what is drawn on them); move_files with its id as folder_id puts notes, lists, to-dos and whiteboards in it (never links).',
+        'List the notebooks (id, name, project_id, cover, stack_id, page count, ribbon: the page it was last left open at, "<type>:<id>" or "contents", read-only) and the stacks. A notebook is a folder: get_notebook gives its pages in order (and what is drawn on them); move_files with its id as folder_id puts notes, lists, to-dos, whiteboards and drawings in it (never links).',
       readOnly: true,
       feature: NOTEBOOKS_FLAG,
       input: z.object({}),

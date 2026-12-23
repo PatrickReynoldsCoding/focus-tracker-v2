@@ -1,7 +1,7 @@
 // Browser check for the notebook's studio (D97): the book fills a 16:10 window with no ribbon; short
 // flicks, slow drags and slanting swipes turn the page, also with a pen in hand, and a small nudge
 // does not; three pens, the pen menu, palettes, the colour wheel on a hold, a saved palette; ＋ on
-// every page with a paper and a full spread (one page, no crease, ink across the middle kept); All
+// every page with a paper and a drawing (a full spread, D99: one page, no crease, ink across the middle kept); All
 // pages rearranges by dragging and moves pages to another notebook; pinch, Ctrl+wheel and the keys
 // zoom, a zoomed page pans and takes ink in the right place; full screen.
 // 1680 x 1050 and 390 px, light and E-ink. Fingers are Chrome's simulated touch (CDP).
@@ -147,14 +147,14 @@ async function check(browser, api, name, viewport, theme) {
     const c0 = await count();
     await plus.click();
     await page.getByRole('button', { name: 'Squared' }).click();
-    await page.getByRole('button', { name: 'Full spread' }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Drawing' }).click();
     await shot('new-page');
     await page.getByRole('button', { name: 'Add page' }).click();
     await wait(1800);
     const pages = (await api.get(`/notebooks/${book.id}`)).pages;
     ok(pages.length === c0 + 1, 'it makes a page');
-    const at = pages.findIndex((p) => p.spread);
-    ok(at > 0 && at < pages.length - 1 && pages[at].paper === 'grid', `a squared full spread, after the page it was made on (${at + 1} of ${pages.length})`);
+    const at = pages.findIndex((p) => p.type === 'drawing' && p.spread);
+    ok(at > 0 && at < pages.length - 1 && pages[at].paper === 'grid', `a squared drawing, after the page it was made on (${at + 1} of ${pages.length})`);
     if (wide) {
       const live = await page.locator('.nb-live .nb-paper.nb-spread').boundingBox();
       ok(live && live.width > viewport.width * 0.9, `it is one page across both sides (${Math.round(live?.width)} px)`);

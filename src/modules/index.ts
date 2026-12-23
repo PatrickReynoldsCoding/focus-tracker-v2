@@ -5,6 +5,7 @@ import { basicsModule } from './basics';
 import { categoriesModule } from './categories';
 import { boardsModule } from './boards';
 import { desktopModule } from './desktop';
+import { drawingsModule } from './drawings';
 import { doneColumnModule } from './done-column';
 import { filesModule } from './files';
 import { focusQueueModule } from './focus-queue';
@@ -88,6 +89,7 @@ export const MODULES: Module[] = [
   insightsModule,
   tagsModule,
   notebooksModule,
+  drawingsModule,
   pageLayersModule,
   // After every module with files: deleting a project deletes or clears its files before its folder.
   filesModule,

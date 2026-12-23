@@ -484,7 +484,7 @@ const listQuery = z.object({
   limit: z.coerce.number().int().optional(),
   tag: z.string().optional(),
 });
-const fileRef = z.object({ type: z.string().min(1).describe('note, todo, list, whiteboard, link, or folder'), id: z.string().min(1) });
+const fileRef = z.object({ type: z.string().min(1).describe('note, todo, list, whiteboard, drawing, link, or folder'), id: z.string().min(1) });
 const moveBody = z.object({ items: z.array(fileRef).min(1).max(200), folder_id: z.string().nullable() });
 
 export const filesModule: Module = {
@@ -549,7 +549,7 @@ export const filesModule: Module = {
     {
       name: 'list_files',
       description:
-        'List the Files tab: folders and files (notes, to-do lists, lists, whiteboards, links, project notes; each with project_id and project_name when it belongs to a project, and its tags) in a folder (folder_id; none = top level) or a project’s folder (project_id). ' +
+        'List the Files tab: folders and files (notes, to-do lists, lists, whiteboards, drawings, links, project notes; each with project_id and project_name when it belongs to a project, and its tags) in a folder (folder_id; none = top level) or a project’s folder (project_id). ' +
         'The top level holds the owner’s folders and one folder “Projects” (id vf:projects); inside it a folder per category (vf:cat:<category id>, in the categories’ order) and “No category” (vf:nocat); inside those the projects’ folders. These folders follow the categories and hold only project folders. ' +
         'With query, type or tags it searches that folder and everything inside it (names, note text, link addresses, tag names). tags: files with all of these tags (names or ids; every file of a project has the automatic tag project:<project id> with the project’s name); untagged: files with no tag of the owner’s own (a project’s automatic tag does not count).',
       readOnly: true,
@@ -557,7 +557,7 @@ export const filesModule: Module = {
       input: z.object({
         folder_id: z.string().optional(),
         project_id: z.string().optional(),
-        type: z.string().optional().describe('A type (note, todo, list, whiteboard, link, project-note) or group (notes, lists, whiteboards, links); several with commas'),
+        type: z.string().optional().describe('A type (note, todo, list, whiteboard, drawing, link, project-note) or group (notes, lists, whiteboards, drawings, links); several with commas'),
         query: z.string().optional(),
         tags: z.array(z.string()).optional().describe('Only files with all of these tags (names or ids)'),
         untagged: z.boolean().optional().describe('Only files with no tag of their own'),

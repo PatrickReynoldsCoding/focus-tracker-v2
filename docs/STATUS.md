@@ -63,6 +63,7 @@ Updated 2026-11-22. Phases from the spec (`SPEC.md` §7).
 | Notebooks, step 6 | v0.81.0: the ribbon is a real bookmark: the page you were on is saved with the notebook and the book opens there next time, on any device (Contents if that page is gone); sticky notes and photos can hang across both pages of a spread and swing with the page they belong to; a line drawn across the middle splits into one part per page and undoes as one (D79). |
 | Notebooks, pen | v0.91.0: pen pressure and palm detection (D95): a stylus's line is as wide as it presses, a resting hand draws and turns nothing, and a finger button in the tray lets fingers draw again. Checked with simulated pen input, not yet with the owner's pen. |
 | Notebooks, studio | v0.93.0: the open book fills a 16:10 laptop screen, the ribbon is gone, swipes turn pages easily, ＋ on every page (paper: lined, squared, dotted, plain; or a full spread with no crease), All pages to rearrange pages or move them to another notebook, pinch and Ctrl+wheel zoom, full screen, three pens to change, colour palettes and a colour wheel (D97). Checked with simulated touch and pen, not yet with the owner's pen. |
+| Notebooks, drawings | v0.95.0: a full spread is a new file type, Drawing: no page number, type, "Tap to write" or ↗ on it; empty full spreads made before became drawings (D99). |
 | 9 Stretch | Parked: **export all data** button (wanted later), Work-mode PRs tab, fitness view. |
 
 ## To do next

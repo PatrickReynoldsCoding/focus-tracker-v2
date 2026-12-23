@@ -23,7 +23,7 @@ version.subscribe(() => void loadProfiles());
 signedIn.subscribe(() => void loadProfiles());
 
 /** Pages that belong to one profile's data: switching profile leaves them for Today (the other profile has no such page). */
-const PROFILE_PAGE = /^\/(p|pn|n|w|list|note|whiteboard|files)\/./;
+const PROFILE_PAGE = /^\/(p|pn|n|w|list|note|whiteboard|drawing|files)\/./;
 
 /** The page each profile was left on, on this device: switching back to a profile opens it again (D85). */
 const leftAtKey = (id: string) => `ft.leftAt.${id}`;

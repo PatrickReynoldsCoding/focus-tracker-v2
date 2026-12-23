@@ -389,7 +389,7 @@ export interface FileCreateDef {
  *  registers its own: how it looks, opens, is renamed, deleted and made. Pickers (Add file) and
  *  project labels can read the same list. */
 export interface FileTypeDef {
-  /** The server's type: 'note', 'todo', 'list', 'whiteboard', 'link', 'project-note'. */
+  /** The server's type: 'note', 'todo', 'list', 'whiteboard', 'drawing', 'link', 'project-note'. */
   type: string;
   /** The filter chip it belongs to. */
   group: { id: string; label: string; order: number };

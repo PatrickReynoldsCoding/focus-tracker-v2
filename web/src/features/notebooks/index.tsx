@@ -10,6 +10,7 @@ import { InNotebook } from './InNotebook';
 import { coverOf, FLAG, KIND } from './model';
 import { NotebookDialog } from './NotebookDialog';
 import { ShelfPanel } from './Shelf';
+import './drawings';
 
 registerFolderKind({
   id: KIND,

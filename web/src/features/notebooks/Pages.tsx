@@ -4,7 +4,8 @@
 import { Fragment, type ComponentChildren } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { useFileTypes, type FileTypeDef } from '../../core/registry';
-import { layerKey, PAGE_KINDS } from './layer-model';
+import { newPageIcon, usePageKinds } from './kinds';
+import { DRAWING, layerKey } from './layer-model';
 import type { LayerStore } from './layer-store';
 import { pagesLabel, PAPERS, patternOf, type PageFile, type Section } from './model';
 import { OpenButton, RollPage, type RollHub } from './Roll';
@@ -45,7 +46,8 @@ export function bookFaces(pages: PageFile[], sections: Section[], double = false
   return { faces, pageFace, dividerFace };
 }
 
-const LISTED = new Set(['note', 'list', 'todo']);
+/** The pages that roll up when what is on them passes the foot (Roll.tsx). */
+const ROLLS = new Set(['note', 'list', 'todo', DRAWING]);
 
 /** The paper a face is drawn on. */
 export function paperOf(f: Face): string {
@@ -118,8 +120,8 @@ export function FaceContent({ face, near, side, notebookName, pages, sections, o
   if (face.kind === 'new') return <NewPage onNew={onNew} onNewSection={onNewSection} onAdd={onAdd} side={side} />;
   if (face.kind === 'divider') return <Divider s={face.section} pages={pages} side={side} onJump={onJump} onMenu={onSection} add={add} />;
   const type = types.find((t) => t.type === face.file.type);
-  // Notes, lists and to-dos: written on in place, and rolled up when they are longer than the page (Roll.tsx).
-  if (LISTED.has(face.file.type)) return <RollPage hub={hub} store={store} top={top} file={face.file} near={near} label={type?.label ?? face.file.type} num={face.num} side={side} onOpen={onOpen} paper={paperOf(face)} copy={copy} add={add} />;
+  // Notes, lists and to-dos are written on in place; a drawing only takes ink. All roll up when they are longer than the page (Roll.tsx).
+  if (ROLLS.has(face.file.type)) return <RollPage hub={hub} store={store} top={top} file={face.file} near={near} label={type?.label ?? face.file.type} num={face.num} side={side} onOpen={onOpen} paper={paperOf(face)} copy={copy} add={add} />;
   return (
     <>
       <span class="nb-kind">{type?.label ?? face.file.type}</span>
@@ -191,8 +193,7 @@ function LayerTop({ store, k, units }: { store: LayerStore; k: string; units: nu
 
 /** The last page: one tap makes a page of that kind and turns to it (no name, no dialog). */
 function NewPage({ onNew, onNewSection, onAdd, side }: { onNew: (type: string) => Promise<void>; onNewSection: () => void; onAdd: () => void; side: 'l' | 'r' }) {
-  const types = useFileTypes();
-  const kinds = PAGE_KINDS.map((k) => types.find((t) => t.type === k)).filter((t): t is FileTypeDef => !!t);
+  const kinds = usePageKinds();
   const [busy, setBusy] = useState<string | null>(null);
   const make = async (type: string) => {
     if (busy) return;
@@ -209,7 +210,7 @@ function NewPage({ onNew, onNewSection, onAdd, side }: { onNew: (type: string) =
         <p class="nb-hand nb-faint">New page</p>
         {kinds.map((t) => (
           <button key={t.type} type="button" disabled={!!busy} aria-busy={busy === t.type} onClick={() => make(t.type)}>
-            {t.create?.[0]?.icon} {t.label}
+            {newPageIcon(t)} {t.label}
           </button>
         ))}
         <button type="button" class="nb-newpage-sec" disabled={!!busy} onClick={onAdd}>

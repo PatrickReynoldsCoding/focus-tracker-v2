@@ -3,7 +3,8 @@
 // stretch at each end curls over its roll; the rolls turn as the paper moves and have turned wooden
 // knobs; past an end the paper gives like a rubber band and springs back. Both rolls always show.
 // The page can also be written on in place (Inline.tsx): tap a note's text, tick or edit an item,
-// add one at the end; ↗ opens the file's own page.
+// add one at the end; ↗ opens the file's own page. A drawing (D99) shows only its name: it is not
+// written on, and has no type, page number or ↗.
 //
 // The paper moves by hand (transforms set on the elements in requestAnimationFrame), not by
 // re-rendering. The curls are copies of the sheet, made again when its content changes.
@@ -15,7 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { newId, optimistic, post, patch } from '../../core/api';
 import { Markdown, useData } from '../../core/ui';
 import { ItemText, NoteText } from './Inline';
-import { footOf, layerKey } from './layer-model';
+import { DRAWING, footOf, layerKey } from './layer-model';
 import { useLayers, type LayerStore } from './layer-store';
 import { reducedMotion, type PageFile } from './model';
 import './roll.css';
@@ -170,6 +171,8 @@ type Column = { id: string; is_done?: boolean; cards?: Card[] };
 type Full = { body?: string; columns?: Column[] };
 type Edit = { kind: 'note'; caret: number } | { kind: 'item'; id: string } | { kind: 'add' } | null;
 
+/** A drawing has nothing to load: only its ink. */
+const NOTHING_WRITTEN: Full = {};
 const PAD_LINE = 1.65; // em: a ruled line
 /** A drawing this little (px) below the page's foot does not roll it. */
 const INK_SLACK = 24;
@@ -193,8 +196,9 @@ export function RollPage({ hub, store, top: sheetTop, file, near, label, num, si
 }) {
   const key = layerKey(file.type, file.id);
   const shared = copy ? hub.sharedOf(key) : undefined;
-  const { data: loaded, setData } = useData<Full>(near && !shared ? `/lists/${file.id}/full` : null);
-  const data = shared ?? loaded;
+  const drawing = file.type === DRAWING;
+  const { data: loaded, setData } = useData<Full>(near && !shared && !drawing ? `/lists/${file.id}/full` : null);
+  const data = drawing ? NOTHING_WRITTEN : (shared ?? loaded);
   useEffect(() => {
     if (file.spread && !copy && loaded) hub.share(key, loaded);
   }, [loaded]);
@@ -441,7 +445,7 @@ export function RollPage({ hub, store, top: sheetTop, file, near, label, num, si
   };
 
   const tapAt = (target: HTMLElement, x: number, y: number): boolean => {
-    if (!near || !data) return false;
+    if (!near || !data || drawing) return false;
     if (edit) {
       (document.activeElement as HTMLElement | null)?.blur?.();
       return true;
@@ -504,7 +508,8 @@ export function RollPage({ hub, store, top: sheetTop, file, near, label, num, si
 
   // ---- what is on the page ----
   let content: preact.ComponentChildren = null;
-  if (!near || !data) content = file.preview ? <p class="nb-pre">{file.preview}</p> : null;
+  if (drawing) content = null;
+  else if (!near || !data) content = file.preview ? <p class="nb-pre">{file.preview}</p> : null;
   else if (file.type === 'note')
     content =
       edit?.kind === 'note' ? (
@@ -553,19 +558,19 @@ export function RollPage({ hub, store, top: sheetTop, file, near, label, num, si
     <div ref={wrap} class={`nb-rp ${long ? 'long' : ''} ${edit ? 'writing' : ''}`}>
       <div class="nb-win">
         <div ref={sheet} class={`nb-sheet ${long ? paper : ''}`} data-sheet>
-          <span class="nb-kind">{label}</span>
+          {!drawing && <span class="nb-kind">{label}</span>}
           <h3>{file.name}</h3>
           <div ref={body} class="nb-sheet-body">
             {content}
           </div>
         </div>
       </div>
-      <span class="nb-pn">{num}</span>
+      {!drawing && <span class="nb-pn">{num}</span>}
       {long && <div ref={stripBox} class="nb-strips" inert aria-hidden="true" />}
       {long && <i class="nb-flat-shade" aria-hidden="true" />}
       {long && <Rolls side={side} elRef={(el) => (leafRolls.current = el)} />}
       {!long && <span class="nb-curl" aria-hidden="true" />}
-      <OpenButton name={file.name} onOpen={onOpen} />
+      {!drawing && <OpenButton name={file.name} onOpen={onOpen} />}
       {addButton}
     </div>
   );

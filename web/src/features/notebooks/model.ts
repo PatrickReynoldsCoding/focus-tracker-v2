@@ -18,7 +18,7 @@ export const PAPERS = [
   { id: 'plain', label: 'Plain', cls: 'nb-bare-paper' },
 ] as const;
 export type Paper = (typeof PAPERS)[number]['id'];
-/** A page of a notebook: a file, its paper, and whether it is a full spread (one big page across both sides). */
+/** A page of a notebook: a file, its paper, and whether it is a full spread (one big page across both sides: every drawing). */
 export type PageFile = FileItem & { paper?: Paper; spread?: boolean };
 
 export type Notebook = {

@@ -11,7 +11,7 @@
 // be written on, with sticky notes and photos stuck on it (step 4, Scrapbook.tsx). Sections start
 // at a divider page of their colour and have index tabs on the book's edge (Tabs.tsx).
 //
-// A full spread (D97) is one page across both sides, with no crease. In the leaves it is two still
+// A full spread (D97; a drawing, D99) is one page across both sides, with no crease. In the leaves it is two still
 // halves, which turn like any pages; at rest one live page lies over both (`live`), and is the one
 // written, drawn and scrolled on. On a phone it is a page like the others.
 //
@@ -23,7 +23,7 @@ import { api, change, localStorageGet, localStorageSet, post } from '../../core/
 import { useFileTypes, type FileItem } from '../../core/registry';
 import { Loading, useData } from '../../core/ui';
 import { coverStyle } from './Cover';
-import { layerKey } from './layer-model';
+import { DRAWING, layerKey } from './layer-model';
 import { NewPageDialog, type NewPageWish } from './NewPage';
 import { Overview } from './Overview';
 import { LayerStore } from './layer-store';
@@ -462,7 +462,8 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
 
   // Tapping a page lifts it into the file's own page.
   const openFace = (el: HTMLElement, face: Face) => {
-    if (face.kind !== 'page') return;
+    // A drawing has no page of its own: the notebook is where it is drawn on.
+    if (face.kind !== 'page' || face.file.type === DRAWING) return;
     const t = types.find((x) => x.type === face.file.type);
     if (!t) return;
     const follow = () => (t.open ? t.open(face.file) : (location.hash = t.href(face.file).replace(/^#/, '')));
@@ -755,7 +756,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
   const shownFaces = mode.double ? [2 * spread - 2, 2 * spread - 1] : [spread - 1];
   // New page: one tap makes it (no name: the server calls it "Page n") and turns to it.
   const goTo = useRef<string | null>(null);
-  const makePage = async (type: string, where: { section?: string; after?: string; paper?: string; spread?: boolean } = {}) => {
+  const makePage = async (type: string, where: { section?: string; after?: string; paper?: string } = {}) => {
     const r = await change(() => post<{ file: FileItem }>(`/notebooks/${notebook.id}/pages`, { type, ...where }));
     if (r?.file) goTo.current = layerKey(r.file.type, r.file.id);
   };
@@ -774,7 +775,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
   };
   const makeWish = (after: string | undefined, w: NewPageWish) => {
     setAllPages(false);
-    void makePage(w.type, { after, paper: w.paper, spread: w.spread || undefined });
+    void makePage(w.type, { after, paper: w.paper });
   };
   /** The face a section's heading or tab turns to: its divider. */
   const sectionFace = (s: Section) => dividerFace[sections.findIndex((x) => x.id === s.id)] ?? 0;

@@ -120,7 +120,7 @@ export const tagLinksEntity: Entity = {
   filters: ['tag_id', 'kind', 'target_id'],
   fields: {
     tag_id: { type: 'text', required: true, ref: 'tags', cascade: true },
-    kind: { type: 'text', required: true, desc: 'The kind of row the file is: lists, whiteboards, resources, projects or project-notes' },
+    kind: { type: 'text', required: true, desc: 'The kind of row the file is: lists, whiteboards, drawings, resources, projects or project-notes' },
     target_id: { type: 'text', required: true },
   },
 };
@@ -323,7 +323,7 @@ const filesAddon: FileAddon = {
 // ---------- the module ----------
 
 const setBody = z.object({
-  type: z.string().min(1).describe('The file’s type as list_files gives it (note, todo, list, whiteboard, link, project-note), project, or card (an item of a list or to-do, or a project’s card)'),
+  type: z.string().min(1).describe('The file’s type as list_files gives it (note, todo, list, whiteboard, drawing, link, project-note), project, or card (an item of a list or to-do, or a project’s card)'),
   id: z.string().min(1),
   add: z.array(z.string()).max(50).optional(),
   remove: z.array(z.string()).max(50).optional(),
@@ -331,7 +331,7 @@ const setBody = z.object({
 });
 const tagInput = z.object({ name: z.string().min(1), color: z.enum(TAG_COLOURS).nullable().optional() });
 const fileArgs = {
-  type: z.string().min(1).describe('The file’s type from list_files (note, todo, list, whiteboard, link, project-note), project, or card (an item of a list or to-do, or a project’s card: its id)'),
+  type: z.string().min(1).describe('The file’s type from list_files (note, todo, list, whiteboard, drawing, link, project-note), project, or card (an item of a list or to-do, or a project’s card: its id)'),
   id: z.string().min(1),
   tags: z.array(z.string().min(1)).min(1).max(50).describe('Tag names or ids'),
 };

@@ -39,7 +39,9 @@ export const HL_W = 30;
 /** How close (beyond a stroke's half width) the eraser has to come. */
 export const ERASE_REACH = 14;
 /** The pages that can be made from a notebook's New page (no links in a notebook). */
-export const PAGE_KINDS = ['note', 'list', 'todo', 'whiteboard'] as const;
+export const PAGE_KINDS = ['note', 'list', 'todo', 'whiteboard', 'drawing'] as const;
+/** The page to draw on: always a full spread, with nothing on it but its name (D99). */
+export const DRAWING = 'drawing';
 /** What the server keeps on one page (src/modules/page-layers.ts); more is refused. */
 export const LIMITS = { maxY: 20_000, strokes: 3000, points: 2000, items: 60, photos: 12, photoChars: 400 * 1024, layerBytes: 1_800_000, itemMinX: -1000, itemMaxX: 2000 } as const;
 

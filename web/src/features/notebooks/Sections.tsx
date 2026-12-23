@@ -3,9 +3,10 @@
 // one. Each change is one undo step on the server; the book reloads with it.
 import { useState } from 'preact/hooks';
 import { change, del, newId, patch, post } from '../../core/api';
-import { useFileTypes, type FileItem, type FileTypeDef } from '../../core/registry';
+import type { FileItem } from '../../core/registry';
 import { Dialog } from '../../core/ui';
-import { layerKey, PAGE_KINDS } from './layer-model';
+import { newPageIcon, usePageKinds } from './kinds';
+import { layerKey } from './layer-model';
 import { COLORS, patternOf, sectionOfPage, type Book, type Section } from './model';
 
 const NAME_MAX = 60;
@@ -74,8 +75,7 @@ export function NewSectionDialog({ book, before: start = '', onClose, onMade }: 
 
 /** A section's menu: rename, colour, a new page in it, delete (its pages stay, joining the section before it). */
 export function SectionDialog({ book, section, onClose, onNewPage }: { book: Book; section: Section; onClose: () => void; onNewPage: (type: string, section: string) => void }) {
-  const types = useFileTypes();
-  const kinds = PAGE_KINDS.map((k) => types.find((t) => t.type === k)).filter((t): t is FileTypeDef => !!t);
+  const kinds = usePageKinds();
   const [name, setName] = useState(section.name);
   const [sure, setSure] = useState(false);
   const url = `/notebooks/${book.notebook.id}/sections/${section.id}`;
@@ -102,7 +102,7 @@ export function SectionDialog({ book, section, onClose, onNewPage }: { book: Boo
         <div class="chips">
           {kinds.map((t) => (
             <button key={t.type} type="button" class="chip" onClick={() => (onClose(), onNewPage(t.type, section.id))}>
-              {t.create?.[0]?.icon} {t.label}
+              {newPageIcon(t)} {t.label}
             </button>
           ))}
         </div>

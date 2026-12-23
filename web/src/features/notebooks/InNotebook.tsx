@@ -6,12 +6,10 @@ import { Menu, MenuItem } from '../../core/menu';
 import type { FileRef } from '../../core/registry';
 import { useData } from '../../core/ui';
 import { MiniCover } from './Cover';
-import { layerKey } from './layer-model';
+import { layerKey, PAGE_KINDS } from './layer-model';
 import { keepRibbon, openNotebook } from './model';
 
 type InBook = { id: string; name: string; color: string };
-/** The kinds of file a notebook can hold (src/modules/notebooks.ts PAGE_TYPES). */
-const PAGE_TYPES = ['note', 'list', 'todo', 'whiteboard'];
 /** Up to this many notebooks show each its own chip; more go in a menu. */
 const CHIPS_MAX = 2;
 
@@ -22,7 +20,7 @@ function openAt(book: InBook, file: FileRef, from: Element | null) {
 }
 
 export function InNotebook({ file }: { file: FileRef }) {
-  if (!PAGE_TYPES.includes(file.type)) return null;
+  if (!(PAGE_KINDS as readonly string[]).includes(file.type)) return null;
   return <InNotebookOf file={file} />;
 }
 

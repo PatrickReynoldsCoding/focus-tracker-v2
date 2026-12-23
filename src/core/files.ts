@@ -7,7 +7,7 @@ import type { Ctx } from './ctx';
 
 /** One file as the Files tab lists it. */
 export interface FileItem {
-  /** The source's type: 'note', 'todo', 'list', 'whiteboard', 'link', 'project-note' ... */
+  /** The source's type: 'note', 'todo', 'list', 'whiteboard', 'drawing', 'link', 'project-note' ... */
   type: string;
   id: string;
   name: string;

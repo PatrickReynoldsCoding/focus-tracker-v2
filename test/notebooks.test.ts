@@ -132,7 +132,7 @@ describe('notebooks', () => {
   it('never take links: moving, making or Claude putting one in is refused; one there already is not a page', async () => {
     const { mode } = await fresh();
     const nb = await call('POST', '/notebooks', { name: 'Reading' }, { mode });
-    const rule = /“Reading” is a notebook\. A notebook holds notes, lists, to-dos and whiteboards, not links/;
+    const rule = /“Reading” is a notebook\. A notebook holds notes, lists, to-dos, whiteboards and drawings, not links/;
     const link = await call('POST', '/resources', { title: 'Docs', value: 'https://example.com/docs', folder_id: null }, { mode });
     const note = await call('POST', '/lists', { name: 'Notes', kind: 'note' }, { mode });
     // Move… (and drag): one link in the batch refuses it.
@@ -248,7 +248,7 @@ describe('notebooks', () => {
     const { mode } = await fresh();
     const nb = await call('POST', '/notebooks', { name: 'Looks' }, { mode });
     const add = (body: Record<string, unknown>, expect_ = 201) => call('POST', `/notebooks/${nb.id}/pages`, body, { mode, expect: expect_ });
-    const a = (await add({ type: 'note', paper: 'grid', spread: true })).file;
+    const a = (await add({ type: 'drawing', paper: 'grid' })).file;
     expect(a).toMatchObject({ paper: 'grid', spread: true });
     const b = (await add({ type: 'list', paper: 'lined', spread: false })).file;
     expect(b).not.toHaveProperty('paper');
@@ -258,8 +258,8 @@ describe('notebooks', () => {
     const looks = async () => (await call('GET', `/notebooks/${nb.id}`, undefined, { mode })).pages.map((p: any) => [p.paper, p.spread]);
     expect(await looks()).toEqual([['grid', true], [undefined, undefined]]);
     // Every other change to the notebook keeps them.
-    await call('PATCH', `/notebooks/${nb.id}`, { ribbon: `note:${a.id}` }, { mode });
-    await call('PATCH', `/notebooks/${nb.id}`, { color: 'plum', order: [`list:${b.id}`, `note:${a.id}`] }, { mode });
+    await call('PATCH', `/notebooks/${nb.id}`, { ribbon: `drawing:${a.id}` }, { mode });
+    await call('PATCH', `/notebooks/${nb.id}`, { color: 'plum', order: [`list:${b.id}`, `drawing:${a.id}`] }, { mode });
     await call('POST', `/notebooks/${nb.id}/sections`, { name: 'One' }, { mode, expect: 201 });
     expect(await looks()).toEqual([[undefined, undefined], ['grid', true]]);
     // Undo takes a new page and its look away together.
@@ -282,7 +282,7 @@ describe('notebooks', () => {
     const to = await call('POST', '/notebooks', { name: 'To' }, { mode });
     const add = async (nb: string, body: Record<string, unknown>) => (await call('POST', `/notebooks/${nb}/pages`, body, { mode, expect: 201 })).file;
     const a = await add(from.id, { type: 'note', paper: 'dots' });
-    const b = await add(from.id, { type: 'whiteboard', spread: true });
+    const b = await add(from.id, { type: 'drawing', paper: 'grid' });
     const c = await add(from.id, { type: 'todo' });
     await add(to.id, { type: 'list' });
     await call('POST', `/notebooks/${to.id}/sections`, { name: 'Last', id: 'last' }, { mode, expect: 201 });
@@ -293,13 +293,13 @@ describe('notebooks', () => {
     const before = [await read(from.id), await read(to.id)];
 
     const move = (body: unknown, expect_ = 200, id = from.id) => call('POST', `/notebooks/${id}/pages/move`, body, { mode, expect: expect_ });
-    const res = await move({ pages: [`whiteboard:${b.id}`, `note:${a.id}`], to: to.id });
+    const res = await move({ pages: [`drawing:${b.id}`, `note:${a.id}`], to: to.id });
     expect(res.moved).toBe(2);
     expect(res.book.pages.map((p: any) => p.id)).toEqual([c.id]);
     expect(res.book.notebook.order).toEqual([`todo:${c.id}`]);
     expect(res.book.notebook.ribbon).toBeNull();
     const there = await read(to.id);
-    expect(there.pages.map((p: any) => [p.type, p.paper, p.spread])).toEqual([['list', undefined, undefined], ['whiteboard', undefined, true], ['note', 'dots', undefined]]);
+    expect(there.pages.map((p: any) => [p.type, p.paper, p.spread])).toEqual([['list', undefined, undefined], ['drawing', 'grid', true], ['note', 'dots', undefined]]);
     expect(there.sections[0]).toMatchObject({ id: 'last', first: 1, count: 2 });
     expect((await call('GET', `/layers/note/${a.id}`, undefined, { mode })).data).toEqual(layer);
 

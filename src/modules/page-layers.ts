@@ -1,7 +1,7 @@
 // Page layers (DECISIONS D79, flag `notebooks`): what the owner draws and sticks on a notebook page
 // (pen and highlighter strokes, sticky notes, photos), one layer per file, kept with the file even
 // when it leaves the notebook. A layer is stored as checked JSON (migration 0035) under the kind of
-// row the file is (lists, whiteboards, resources), so a list that becomes a to-do keeps its layer.
+// row the file is (lists, whiteboards, drawings, resources), so a list that becomes a to-do keeps its layer.
 //
 // Saving a layer is not undoable, as saving a whiteboard's drawing is not: the page saves after
 // each stroke, which would flood Undo, and an undo row holds the row before and after, which for a
@@ -207,7 +207,7 @@ export const pageLayersEntity: Entity = {
   internal: true,
   feature: NOTEBOOKS_FLAG,
   fields: {
-    file_type: { type: 'text', required: true, desc: 'The kind of row the file is: lists, whiteboards or resources' },
+    file_type: { type: 'text', required: true, desc: 'The kind of row the file is: lists, whiteboards, drawings or resources' },
     file_id: { type: 'text', required: true },
     // Text, not json: the store never parses a layer (it can be large; 10 ms CPU per request).
     data: { type: 'text', required: true, desc: 'The layer JSON' },
@@ -276,13 +276,14 @@ async function notebookRow(ctx: Ctx, id: string) {
   return nb;
 }
 
-/** The pages of a notebook that have a layer (notes, lists, to-dos and whiteboards in it; links are not pages), with `cols` of each. One query. */
+/** The pages of a notebook that have a layer (notes, lists, to-dos, whiteboards and drawings in it; links are not pages), with `cols` of each. One query. */
 async function notebookLayers<T>(ctx: Ctx, notebookId: string, cols: string): Promise<(T & { type: string; file_id: string; updated_at: string })[]> {
   const rows = await ctx.db
     .prepare(
       `SELECT f.t AS type, l.file_id, l.updated_at, ${cols} FROM page_layers l
        JOIN (SELECT 'lists' AS rk, id, kind AS t FROM lists WHERE mode = ?1 AND folder_id = ?2
-             UNION ALL SELECT 'whiteboards', id, 'whiteboard' FROM whiteboards WHERE mode = ?1 AND folder_id = ?2) f
+             UNION ALL SELECT 'whiteboards', id, 'whiteboard' FROM whiteboards WHERE mode = ?1 AND folder_id = ?2
+             UNION ALL SELECT 'drawings', id, 'drawing' FROM drawings WHERE mode = ?1 AND folder_id = ?2) f
          ON l.file_type = f.rk AND l.file_id = f.id
        WHERE l.mode = ?1`,
     )
@@ -370,7 +371,7 @@ export const pageLayersModule: Module = {
     {
       name: 'get_notebook',
       description:
-        'A notebook and its pages in order (notes, lists, to-dos and whiteboards; links are never pages); the notebook’s `ribbon` is the page it was last left open at ("<type>:<id>", "section:<id>" or "contents"; read-only, the app moves it). `sections` (optional groups of pages, each starting at a divider) in book order, each with `first` (the index of its first page) and `count`; each page then has `section_id` (null: before the first section). notebook_section adds, renames, deletes sections and moves pages into them. Each page has `drawing`: null, or how many pen strokes, sticky notes and photos the owner put on it, with the sticky notes’ text. Read-only: Claude cannot draw on pages.',
+        'A notebook and its pages in order (notes, lists, to-dos, whiteboards and drawings, which are full spreads to draw on; links are never pages); the notebook’s `ribbon` is the page it was last left open at ("<type>:<id>", "section:<id>" or "contents"; read-only, the app moves it). `sections` (optional groups of pages, each starting at a divider) in book order, each with `first` (the index of its first page) and `count`; each page then has `section_id` (null: before the first section). notebook_section adds, renames, deletes sections and moves pages into them. Each page has `drawing`: null, or how many pen strokes, sticky notes and photos the owner put on it, with the sticky notes’ text. Read-only: Claude cannot draw on pages.',
       readOnly: true,
       feature: NOTEBOOKS_FLAG,
       input: z.object({ id: z.string().min(1).describe('The notebook’s id (list_notebooks)') }),
