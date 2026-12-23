@@ -499,7 +499,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
     const penOnPaper = (e: PointerEvent): boolean => {
       const does = penAct(e);
       const t = e.target as HTMLElement;
-      if (!does || !t.closest?.('.nb-stage') || t.closest(PEN_LEAVES) || t.closest('.nb-scene.nb-moving')) return false;
+      if (!does || !t.closest?.('.nb-stage') || t.closest(PEN_LEAVES) || s.root.current?.matches('.nb-book.closed ~ .nb-over')) return false;
       if (tool === 'hand' && t.closest('.nb-item')) return false;
       const key = paneAt(s, e.clientX, e.clientY);
       if (!key || !onFlat(key, e.clientY)) return false;

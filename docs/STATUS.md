@@ -69,6 +69,7 @@ Updated 2026-11-22. Phases from the spec (`SPEC.md` §7).
 | Notebooks, blank drawings | v0.97.1: a drawing's page no longer shows its name (D102). |
 | 9 Stretch | Parked: **export all data** button (wanted later), Work-mode PRs tab, fitness view. |
 | Owner's item, 23 Dec (storage) | v0.98.0: a line under Settings' sections says how much storage the tracker takes; a click shows it by profile, by kind and the biggest files and projects (D103). |
+| Notebooks, ink | v0.99.0: the pen keeps every small movement, as Xournal++ does, and writes at once anywhere on a page, whatever the tool; its eraser end rubs out (D104). Checked with simulated pen input, not yet with the owner's pen. |
 
 ## To do next
 

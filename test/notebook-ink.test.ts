@@ -1,6 +1,6 @@
 // The curve through a stroke's points and which of them are kept (web/src/features/notebooks/ink.ts, D104).
 import { describe, expect, it } from 'vitest';
-import { inParts, pathD, pressedD, STRAY, thin } from '../web/src/features/notebooks/ink';
+import { inParts, pathD, pressedD, pressedWidth, STRAY, thin } from '../web/src/features/notebooks/ink';
 import type { Pt } from '../web/src/features/notebooks/layer-model';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -49,6 +49,51 @@ describe('the curve', () => {
   it('copes with points on top of each other', () => {
     const d = pathD([[5, 5], [5, 5], [9, 5], [9, 5]]) + pressedD([[5, 5, 0.2], [5, 5, 0.2], [9, 5, 0.3]], 4);
     expect(d).not.toMatch(/NaN|Infinity/);
+  });
+});
+
+describe('the outline of a pressed line', () => {
+  /** The outline's shapes, dots as many-sided ones, as the fill rule sees them. */
+  const shapes = (d: string): number[][][] =>
+    d.split('z').filter(Boolean).map((one) => {
+      const dot = one.match(/^M(\S+) (\S+)a(\S+) /);
+      if (!dot) return one.slice(1).split('L').map((c) => c.split(' ').map(Number));
+      const [x, y, r] = dot.slice(1).map(Number);
+      return Array.from({ length: 24 }, (_, k) => [x + r - r * Math.cos((k * Math.PI) / 12), y + r * Math.sin((k * Math.PI) / 12)]);
+    });
+  const winding = (all: number[][][], x: number, y: number) =>
+    all.reduce((sum, poly) => sum + poly.reduce((n, a, i) => {
+      const b = poly[(i + 1) % poly.length];
+      const side = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+      return n + (a[1] <= y && b[1] > y && side > 0 ? 1 : a[1] > y && b[1] <= y && side < 0 ? -1 : 0);
+    }, 0), 0);
+  /** Points of ink across the line's whole width, all along it, that the fill leaves out. */
+  const gaps = (pts: Pt[], w: number) => {
+    const all = shapes(pressedD(pts, w));
+    const out: number[][] = [];
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let k = 0; k < 4; k++) for (const part of [-0.85, -0.5, 0.013, 0.5, 0.85]) {
+        const t = k / 4 + 0.03;
+        const r = (part * pressedWidth(w, Math.min(a[2]!, b[2]!))) / 2;
+        const [x, y] = [a[0] + t * (b[0] - a[0]) - ((b[1] - a[1]) / len) * r, a[1] + t * (b[1] - a[1]) + ((b[0] - a[0]) / len) * r];
+        if (!winding(all, x, y)) out.push([x, y]);
+      }
+    }
+    return out;
+  };
+  it('has no cracks or holes, in loops and corners too', () => {
+    expect(gaps(written(), 4.5)).toEqual([]);
+    expect(gaps(thin(written()).map((p): Pt => [...p]).slice(0, 2), 4.5)).toEqual([]);
+    expect(gaps(written(), 14)).toEqual([]);
+  });
+  it('has none where the line turns back on itself', () => {
+    const back: Pt[] = [0, 1, 2, 3, 4, 3, 2, 1, 0].map((x, i) => [x * 5, i * 0.2, 0.6]);
+    expect(gaps(back, 5)).toEqual([]);
+  });
+  it('is a dot for one point', () => {
+    expect(pressedD([[5, 5, 0.5]], 4)).toBe('M3 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z');
   });
 });
 

@@ -1241,3 +1241,17 @@ Code: `src/modules/storage.ts`, web `features/storage/`. Browser check `storage.
 - **How it is measured**: D1 gives no size per table, so the breakdown adds up the bytes of every value. The rest of the database is shown as "Database upkeep" (indexes and free space), so the parts add up to the total. It reads every row once (about 1,700 on 2026-12-23), only when the pop-out is opened.
 - **A file's size** is its text, cards, ink and drawing together. A deleted profile is counted until it is gone for good.
 - It shows; it deletes nothing.
+
+## D104. The pen writes as it does in Xournal++ (owner, 2026-12-23: "our writing detection in notebooks is kinda crap. I've been trying xournal++ recently and it works great"; adds to D95 and D97)
+
+Code: web `features/notebooks/ink.ts` (the curve, the outline, which points are kept), `live-ink.ts` (the stroke being drawn), `palm.ts` (`penAct`), `Scrapbook.tsx` (`penOnPaper`, `startInk`), `layer-store.ts` (Undo). Tests `notebook-ink.test.ts`, `notebook-layer-model.test.ts`; browser check `notebook-ink.mjs`. No migration: a layer is stored as before.
+
+- **What was wrong**: a new point was kept only after 2.5 page units (about 1.4 px on two pages, where Xournal++ takes 0.3 px), and the curve went between the points, not through them, so small letters lost their loops and corners. With the hand in use the pen turned pages, and a 40 px strip at the page's edge never took ink. The whole stroke was drawn again on every move, and the whole page was written out twice for Undo on every stroke.
+- **Every point counts** (0.3 px), and the curve goes through each one. No smoothing of where the pen went, as in Xournal++.
+- **Kept small**: a finished stroke keeps only the points its curve needs, within 0.2 units of every point drawn. The server's limits are unchanged.
+- **A pressed line is one smooth outline**: the separate pieces of D95 showed fine cracks where they met. Older ink is drawn the new way too, so it may look very slightly crisper.
+- **The pen always writes**: with the hand it takes the pen up by itself, on top of text as well, and the page's edges are paper to it. Buttons, ticks, an open text box, sticky notes and photos still take a tap from it while the hand is in use. A finger or mouse does as before.
+- **Eraser end** rubs out without changing the tool. A side button held does not stop the pen writing, and opens no menu.
+- **A palm that had begun to drag a page** lets go of it when the pen touches down.
+- **Handwriting to text**: tried and left out. Cloudflare's vision models read it well, but the owner asked for a way without AI, and the free libraries that are not models read handwriting badly; the owner then chose the pen only.
+- Checked with simulated pen input, not yet with the owner's pen.

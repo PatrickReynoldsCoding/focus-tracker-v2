@@ -31,7 +31,7 @@ import {
   type Pt,
   type Stroke,
 } from '../web/src/features/notebooks/layer-model';
-import { pressedD, pressedWidth } from '../web/src/features/notebooks/ink';
+import { pressedWidth } from '../web/src/features/notebooks/ink';
 
 const close = (a: number, b: number) => expect(a).toBeCloseTo(b, 6);
 
@@ -92,18 +92,6 @@ describe('pen pressure', () => {
     expect(isPressed(pressed([[0, 0, 0.5]]))).toBe(true);
     expect(isPressed(pressed([[0, 0]]))).toBe(false);
     expect(isPressed(pressed([[0, 0, 0.5]], 'hl'))).toBe(false);
-  });
-  it('outlines a line with every piece the same way round, whatever its direction', () => {
-    const area = (piece: string) => {
-      const p = piece.split(/[ML]/).filter(Boolean).map((q) => q.split(' ').map(Number));
-      return p.reduce((sum, [x, y], i) => sum + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0);
-    };
-    const d = pressedD([[0, 0, 0.2], [30, 0, 0.9], [30, 30, 0.4], [0, 5, 0.6]], 4);
-    const pieces = d.split('z').filter((p) => p.includes('L'));
-    expect(pieces.length).toBeGreaterThan(10);
-    expect(new Set(pieces.map((p) => Math.sign(area(p)))).size).toBe(1);
-    expect(d).not.toContain('NaN');
-    expect(pressedD([[5, 5, 0.5]], 4)).toBe('M3 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z');
   });
   it('survives a load, and a split at the gutter', () => {
     const s = pressed([[900, 0, 0.2], [1100, 0, 0.6]]);

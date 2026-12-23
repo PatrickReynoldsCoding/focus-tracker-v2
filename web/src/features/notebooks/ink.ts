@@ -33,7 +33,7 @@ function curveOf(before: Pt, a: Pt, b: Pt, after: Pt): Curve {
 const curveAt = (pts: Pt[], i: number) => curveOf(pts[i - 1] ?? pts[i], pts[i], pts[i + 1], pts[i + 2] ?? pts[i + 1]);
 
 /** How far (page units) straight pieces may stray from the curve they stand for. */
-const FLAT = 0.08;
+const FLAT = 0.03;
 /** The curve as points close enough together to join with straight pieces, without its first point. */
 function flatten({ from, c1, c2, to }: Curve, out: Full[]) {
   const bend = Math.max(Math.hypot(from[0] - 2 * c1[0] + c2[0], from[1] - 2 * c1[1] + c2[1]), Math.hypot(c1[0] - 2 * c2[0] + to[0], c1[1] - 2 * c2[1] + to[1]));
@@ -65,41 +65,66 @@ export function pathD(pts: Pt[], from = 0, to = pts.length - 1): string {
 const LIGHTEST = 0.35;
 const PRESSURE_GAIN = 1.3;
 export const pressedWidth = (w: number, pressure = 0.5) => w * (LIGHTEST + PRESSURE_GAIN * pressure);
-/** A bend sharper than this (radians) is rounded with a dot, or its outside would show a notch. */
-const BEND = 0.3;
+/** A bend sharper than this (radians) is rounded with a dot, not turned through. */
+const BEND = 0.6;
+type Step = { at: Full; r: number; dir: number; len: number };
 
 /**
- * The outline (to fill) of a line whose width follows the pen's pressure: a four-sided piece
- * between each two points, and a dot at the ends and sharp bends. Every piece runs the same way
- * round, so where they overlap they add up (nonzero fill) and never cut a hole.
+ * The outline (to fill) of a line whose width follows the pen's pressure: one shape along each
+ * smooth stretch, down its left side and back up its right, with a dot at the ends and at sharp
+ * bends. Every shape runs the same way round, so where they overlap they add up (nonzero fill) and
+ * never cut a hole.
  */
 export function pressedD(pts: Pt[], w: number, from = 0, to = pts.length - 1): string {
   const f = (n: number) => r2(n).toString();
   if (!pts.length) return '';
   const line = [full(pts[from])];
   for (let i = from; i < to; i++) flatten(curveAt(pts, i), line);
-  const radius = (p: Full) => pressedWidth(w, p[2]) / 2;
-  const dot = (p: Full) => {
-    const r = radius(p);
-    return `M${f(p[0] - r)} ${f(p[1])}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0z`;
-  };
-  let d = dot(line[0]);
-  let was: number | null = null;
-  for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1];
-    const b = line[i];
-    const len = apart(a, b);
-    if (!len) continue;
-    const dir = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    if (was !== null && Math.cos(dir - was) < Math.cos(BEND)) d += dot(a);
-    was = dir;
-    const nx = -(b[1] - a[1]) / len;
-    const ny = (b[0] - a[0]) / len;
-    const ra = radius(a);
-    const rb = radius(b);
-    d += `M${f(a[0] + nx * ra)} ${f(a[1] + ny * ra)}L${f(b[0] + nx * rb)} ${f(b[1] + ny * rb)}L${f(b[0] - nx * rb)} ${f(b[1] - ny * rb)}L${f(a[0] - nx * ra)} ${f(a[1] - ny * ra)}z`;
+  const dot = ({ at, r }: Pick<Step, 'at' | 'r'>) => `M${f(at[0] - r)} ${f(at[1])}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0z`;
+
+  // Each point with the way on from it.
+  const steps: Step[] = [];
+  for (const p of line) {
+    const last = steps[steps.length - 1];
+    if (last) {
+      const len = apart(last.at, p);
+      if (!len) continue;
+      last.len = len;
+      last.dir = Math.atan2(p[1] - last.at[1], p[0] - last.at[0]);
+    }
+    steps.push({ at: p, r: pressedWidth(w, p[2]) / 2, dir: last?.dir ?? 0, len: 0 });
   }
-  return line.length > 1 ? d + dot(line[line.length - 1]) : d;
+  if (steps.length === 1) return dot(steps[0]);
+
+  let d = dot(steps[0]);
+  let left: string[] = [];
+  let right: string[] = [];
+  const side = ({ at, r }: Step, dir: number) => {
+    const [nx, ny] = [-Math.sin(dir) * r, Math.cos(dir) * r];
+    left.push(`${f(at[0] + nx)} ${f(at[1] + ny)}`);
+    right.push(`${f(at[0] - nx)} ${f(at[1] - ny)}`);
+  };
+  const shape = () => {
+    d += `M${left.join('L')}L${right.reverse().join('L')}z`;
+    left = [];
+    right = [];
+  };
+  side(steps[0], steps[0].dir);
+  for (let i = 1; i < steps.length - 1; i++) {
+    const [before, step] = [steps[i - 1], steps[i]];
+    const turn = Math.atan2(Math.sin(step.dir - before.dir), Math.cos(step.dir - before.dir));
+    // Also where the line is wider than the bend is round: its inner side would run backwards.
+    if (Math.abs(turn) > BEND || Math.abs(turn) * step.r > Math.min(before.len, step.len)) {
+      side(step, before.dir);
+      shape();
+      d += dot(step);
+      side(step, step.dir);
+    } else side(step, before.dir + turn / 2);
+  }
+  const end = steps[steps.length - 1];
+  side(end, steps[steps.length - 2].dir);
+  shape();
+  return d + dot(end);
 }
 
 // ---------- which points to keep ----------
