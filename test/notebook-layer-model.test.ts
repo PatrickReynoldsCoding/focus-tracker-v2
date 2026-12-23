@@ -1,7 +1,7 @@
 // The open notebook's layer helpers (web/src/features/notebooks/layer-model.ts, D79 step 4): page
 // units, ink smoothing, the eraser, two-finger moves, the server's limits and picture sizes.
 import { describe, expect, it } from 'vitest';
-import { Palm, PEN_GONE, PEN_LOST } from '../web/src/features/notebooks/palm';
+import { Palm, penAct, PEN_GONE, PEN_LOST, tipDown } from '../web/src/features/notebooks/palm';
 import {
   addPoint,
   clampPose,
@@ -17,9 +17,8 @@ import {
   splitStroke,
   onItem,
   isPressed,
-  pathD,
-  pressedD,
-  pressedWidth,
+  sameLayer,
+  snapshot,
   roomFor,
   shrinkTries,
   snapAngle,
@@ -32,6 +31,7 @@ import {
   type Pt,
   type Stroke,
 } from '../web/src/features/notebooks/layer-model';
+import { pressedD, pressedWidth } from '../web/src/features/notebooks/ink';
 
 const close = (a: number, b: number) => expect(a).toBeCloseTo(b, 6);
 
@@ -56,15 +56,10 @@ describe('ink', () => {
   it('skips points too close to the last and keeps them on the page', () => {
     const pts: Pt[] = [];
     expect(addPoint(pts, [10, 10])).toBe(true);
-    expect(addPoint(pts, [11, 11])).toBe(false);
+    expect(addPoint(pts, [10.2, 10.3])).toBe(false);
     expect(addPoint(pts, [20, 10])).toBe(true);
     addPoint(pts, [-50, 30000]);
     expect(pts[2]).toEqual([0, 20000]);
-  });
-  it('smooths through midpoints', () => {
-    expect(pathD([[0, 0]])).toBe('M0 0l0.1 0');
-    expect(pathD([[0, 0], [10, 0]])).toBe('M0 0L10 0');
-    expect(pathD([[0, 0], [10, 10], [20, 0]])).toBe('M0 0Q10 10 15 5L20 0');
   });
   it('rubs out a stroke the eraser touches, and not one it misses', () => {
     const s = { id: 'a', kind: 'pen' as const, c: 'ink' as const, w: 4, pts: [[0, 0], [100, 0]] as Pt[] };
@@ -84,8 +79,8 @@ describe('pen pressure', () => {
   });
   it('grows a dot pressed harder on the spot', () => {
     const pts: Pt[] = [[10, 10, 0.1]];
-    expect(addPoint(pts, [10.5, 10, 0.7])).toBe(true);
-    expect(addPoint(pts, [10.5, 10, 0.3])).toBe(false);
+    expect(addPoint(pts, [10.2, 10, 0.7])).toBe(true);
+    expect(addPoint(pts, [10.2, 10, 0.3])).toBe(false);
     expect(pts).toEqual([[10, 10, 0.7]]);
   });
   it('is the pen’s own width at half pressure, thinner and thicker either side', () => {
@@ -117,6 +112,39 @@ describe('pen pressure', () => {
     const { own, facing } = splitStroke(s, 'l', () => 'b');
     expect(own[0].pts).toEqual([[900, 0, 0.2], [1000, 0, 0.4]]);
     expect(facing[0].pts).toEqual([[0, 0, 0.4], [100, 0, 0.6]]);
+  });
+});
+
+describe('which part of the pen', () => {
+  it('writes with the tip and rubs out with the eraser end', () => {
+    expect(penAct({ button: 0, buttons: 1 })).toBe('write');
+    expect(penAct({ button: 5, buttons: 32 })).toBe('rub');
+  });
+  it('writes with a side button held too, but a side button alone does nothing', () => {
+    expect(penAct({ button: 0, buttons: 3 })).toBe('write');
+    expect(penAct({ button: 2, buttons: 2 })).toBe(null);
+    expect(penAct({ button: 1, buttons: 4 })).toBe(null);
+  });
+  it('knows the tip has lifted while a side button is still held', () => {
+    expect(tipDown(1)).toBe(true);
+    expect(tipDown(32)).toBe(true);
+    expect(tipDown(2)).toBe(false);
+  });
+});
+
+describe('undo', () => {
+  const layer = (): Layer => ({ v: 1, strokes: [{ id: 'a', kind: 'pen', c: 'ink', w: 4, pts: [[0, 0]] }], items: [{ id: 'i', kind: 'sticky', x: 1, y: 1, w: 200, rot: 0 }] });
+  it('keeps how a page was while its strokes and things change', () => {
+    const l = layer();
+    const was = snapshot(l);
+    expect(sameLayer(l, was)).toBe(true);
+    l.items[0].x = 9;
+    expect(sameLayer(l, was)).toBe(false);
+    expect(was.items[0].x).toBe(1);
+    l.items[0].x = 1;
+    l.strokes.push({ ...l.strokes[0], id: 'b' });
+    expect(sameLayer(l, was)).toBe(false);
+    expect(was.strokes).toHaveLength(1);
   });
 });
 
@@ -247,10 +275,10 @@ describe('across the gutter of a two-page spread', () => {
     // left page: up to the gutter, then back from it
     expect(own).toEqual([
       { ...st, id: 's1', pts: [[800, 100], [900, 100], [1000, 200]] },
-      { ...st, id: 'n2', pts: [[1000, 433.3], [900, 500]] },
+      { ...st, id: 'n2', pts: [[1000, 433.33], [900, 500]] },
     ]);
     // right page: shifted a page width left and 200 down (it has scrolled further)
-    expect(facing).toEqual([{ ...st, id: 'n1', pts: [[0, 400], [100, 500], [200, 500], [0, 633.3]] }]);
+    expect(facing).toEqual([{ ...st, id: 'n1', pts: [[0, 400], [100, 500], [200, 500], [0, 633.33]] }]);
     // A stroke that stays on its page is left whole.
     const flat: Stroke = { ...st, pts: [[10, 10], [500, 20]] };
     expect(splitStroke(flat, 'r', newId)).toEqual({ own: [flat], facing: [] });

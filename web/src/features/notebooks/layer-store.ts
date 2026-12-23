@@ -6,14 +6,14 @@
 // back is mended so the move still holds (the thing is on the page it went to, and only there).
 import { useEffect, useState } from 'preact/hooks';
 import { api, get, HttpError, say } from '../../core/api';
-import { emptyLayer, isEmpty, mendMoves, normalize, type Item, type Layer, type Move } from './layer-model';
+import { emptyLayer, isEmpty, mendMoves, normalize, sameLayer, snapshot, type Item, type Layer, type Move } from './layer-model';
 
 const SAVE_AFTER = 1000;
 const RETRY_AFTER = 15000;
 const UNDO_LIMIT = 100;
 
 type Entry = { layer: Layer; base: string | null | undefined; rev: number; saved: number; timer?: number; sending?: boolean };
-type Step = { before: Map<string, string> };
+type Step = { before: Map<string, Layer> };
 /** Where a page's content has scrolled to, in page units (long pages rolled up, D79 step 5): the
  *  layer moves with it, and shows only in `clip` (page px from the top: the flat part of the paper). */
 type Scroll = { y: number; clip: [number, number] | null };
@@ -87,11 +87,11 @@ export class LayerStore {
     return step;
   }
   join(step: Step, key: string) {
-    if (!step.before.has(key)) step.before.set(key, JSON.stringify(this.layer(key)));
+    if (!step.before.has(key)) step.before.set(key, snapshot(this.layer(key)));
   }
   /** Finish a change: what differs is saved soon and can be undone. False when nothing changed. */
   end(step: Step): boolean {
-    const changed = [...step.before].filter(([k, json]) => JSON.stringify(this.layer(k)) !== json);
+    const changed = [...step.before].filter(([k, was]) => !sameLayer(this.layer(k), was));
     if (!changed.length) return false;
     this.undoSteps.push({ before: new Map(changed) });
     if (this.undoSteps.length > UNDO_LIMIT) this.undoSteps.shift();
@@ -101,8 +101,8 @@ export class LayerStore {
   /** Give up a change: its pages go back to how they were, with nothing to save or undo. */
   cancel(step: Step) {
     this.moves = this.moves.filter((m) => !step.before.has(m.from) && !step.before.has(m.to));
-    for (const [k, json] of step.before) {
-      this.entries.get(k)!.layer = normalize(JSON.parse(json));
+    for (const [k, was] of step.before) {
+      this.entries.get(k)!.layer = was;
       this.notify(k);
     }
   }
@@ -135,9 +135,9 @@ export class LayerStore {
     const step = this.undoSteps.pop();
     if (!step) return false;
     this.moves = this.moves.filter((m) => !step.before.has(m.from) && !step.before.has(m.to));
-    for (const [k, json] of step.before) {
+    for (const [k, was] of step.before) {
       this.layer(k);
-      this.entries.get(k)!.layer = normalize(JSON.parse(json));
+      this.entries.get(k)!.layer = was;
       this.touched(k);
     }
     return true;

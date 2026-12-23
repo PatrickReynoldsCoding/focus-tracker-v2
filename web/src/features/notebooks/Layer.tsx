@@ -8,8 +8,10 @@
 // (`reach`: the layer is clipped to its page and, beyond the gutter, the facing page), unless
 // either page is rolled up: a long page's layer shows only on its flat part, and nothing hangs
 // over a rolled page, whose paper moves under it.
+import type { VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { isPressed, pathD, pressedD, stacked, type Item, type Layer, type Stroke } from './layer-model';
+import { pathD, pressedD } from './ink';
+import { isPressed, stacked, type Item, type Layer, type Stroke } from './layer-model';
 import type { LayerStore } from './layer-store';
 import { inkCss } from './pens';
 
@@ -58,6 +60,16 @@ export function LayerView({ layer, store, k, overlay, dropId, editing, onText, r
   const el = useRef<HTMLDivElement>(null);
   useScrollFollow(el, store, k);
   const clip = clipCss(store.clipOf(k));
+  // The same element for the same stroke, so a page full of ink is not gone through again for each new one.
+  const drawn = useRef(new WeakMap<Stroke, VNode>()).current;
+  const ink = (s: Stroke) => {
+    let el = drawn.get(s);
+    if (!el) {
+      const { cls, d } = strokePath(s);
+      drawn.set(s, (el = <path key={s.id} class={cls} style={`--c: ${inkCss(s.c)}`} data-sid={s.id} d={d} stroke-width={s.w} />));
+    }
+    return el;
+  };
   return (
     <div ref={el} class={`nb-layer ${overlay ? 'nb-layer-over' : ''} ${reach ? `reach-${reach}` : ''}`} style={`--sy: ${store.scrollOf(k)}${clip ? `; clip-path: ${clip}` : ''}`} aria-hidden={overlay ? undefined : 'true'}>
       <div class="nb-layer-in">
@@ -65,10 +77,7 @@ export function LayerView({ layer, store, k, overlay, dropId, editing, onText, r
           <ItemView key={it.id} it={it} drop={it.id === dropId} editing={editing === it.id} onText={onText} />
         ))}
         <svg class="nb-ink" viewBox="0 0 1000 1000" aria-hidden="true">
-          {layer.strokes.map((s) => {
-            const { cls, d } = strokePath(s);
-            return <path key={s.id} class={cls} style={`--c: ${inkCss(s.c)}`} data-sid={s.id} d={d} stroke-width={s.w} />;
-          })}
+          {layer.strokes.map(ink)}
         </svg>
       </div>
     </div>

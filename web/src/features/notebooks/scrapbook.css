@@ -25,6 +25,8 @@
 .nb-leaf.flipping > .nb-ll > .nb-layer.reach-l, .nb-leaf.nb-swing > .nb-ll > .nb-layer.reach-l { clip-path: inset(0 -100% 0 0); }
 .nb-layer-in { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform: translateY(calc(var(--sy, 0) * -0.1cqw)); }
 .nb-ink { position: absolute; left: 0; top: 0; width: 100%; height: 100cqw; overflow: visible; pointer-events: none; }
+/* on a layer of its own, so a new line does not have the whole page's ink painted again */
+.nb-live-layer .nb-ink { will-change: transform; }
 .nb-ink path { fill: none; stroke: var(--c); stroke-linecap: round; stroke-linejoin: round; }
 .nb-ink path.hl { stroke-linecap: butt; stroke-opacity: 0.45; mix-blend-mode: multiply; }
 /* a line as wide as the pen pressed is an outline, filled */
@@ -134,4 +136,3 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 html[data-theme='eink'] .nb-item.drop, html[data-theme='eink'] .nb-ghost.peel { animation: none; }
 html[data-theme='eink'] .nb-pocket, html[data-theme='eink'] .nb-ghost.back { transition: none; }
 textarea.nb-sticky-txt:focus-visible { outline: none; }
-

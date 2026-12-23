@@ -58,6 +58,12 @@ export function footOf(l: Layer): number {
   return y;
 }
 
+/** How a layer is now, for Undo. A kept stroke never changes, so only the list of them is copied. */
+export const snapshot = (l: Layer): Layer => ({ v: 1, strokes: [...l.strokes], items: l.items.map((it) => ({ ...it })) });
+export function sameLayer(a: Layer, b: Layer): boolean {
+  return a.strokes.length === b.strokes.length && a.strokes.every((s, i) => s === b.strokes[i]) && JSON.stringify(a.items) === JSON.stringify(b.items);
+}
+
 export const emptyLayer = (): Layer => ({ v: 1, strokes: [], items: [] });
 export const isEmpty = (l: Layer) => !l.strokes.length && !l.items.length;
 export const layerKey = (type: string, id: string) => `${type}:${id}`;
@@ -120,96 +126,22 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 /** How much of a new reading counts, so the line's width does not jitter. */
 const PRESSURE_EASE = 0.5;
-/** Add a point to a stroke being drawn, unless it is too close to the last one to matter. `span`:
+/** The least the pen has to move, in px on the screen, for a new point (as in Xournal++). */
+export const LEAST_MOVE = 0.3;
+/** Add a point to a stroke being drawn, unless it is within `min` of the last one. `span`:
  *  how far x may go (on a two-page spread a stroke may cross the gutter: `reachSpan`). */
-export function addPoint(pts: Pt[], p: Pt, min = 2.5, span: Span = PAGE): boolean {
+export function addPoint(pts: Pt[], p: Pt, min = 0.5, span: Span = PAGE): boolean {
   const q = pts[pts.length - 1];
   if (q && Math.hypot(p[0] - q[0], p[1] - q[1]) < min) {
     // Pressing harder on the spot: a dot grows, though the pen has not moved.
-    if (p[2] === undefined || q[2] === undefined || p[2] <= q[2]) return false;
+    if (pts.length > 1 || p[2] === undefined || q[2] === undefined || p[2] <= q[2]) return false;
     q[2] = r2(p[2]);
     return true;
   }
-  const at: Pt = [r1(Math.max(span[0], Math.min(span[1], p[0]))), r1(Math.max(0, Math.min(LIMITS.maxY, p[1])))];
+  const at: Pt = [r2(Math.max(span[0], Math.min(span[1], p[0]))), r2(Math.max(0, Math.min(LIMITS.maxY, p[1])))];
   if (p[2] !== undefined) at[2] = r2(q?.[2] === undefined ? p[2] : q[2] + (p[2] - q[2]) * PRESSURE_EASE);
   pts.push(at);
   return true;
-}
-
-/** A smooth SVG path through the points: quadratic curves through the midpoints. */
-export function pathD(pts: Pt[]): string {
-  const f = (n: number) => r1(n).toString();
-  if (!pts.length) return '';
-  if (pts.length === 1) return `M${f(pts[0][0])} ${f(pts[0][1])}l0.1 0`;
-  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
-  for (let i = 1; i < pts.length - 1; i++) d += `Q${f(pts[i][0])} ${f(pts[i][1])} ${f((pts[i][0] + pts[i + 1][0]) / 2)} ${f((pts[i][1] + pts[i + 1][1]) / 2)}`;
-  const e = pts[pts.length - 1];
-  return `${d}L${f(e[0])} ${f(e[1])}`;
-}
-
-// A pen's line grows wider the harder it presses: from 0.35 of its width to 1.65, and its own width
-// at half pressure, which is what a pen that feels none reports.
-const LIGHTEST = 0.35;
-const PRESSURE_GAIN = 1.3;
-export const pressedWidth = (w: number, pressure = 0.5) => w * (LIGHTEST + PRESSURE_GAIN * pressure);
-/** How far apart (page units) a pressed line's curves are sampled. */
-const SAMPLE = 4;
-/** A bend sharper than this (radians) is rounded with a dot, or its outside would show a notch. */
-const BEND = 0.2;
-
-/** The curve `pathD` draws, as points close enough together to join with straight pieces. */
-function sampled(pts: Pt[]): Required<Pt>[] {
-  const full = pts.map((p): Required<Pt> => [p[0], p[1], p[2] ?? 0.5]);
-  if (full.length < 3) return full;
-  const mid = (a: Required<Pt>, b: Required<Pt>): Required<Pt> => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-  const out = [full[0]];
-  let from = full[0];
-  for (let i = 1; i < full.length - 1; i++) {
-    const c = full[i];
-    const to = mid(c, full[i + 1]);
-    const n = Math.max(1, Math.ceil((Math.hypot(c[0] - from[0], c[1] - from[1]) + Math.hypot(to[0] - c[0], to[1] - c[1])) / SAMPLE));
-    for (let k = 1; k <= n; k++) {
-      const t = k / n;
-      const at = (j: 0 | 1 | 2) => (1 - t) * (1 - t) * from[j] + 2 * t * (1 - t) * c[j] + t * t * to[j];
-      out.push([at(0), at(1), at(2)]);
-    }
-    from = to;
-  }
-  out.push(full[full.length - 1]);
-  return out;
-}
-
-/**
- * The outline (to fill) of a line whose width follows the pen's pressure: a four-sided piece
- * between each two points, and a dot at the ends and sharp bends. Every piece runs the same way
- * round, so where they overlap they add up (nonzero fill) and never cut a hole.
- */
-export function pressedD(pts: Pt[], w: number): string {
-  const f = (n: number) => r2(n).toString();
-  const line = sampled(pts);
-  const radius = (p: Required<Pt>) => pressedWidth(w, p[2]) / 2;
-  const dot = (p: Required<Pt>) => {
-    const r = radius(p);
-    return `M${f(p[0] - r)} ${f(p[1])}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0z`;
-  };
-  if (!line.length) return '';
-  let d = dot(line[0]);
-  let was: number | null = null;
-  for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1];
-    const b = line[i];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (!len) continue;
-    const dir = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    if (was !== null && Math.cos(dir - was) < Math.cos(BEND)) d += dot(a);
-    was = dir;
-    const nx = -(b[1] - a[1]) / len;
-    const ny = (b[0] - a[0]) / len;
-    const ra = radius(a);
-    const rb = radius(b);
-    d += `M${f(a[0] + nx * ra)} ${f(a[1] + ny * ra)}L${f(b[0] + nx * rb)} ${f(b[1] + ny * rb)}L${f(b[0] - nx * rb)} ${f(b[1] - ny * rb)}L${f(a[0] - nx * ra)} ${f(a[1] - ny * ra)}z`;
-  }
-  return line.length > 1 ? d + dot(line[line.length - 1]) : d;
 }
 
 /** Whether a stroke's width follows the pen's pressure (a highlighter's never does). */
@@ -338,7 +270,7 @@ export function splitStroke(st: Stroke, side: Side, newId: () => string, from = 
   let first = true;
   const finish = () => {
     if (!part.length) return;
-    const pts = over ? part.map((p) => toFacing(p, side, from, to)).map((p): Pt => [r1(p[0]), r1(Math.max(0, Math.min(LIMITS.maxY, p[1]))), ...p.slice(2)] as Pt) : part;
+    const pts = over ? part.map((p) => toFacing(p, side, from, to)).map((p): Pt => [r2(p[0]), r2(Math.max(0, Math.min(LIMITS.maxY, p[1]))), ...p.slice(2)] as Pt) : part;
     (over ? facing : own).push({ ...st, id: first ? st.id : newId(), pts });
     first = false;
   };
@@ -348,7 +280,7 @@ export function splitStroke(st: Stroke, side: Side, newId: () => string, from = 
     else if (o !== over) {
       const q = st.pts[i - 1];
       const t = (g - q[0]) / (p[0] - q[0]);
-      const cross: Pt = [g, r1(q[1] + t * (p[1] - q[1]))];
+      const cross: Pt = [g, r2(q[1] + t * (p[1] - q[1]))];
       if (p[2] !== undefined && q[2] !== undefined) cross[2] = r2(q[2] + t * (p[2] - q[2]));
       part.push(cross);
       finish();

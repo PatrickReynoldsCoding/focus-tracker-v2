@@ -35,3 +35,17 @@ export class Palm {
     this.ignored.delete(id);
   }
 }
+
+// ---------- which part of the pen it is ----------
+// Browsers give a stylus's tip as button 0 (`buttons` 1) and its eraser end, or the button that
+// stands for it, as button 5 (`buttons` 32). Its other side buttons are left alone.
+
+const TIP = 1;
+const ERASER = 32;
+/** Whether the pen is on the glass, tip or eraser. */
+export const tipDown = (buttons: number) => (buttons & (TIP | ERASER)) !== 0;
+/** What a pen's press does: write, rub out, or nothing (a side button on its own). */
+export function penAct({ button, buttons }: { button: number; buttons: number }): 'write' | 'rub' | null {
+  if (button === 5 || buttons & ERASER) return 'rub';
+  return button === 0 && buttons & TIP ? 'write' : null;
+}
