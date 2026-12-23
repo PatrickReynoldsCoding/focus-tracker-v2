@@ -34,6 +34,7 @@ import m0038 from '../../migrations/0038_resource_groups.sql';
 import m0039 from '../../migrations/0039_resource_outline_order.sql';
 import m0040 from '../../migrations/0040_category_habit_order.sql';
 import m0041 from '../../migrations/0041_drawings.sql';
+import m0042 from '../../migrations/0042_file_pins.sql';
 
 /** Every migration, in order. A new file in migrations/ needs a line here (a test checks). */
 export const MIGRATIONS: [name: string, sql: string][] = [
@@ -69,6 +70,7 @@ export const MIGRATIONS: [name: string, sql: string][] = [
   ['0039_resource_outline_order.sql', m0039],
   ['0040_category_habit_order.sql', m0040],
   ['0041_drawings.sql', m0041],
+  ['0042_file_pins.sql', m0042],
 ];
 
 let done = false;

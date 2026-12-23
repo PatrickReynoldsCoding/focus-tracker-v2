@@ -30,6 +30,8 @@ export interface FileItem {
   thumbnail?: boolean;
   /** Listed only inside its project's folder (a project's empty notes). */
   quiet?: boolean;
+  /** Pinned (src/modules/file-pins.ts): it shows first in Files. */
+  pinned?: true;
   /** Its tags (src/modules/tags.ts, while the tags flag is on); a project's automatic tag first (auto: true). */
   tags?: { id: string; name: string; color: string | null; auto?: true; project_id?: string }[];
 }

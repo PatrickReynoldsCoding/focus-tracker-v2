@@ -228,6 +228,8 @@ const QUEUE_RULES: [method: string, path: RegExp][] = [
   ['PUT', /^\/categories\/habit-order$/],
   // moving files between folders (Files tab)
   ['POST', /^\/files\/move$/],
+  // pinning a file (it says pinned or not, so a repeat is harmless)
+  ['POST', /^\/files\/pin$/],
   // a file's tags (Tags…: one tag added or taken off each time)
   ['POST', /^\/tags\/set$/],
   // the focus queue (adding a task again only moves it, so a repeat is harmless)

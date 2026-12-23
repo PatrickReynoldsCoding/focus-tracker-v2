@@ -370,7 +370,9 @@ export interface FileItem {
   url?: string | null;
   count?: number | null;
   thumbnail?: boolean;
-  /** Where it is (folder names), in a search or a type filter. */
+  /** It shows first in Files (D101). */
+  pinned?: true;
+  /** Where it is (folder names), in a search or a type filter, and for a pinned file from another folder. */
   location?: string | null;
   /** Its tags (features/tags, while the tags flag is on). */
   tags?: { id: string; name: string; color: string | null }[];

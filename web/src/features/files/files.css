@@ -50,6 +50,11 @@
 .folder-icon.is-project .folder-shape { fill: var(--accent); }
 .folder-icon .folder-mark { stroke: var(--surface); stroke-width: 1.6; stroke-linecap: round; fill: none; }
 
+/* pinned files (D101) */
+.pin-icon { display: block; }
+.files-name > .pin-icon { display: inline-block; width: 0.95em; height: 0.95em; margin-right: 4px; vertical-align: -0.12em; color: var(--accent); }
+.files-pinned .pin-icon { display: none; }
+
 /* files in the grid */
 .file-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 700px) { .file-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); } }

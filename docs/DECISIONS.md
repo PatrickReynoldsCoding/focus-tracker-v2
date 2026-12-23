@@ -1213,3 +1213,14 @@ Code: web `features/notebooks/view.ts` (`View.r`, `pinch`, `settleView`, `uprigh
 - **The button at the top** says the scale and the angle; a tap on it, or `0`, goes back to upright and life size.
 - **On its side it can be made smaller than life size**, until all of it shows.
 - **Pages turn only upright**: one finger moves a turned drawing about, and ‹ ›, the slider or the arrow keys put it straight first. A drawing longer than the window scrolls only upright. The edge strips that turn pages take ink while it is turned.
+
+## D101. Files can be pinned (owner, 2026-12-23: "in files add ability to pin files")
+
+Code: `src/modules/file-pins.ts` (table `file_pins`, `POST /api/files/pin`, Claude's `pin_file`), `pinned` in `src/modules/files.ts`'s listing, web `features/files/` (`FilesPage.tsx`, `withPin` in `model.ts`, `PinIcon`). Migration 0042. Tests `file-pins.test.ts`; browser check `file-pins.mjs`.
+
+- **Pin and Unpin** are in a file's menu (⋯, a right click or a hold), for every type of file. One undo; works offline.
+- **A Pinned section comes first**: at the top level it has every pinned file of the profile, with the folder it is in; in a folder, that folder's own. A pinned file is not shown a second time below it.
+- **In a search or a type or tag filter** there is no section: pinned files come first in what was found, with the pin before their name.
+- **Order**: the one chosen in Files (name or last changed).
+- **Folders and notebooks cannot be pinned**: the owner asked for files.
+- Add file and the Android widgets list files as before.

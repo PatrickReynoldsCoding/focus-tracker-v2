@@ -11,10 +11,10 @@ import { go, Loading, Markdown, useData } from '../../core/ui';
 import { NameDialog } from '../../core/name-dialog';
 import { useMenuPress, type MenuSpot } from '../../core/item-menu';
 import { DeleteFolderDialog, MoveDialog, type Count } from './dialogs';
-import { FolderIcon } from './icons';
+import { FolderIcon, PinIcon } from './icons';
 import { WindowButton } from '../layout/popout';
 import { Menu, MenuItem } from '../../core/menu';
-import { canDrag, canMoveInto, changed, DRAG_TYPE, entryKey, entryName, entryRef, FINISHED, folderHref, isPhone, movingOf, usePref, virtualSub, type Entry, type Folder, type Listing } from './model';
+import { canDrag, canMoveInto, changed, DRAG_TYPE, entryKey, entryName, entryRef, FINISHED, folderHref, isPhone, movingOf, pinnedFirst, usePref, virtualSub, withFile, withPin, type Entry, type Folder, type Listing } from './model';
 import './files.css';
 
 type Dlg =
@@ -94,7 +94,10 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
   const inProject = data.path.find((c) => c.project_id)?.project_id ?? null;
   const label = (f: FileItem) => (f.project_id && f.project_id !== inProject && f.type !== 'project-note' ? <ProjectLabel projectId={f.project_id} /> : null);
   const deep = !!dq || !!group || extraOn.length > 0;
-  const known = data.files.filter((f) => typeOf(f));
+  // Pinned files come first (D101): in a section of their own, or at the start of what a search or filter found.
+  const pinned = deep ? [] : (data.pinned ?? []).filter((f) => typeOf(f));
+  const listed = data.files.filter((f) => typeOf(f));
+  const known = deep ? pinnedFirst(listed) : listed.filter((f) => !f.pinned);
   // Finished projects' folders (in their category's folder) wait behind "Show n finished projects".
   const hiddenFinished = !deep && finished !== '1' ? data.folders.filter((f) => f.project_id && f.status && FINISHED.includes(f.status)) : [];
   const virtualHere = here?.virtual ?? null;
@@ -110,6 +113,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     ...d,
     folders: d.folders.filter((f) => !keys.includes(`folder:${f.id}`)),
     files: d.files.filter((f) => !keys.includes(`${f.type}:${f.id}`)),
+    pinned: d.pinned?.filter((f) => !keys.includes(`${f.type}:${f.id}`)),
   });
   const snapshot = () => {
     const before = data;
@@ -124,7 +128,8 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     optimistic(
       () => {
         const back = snapshot();
-        setData(without(keys));
+        // The top level shows every pinned file, so one moved to another folder stays there.
+        setData((d) => ({ ...without(keys)(d), ...(hereId ? {} : { pinned: d.pinned }) }));
         return back;
       },
       () => post('/files/move', { items, folder_id: to.id }),
@@ -145,10 +150,21 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
     const t = typeOf(entry.file);
     if (!t?.rename) return;
     optimistic(
-      () => (setData((d) => ({ ...d, files: d.files.map((f) => (f.type === entry.file.type && f.id === entry.file.id ? { ...f, name } : f)) })), back),
+      () => (setData((d) => withFile(d, entry.file, { name })), back),
       () => t.rename!(entry.file, name),
     );
   };
+
+  const pin = (f: FileItem, on: boolean) =>
+    optimistic(
+      () => {
+        const back = snapshot();
+        setData((d) => withPin(d, f, on));
+        return back;
+      },
+      () => post('/files/pin', { type: f.type, id: f.id, pinned: on }),
+      `${on ? 'Pinned' : 'Unpinned'} ${f.name}`,
+    );
 
   const removeFile = (f: FileItem) => {
     const t = typeOf(f);
@@ -268,7 +284,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
   );
   const sub = (f: FileItem): string => {
     const t = typeOf(f);
-    const parts = [deep && f.location ? f.location : deep ? 'Files' : null, t?.detail?.(f), changed(f.updated_at)].filter(Boolean);
+    const parts = [f.location ?? (deep ? 'Files' : null), t?.detail?.(f), changed(f.updated_at)].filter(Boolean);
     return parts.join(' · ');
   };
   const folderSub = (f: Folder) =>
@@ -296,6 +312,12 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
   };
 
   const fileIcon = (f: FileItem, size = 24): VNode | null => typeOf(f)?.icon(f, size) ?? null;
+  const fileName = (f: FileItem) => (
+    <span class="files-name">
+      {f.pinned && <PinIcon label="Pinned" />}
+      {f.name}
+    </span>
+  );
   const fileCard = (f: FileItem) => {
     const t = typeOf(f)!;
     const e: Entry = { kind: 'file', file: f };
@@ -307,7 +329,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
           <span class="file-meta">
             {fileIcon(f)}
             <span class="files-text">
-              <span class="files-name">{f.name}</span>
+              {fileName(f)}
               <span class="files-sub">{sub(f)}</span>
             </span>
           </span>
@@ -329,7 +351,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
         <a class="files-open" href={t.href(f)} draggable={false} onClick={openFile(f)} {...(t.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
           {fileIcon(f)}
           <span class="files-text">
-            <span class="files-name">{f.name}</span>
+            {fileName(f)}
             <span class="files-sub">{sub(f)}</span>
           </span>
         </a>
@@ -363,7 +385,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
   const View = views.find((v) => v.id === shown)?.component;
   const making = dlg?.kind === 'create' ? creates.find((c) => c.id === dlg.id) : null;
   const where = here ? here.name : 'Files';
-  const empty = !folders.length && !known.length;
+  const empty = !folders.length && !known.length && !pinned.length;
 
   return (
     <div class="stack files" data-view={view}>
@@ -442,6 +464,12 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
         return <F key={a.id} value={extra[param] ?? ''} onChange={(v) => setExtra((x) => ({ ...x, [param]: v }))} />;
       })}
 
+      {!View && pinned.length > 0 && (
+        <section class="files-section files-pinned">
+          <h2 class="files-sec">Pinned</h2>
+          <ul class={view === 'grid' ? 'file-grid' : 'file-list'}>{pinned.map(view === 'grid' ? fileCard : fileRow)}</ul>
+        </section>
+      )}
       {View ? (
         <View folderId={hereId} />
       ) : view === 'grid' ? (
@@ -460,7 +488,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
           )}
         </>
       ) : (
-        !empty && (
+        folders.length + known.length > 0 && (
           <ul class="file-list">
             {folders.map(folderRow)}
             {known.map(fileRow)}
@@ -501,6 +529,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
           onClose={() => setMenu(null)}
           onRename={(e) => setDlg({ kind: 'rename', entry: e })}
           onMove={(e) => setDlg({ kind: 'move', entry: e })}
+          onPin={pin}
           onDelete={(e) => (e.kind === 'folder' ? askDeleteFolder(e.folder) : removeFile(e.file))}
           addons={addons}
           onAddon={(id, file) => setDlg({ kind: 'addon', id, file })}
@@ -511,7 +540,7 @@ export function FilesPage({ route, params }: { route: string; params: string[] }
         (() => {
           const D = addons.find((a) => a.id === dlg.id)?.menu?.dialog;
           const { file } = dlg;
-          return D ? <D file={file} onClose={() => setDlg(null)} onSaved={(p) => setData((d) => ({ ...d, files: d.files.map((f) => (f.type === file.type && f.id === file.id ? { ...f, ...p } : f)) }))} /> : null;
+          return D ? <D file={file} onClose={() => setDlg(null)} onSaved={(p) => setData((d) => withFile(d, file, p))} /> : null;
         })()}
       {dlg?.kind === 'new-folder' && <NameDialog title={`New folder in ${where}`} action="Make folder" onSave={newFolder} onClose={() => setDlg(null)} />}
       {making && <making.dialog folderId={hereId} onClose={() => setDlg(null)} />}
@@ -589,6 +618,7 @@ function ItemMenu({
   onClose,
   onRename,
   onMove,
+  onPin,
   onDelete,
   addons,
   onAddon,
@@ -600,6 +630,7 @@ function ItemMenu({
   onClose: () => void;
   onRename: (e: Entry) => void;
   onMove: (e: Entry) => void;
+  onPin: (f: FileItem, on: boolean) => void;
   onDelete: (e: Entry) => void;
   addons: FileAddonDef[];
   onAddon: (id: string, file: FileItem) => void;
@@ -663,6 +694,9 @@ function ItemMenu({
           Open project page
         </MenuItem>
       )}
+      <MenuItem icon={<PinIcon />} onClick={() => onPin(f, !f.pinned)}>
+        {f.pinned ? 'Unpin' : 'Pin'}
+      </MenuItem>
       {type?.rename && (
         <MenuItem icon="✎" onClick={() => onRename(entry)}>
           Rename

@@ -7,6 +7,7 @@ import { boardsModule } from './boards';
 import { desktopModule } from './desktop';
 import { drawingsModule } from './drawings';
 import { doneColumnModule } from './done-column';
+import { filePinsModule } from './file-pins';
 import { filesModule } from './files';
 import { focusQueueModule } from './focus-queue';
 import { habitsModule } from './habits';
@@ -88,6 +89,7 @@ export const MODULES: Module[] = [
   stickiesModule,
   insightsModule,
   tagsModule,
+  filePinsModule,
   notebooksModule,
   drawingsModule,
   pageLayersModule,

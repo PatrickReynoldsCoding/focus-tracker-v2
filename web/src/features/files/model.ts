@@ -27,13 +27,35 @@ export type Folder = {
   meta?: unknown;
 };
 export type Crumb = { id: string; name: string; project_id: string | null; virtual?: 'projects' | 'category' };
-export type Listing = { folder: Folder | null; path: Crumb[]; folders: Folder[]; files: FileItem[]; more: boolean };
+export type Listing = {
+  folder: Folder | null;
+  path: Crumb[];
+  folders: Folder[];
+  files: FileItem[];
+  more: boolean;
+  /** This folder's pinned files; at the top level every pinned file (D101). None in a search or filter, or in a copy saved before pins. */
+  pinned?: FileItem[];
+};
 
 /** Something in the listing: a folder or a file. */
 export type Entry = { kind: 'folder'; folder: Folder } | { kind: 'file'; file: FileItem };
 export const entryKey = (e: Entry) => (e.kind === 'folder' ? `folder:${e.folder.id}` : `${e.file.type}:${e.file.id}`);
 export const entryName = (e: Entry) => (e.kind === 'folder' ? e.folder.name : e.file.name);
 export const entryRef = (e: Entry) => (e.kind === 'folder' ? { type: 'folder', id: e.folder.id } : { type: e.file.type, id: e.file.id });
+
+const isFile = (f: FileItem) => (x: FileItem) => x.type === f.type && x.id === f.id;
+/** The listing with one file changed, wherever it shows. */
+export function withFile(d: Listing, f: FileItem, patch: Partial<FileItem>): Listing {
+  const change = (x: FileItem) => (isFile(f)(x) ? { ...x, ...patch } : x);
+  return { ...d, files: d.files.map(change), pinned: d.pinned?.map(change) };
+}
+/** The listing with a file pinned or not. */
+export function withPin(d: Listing, f: FileItem, on: boolean): Listing {
+  const others = (d.pinned ?? []).filter((x) => !isFile(f)(x));
+  return { ...withFile(d, f, { pinned: on || undefined }), pinned: on ? [...others, { ...f, pinned: true }] : others };
+}
+/** Pinned files before the others, each part in the order it had. */
+export const pinnedFirst = (files: FileItem[]): FileItem[] => [...files.filter((f) => f.pinned), ...files.filter((f) => !f.pinned)];
 
 export const folderHref = (id: string | null) => (id ? `#/files/${id}` : '#/files');
 export const FINISHED = ['done', 'dropped'];

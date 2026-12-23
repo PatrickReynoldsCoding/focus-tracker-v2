@@ -133,7 +133,7 @@ try {
     await page.click('.folder-tile .files-open:has-text("Specs")');
     await page.waitForSelector('.files-crumbs .crumb:has-text("Specs")');
     await page.click('button:has-text("+ New")');
-    await page.click('.files-menu-item:has-text("Note")');
+    await page.click('.files-menu-item >> text=/^Note$/');
     await page.fill('dialog input', 'API notes');
     await page.click('dialog button.primary');
     await page.waitForFunction(() => location.hash.startsWith('#/n/'));

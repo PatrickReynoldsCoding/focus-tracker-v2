@@ -238,13 +238,18 @@ export async function listFiles(ctx: Ctx, o: ListFilesOptions = {}) {
   for (const a of addons) if (a.decorate) await a.decorate(ctx, found, keyOf);
   for (const { f, value } of filters) found = await f.apply(ctx, found, value);
   const here = current ? all.get(current)! : null;
-  const files: (FileItem & { location?: string | null; project_name: string | null })[] = [];
+  type Listed = FileItem & { location?: string | null; project_name: string | null };
+  const files: Listed[] = [];
+  // The pinned files of this folder; at the top level every pinned file, wherever it is (D101).
+  const pinned: Listed[] = [];
   for (const f of found) {
     const folder = f.folder_id ?? (f.project_id ? (folderOfProject.get(f.project_id) ?? null) : null);
+    const listed: Listed = { ...f, folder_id: folder, project_name: f.project_id ? (nameOf.get(f.project_id) ?? null) : null };
+    if (!deep && f.pinned && (!current || folder === current)) pinned.push(listed);
     if (!inScope(folder)) continue;
-    // A project's empty notes show only in the project's own folder (unless someone tagged them).
-    if (f.quiet && !f.tags?.some((t) => !t.auto) && (deep || !here || here.project_id !== f.project_id)) continue;
-    files.push({ ...f, folder_id: folder, project_name: f.project_id ? (nameOf.get(f.project_id) ?? null) : null });
+    // A project's empty notes show only in the project's own folder (unless someone tagged or pinned them).
+    if (f.quiet && !f.pinned && !f.tags?.some((t) => !t.auto) && (deep || !here || here.project_id !== f.project_id)) continue;
+    files.push(listed);
   }
 
   const pathOf = (id: string | null): TreeFolder[] => {
@@ -264,6 +269,7 @@ export async function listFiles(ctx: Ctx, o: ListFilesOptions = {}) {
     return nameMemo.get(id)!;
   };
   if (deep) for (const f of files) f.location = locationOf(f.folder_id);
+  for (const f of pinned) if (f.folder_id !== current) f.location = locationOf(f.folder_id);
 
   const qLower = q.toLowerCase();
   const folders = [...all.values()]
@@ -274,6 +280,7 @@ export async function listFiles(ctx: Ctx, o: ListFilesOptions = {}) {
   const byChanged = (a: { updated_at: string }, b: { updated_at: string }) => b.updated_at.localeCompare(a.updated_at);
   const sort = o.sort === 'changed' ? byChanged : byName;
   files.sort(sort);
+  pinned.sort(sort);
   // Projects comes first; category folders keep the categories' order (No category last).
   folders.sort((a, b) => (a.virtual ? 0 : 1) - (b.virtual ? 0 : 1) || (a.virtual && b.virtual ? (a.ord ?? 0) - (b.ord ?? 0) : sort(a, b)));
   const limit = Math.min(Math.max(o.limit ?? 500, 1), 2000);
@@ -281,6 +288,7 @@ export async function listFiles(ctx: Ctx, o: ListFilesOptions = {}) {
     folder: here ? { ...here, status: here.project_id ? (statusOf.get(here.project_id) ?? null) : null } : null,
     path: pathOf(current).map((f) => ({ id: f.id, name: f.name, project_id: f.project_id, ...(f.virtual ? { virtual: f.virtual } : {}) })),
     folders,
+    pinned,
     files: files.slice(0, limit),
     more: files.length > limit,
   };
@@ -551,7 +559,8 @@ export const filesModule: Module = {
       description:
         'List the Files tab: folders and files (notes, to-do lists, lists, whiteboards, drawings, links, project notes; each with project_id and project_name when it belongs to a project, and its tags) in a folder (folder_id; none = top level) or a project’s folder (project_id). ' +
         'The top level holds the owner’s folders and one folder “Projects” (id vf:projects); inside it a folder per category (vf:cat:<category id>, in the categories’ order) and “No category” (vf:nocat); inside those the projects’ folders. These folders follow the categories and hold only project folders. ' +
-        'With query, type or tags it searches that folder and everything inside it (names, note text, link addresses, tag names). tags: files with all of these tags (names or ids; every file of a project has the automatic tag project:<project id> with the project’s name); untagged: files with no tag of the owner’s own (a project’s automatic tag does not count).',
+        'With query, type or tags it searches that folder and everything inside it (names, note text, link addresses, tag names). tags: files with all of these tags (names or ids; every file of a project has the automatic tag project:<project id> with the project’s name); untagged: files with no tag of the owner’s own (a project’s automatic tag does not count). ' +
+        'pinned: the folder’s pinned files (at the top level every pinned file, wherever it is); not given for a search. A pinned file also has pinned: true.',
       readOnly: true,
       feature: FLAG,
       input: z.object({
