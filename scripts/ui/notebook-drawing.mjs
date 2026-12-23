@@ -1,5 +1,5 @@
 // Browser check for drawings (D99): the New page menus make one, plain and across both sides; it
-// shows its name and ＋ but no type, page number, "Tap to write" or ↗; a tap with the hand does
+// is blank but for ＋: no name (D102; its sheet in All pages has none either), type, page number, "Tap to write" or ↗; a tap with the hand does
 // nothing; it takes ink; two fingers turn it round (D100) and the pen still draws where it is, ‹ and
 // the button put it straight, a note does not turn; Files lists it and opens it in its notebook at its page; moved out of the
 // notebook it is still shown. 1680 x 930 and 390 px, light and E-ink.
@@ -32,7 +32,7 @@ async function check(browser, api, name, viewport, theme) {
     page.setDefaultTimeout(8000);
     const shot = (n) => page.screenshot({ path: `${OUT}/notebook-drawing-${name}-${n}.png` });
     const pages = async () => (await api.get(`/notebooks/${notebook.id}`)).pages;
-    const openPage = page.locator(wide ? '.nb-live' : '.nb-face.nb-on');
+    const openPage = page.locator(wide ? '.nb-face.nb-live' : '.nb-face.nb-on');
 
     const cdp = await ctx.newCDPSession(page);
     /** Two fingers about the middle of the window, `from` to `to` apart, twisting by `degrees`. */
@@ -126,10 +126,17 @@ async function check(browser, api, name, viewport, theme) {
     await page.waitForTimeout(TURNED);
     const drawing = (await pages()).find((p) => p.type === 'drawing');
     ok(drawing?.spread && drawing.paper === 'plain', 'Drawing makes a plain full spread');
-    ok((await openPage.locator('h3').innerText()) === drawing.name, `the book turns to it, with its name (${drawing.name})`);
+    ok((await openPage.locator('.nb-rp').count()) === 1 && (await openPage.innerText()).trim() === '＋', 'the book turns to it, a blank page with no name');
     for (const [what, selector] of [['type', '.nb-kind'], ['page number', '.nb-pn'], ['Tap to write', '.nb-hint'], ['↗', '[aria-label^="Open "]']]) ok((await openPage.locator(selector).count()) === 0, `no ${what}`);
     ok((await openPage.locator('.nb-add-page').count()) === 1, '＋ is still there');
     await shot('empty');
+    await page.locator('.nb-contents-btn[title^="All pages"]').click();
+    const sheet = page.locator('.nb-ov-item.spread');
+    await sheet.waitFor();
+    ok((await sheet.locator('.nb-ov-title').count()) === 0 && (await sheet.locator('.nb-ov-cap').innerText()).includes(drawing.name), `in All pages its sheet is blank, with its name below (${drawing.name})`);
+    await shot('all-pages');
+    await page.locator('.nb-ov-x').click();
+    await page.waitForTimeout(600);
 
     const [x, y] = [viewport.width * 0.5, viewport.height * 0.5];
     await page.touchscreen.tap(x, y);

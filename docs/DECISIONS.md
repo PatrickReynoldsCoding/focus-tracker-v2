@@ -1224,3 +1224,10 @@ Code: `src/modules/file-pins.ts` (table `file_pins`, `POST /api/files/pin`, Clau
 - **Order**: the one chosen in Files (name or last changed).
 - **Folders and notebooks cannot be pinned**: the owner asked for files.
 - Add file and the Android widgets list files as before.
+
+## D102. A drawing's page is blank (owner, 2026-12-23: "Notebook drawing shouldnt show title it should be blank page"; changes "On the page" in D99)
+
+Code: web `features/notebooks/Roll.tsx`, `Overview.tsx`. Browser check `notebook-drawing.mjs`.
+
+- **On the page**: the paper, the ink and the ＋. Its small sheet in All pages has no name on it either.
+- **The name is kept** and still shows where a drawing is picked from a list: Contents, under its sheet in All pages, and Files.

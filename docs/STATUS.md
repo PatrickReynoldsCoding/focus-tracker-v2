@@ -66,6 +66,7 @@ Updated 2026-11-22. Phases from the spec (`SPEC.md` §7).
 | Notebooks, drawings | v0.95.0: a full spread is a new file type, Drawing: no page number, type, "Tap to write" or ↗ on it; empty full spreads made before became drawings (D99). |
 | Notebooks, turning | v0.96.0: two fingers turn a drawing round as they zoom it (D100). |
 | Pinned files | v0.97.0: Pin in a file's menu; a Pinned section first in Files and in the file's folder (D101, migration 0042). |
+| Notebooks, blank drawings | v0.97.1: a drawing's page no longer shows its name (D102). |
 | 9 Stretch | Parked: **export all data** button (wanted later), Work-mode PRs tab, fitness view. |
 
 ## To do next

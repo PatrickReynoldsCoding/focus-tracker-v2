@@ -3,8 +3,8 @@
 // stretch at each end curls over its roll; the rolls turn as the paper moves and have turned wooden
 // knobs; past an end the paper gives like a rubber band and springs back. Both rolls always show.
 // The page can also be written on in place (Inline.tsx): tap a note's text, tick or edit an item,
-// add one at the end; ↗ opens the file's own page. A drawing (D99) shows only its name: it is not
-// written on, and has no type, page number or ↗.
+// add one at the end; ↗ opens the file's own page. A drawing (D99) is a blank page for ink: it is
+// not written on, and has no name (D102), type, page number or ↗.
 //
 // The paper moves by hand (transforms set on the elements in requestAnimationFrame), not by
 // re-rendering. The curls are copies of the sheet, made again when its content changes.
@@ -559,7 +559,7 @@ export function RollPage({ hub, store, top: sheetTop, file, near, label, num, si
       <div class="nb-win">
         <div ref={sheet} class={`nb-sheet ${long ? paper : ''}`} data-sheet>
           {!drawing && <span class="nb-kind">{label}</span>}
-          <h3>{file.name}</h3>
+          {!drawing && <h3>{file.name}</h3>}
           <div ref={body} class="nb-sheet-body">
             {content}
           </div>

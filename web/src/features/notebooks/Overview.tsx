@@ -6,7 +6,7 @@ import type { FileItem } from '../../core/registry';
 import { Dialog, useData } from '../../core/ui';
 import { MiniCover } from './Cover';
 import { LayerView } from './Layer';
-import { layerKey } from './layer-model';
+import { DRAWING, layerKey } from './layer-model';
 import { useLayers, type LayerStore } from './layer-store';
 import { pagesLabel, type Book, type Notebooks } from './model';
 import { bookOrder, dropAt, entriesOf, moveKeys, step, type Box, type Target } from './overview-model';
@@ -23,12 +23,12 @@ const EDGE_SPEED = 14;
 
 type Gesture = { key: string; keys: string[]; id: number; x0: number; y0: number; x: number; y: number; on: boolean; to: Target | null; timer?: number; frame?: number; stop: () => void };
 
-/** One page as a small sheet of paper: title, a little of what is on it and what is drawn on it. */
+/** One page as a small sheet of paper: title (a drawing shows none, as in the book), a little of what is on it and what is drawn on it. */
 function Sheet({ file, k, store }: { file: PageFile; k: string; store: LayerStore }) {
   const count = file.count ?? 0;
   return (
     <span class={`nb-ov-sheet nb-ov-${file.type === 'whiteboard' ? 'dots' : file.paper === 'grid' ? 'squared' : (file.paper ?? 'lined')}`}>
-      <span class="nb-ov-title">{file.name}</span>
+      {file.type !== DRAWING && <span class="nb-ov-title">{file.name}</span>}
       {file.type === 'note' && file.preview && <span class="nb-ov-text">{file.preview}</span>}
       {(file.type === 'list' || file.type === 'todo') && <span class="nb-ov-text">{`${count} ${file.type === 'todo' ? 'to-do' : 'item'}${count === 1 ? '' : 's'}`}</span>}
       {file.type === 'whiteboard' && file.thumbnail && <img class="nb-ov-wb" src={`/api/whiteboards/${file.id}/thumbnail`} alt="" loading="lazy" draggable={false} />}
