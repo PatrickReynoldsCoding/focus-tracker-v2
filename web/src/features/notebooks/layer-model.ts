@@ -9,7 +9,7 @@
 export type Ink = string;
 /** x, y and, from a pen that feels pressure, how hard it pressed (0..1). */
 export type Pt = [x: number, y: number, pressure?: number];
-export type Stroke = { id: string; kind: 'pen' | 'hl'; c: Ink; w: number; pts: Pt[] };
+export type Stroke = { id: string; kind: 'pen' | 'pencil' | 'hl'; c: Ink; w: number; pts: Pt[] };
 export type StickyColor = 'yellow' | 'pink' | 'mint' | 'blue';
 export type Item = {
   id: string;
@@ -86,7 +86,7 @@ export function normalize(raw: unknown): Layer {
     if (!s || typeof s !== 'object' || !Array.isArray(s.pts)) continue;
     const pts = (s.pts as unknown[]).filter((p): p is Pt => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p): Pt => (isPressure(p[2]) ? [p[0], p[1], p[2]] : [p[0], p[1]]));
     if (!pts.length) continue;
-    const kind = s.kind === 'hl' ? 'hl' : 'pen';
+    const kind = s.kind === 'hl' || s.kind === 'pencil' ? s.kind : 'pen';
     strokes.push({ id: String(s.id ?? itemId()), kind, c: isInk(s.c) ? s.c : kind === 'hl' ? 'yellow' : 'ink', w: num(s.w, kind === 'hl' ? HL_W : PEN_W), pts });
   }
   const items: Item[] = [];
@@ -145,7 +145,7 @@ export function addPoint(pts: Pt[], p: Pt, min = 0.5, span: Span = PAGE): boolea
 }
 
 /** Whether a stroke's width follows the pen's pressure (a highlighter's never does). */
-export const isPressed = (s: Stroke) => s.kind === 'pen' && s.pts[0]?.[2] !== undefined;
+export const isPressed = (s: Stroke) => s.kind !== 'hl' && s.pts[0]?.[2] !== undefined;
 
 /** Whether the eraser at `p` touches the stroke. */
 export function touchesStroke(s: Stroke, p: Pt, reach = ERASE_REACH): boolean {

@@ -1287,3 +1287,15 @@ Code: web `features/notebooks/PenWheel.tsx`, `pen-wheel.css`, `palm.ts` (`sidePr
 - **A mouse's right button** opens it too while a drawing tool is in hand.
 - **The width slider follows the pen itself**: Chrome's own took a simulated pen's press but not its drag.
 - Checked with simulated pen input, not yet with the owner's pen.
+
+## D108. A pencil, and no mouse cursor while the pen is used (owner, 2026-12-24: "stop mouse cursor showing when drawing with pen, aso add pencil"; adds to D97 and D107, and changes "Pens: three" in D97)
+
+Code: web `features/notebooks/grain.ts` (the grain), `pens.ts`, `Scrapbook.tsx` (`hideCursor`), `scrapbook.css`; `src/modules/page-layers.ts` (`STROKE_KINDS`). Tests `notebook-pens.test.ts`, `page-layers.test.ts`; browser check `notebook-wheel.mjs`. No migration.
+
+- **The pencil is a fourth pen**, last in the tray and on the wheel, black to begin with; the three pens the owner had stay as they were. It is also a kind any of the pens can be changed to.
+- **How it looks**: as wide as it is pressed, like the pen, with grain that belongs to the page as paper's tooth does, and darker where lines cross. A stroke is kept as kind `pencil`.
+- **The pen's tray icon is now a nib**, as its old one was a pencil.
+- **The cursor** is hidden over the pages from when the pen comes near until the mouse moves. The tools and the wheel keep it.
+- On a 320 px phone the tray's buttons are 22 px wide (25 before), to fit one more.
+- Checked with simulated pen input, not yet with the owner's pen.
+- **A stroke straight after a tap on the tray** is the pen just taken; for a moment it could be the one before.

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { newId, say } from '../../core/api';
 import { ColorWheel } from './ColorWheel';
+import { grain } from './grain';
 import { colorName, inkCss, MAX_NAME, MAX_SAVED, PALETTES, removePalette, savePalette, setBarColor, setPen, usePalette, WIDTHS, type Palette, type PenBox, type PenKind } from './pens';
 import './pens.css';
 
@@ -10,6 +11,7 @@ const HOLD_MS = 450;
 const HOLD_SLOP = 8;
 const KINDS: [PenKind, string][] = [
   ['pen', 'Pen'],
+  ['pencil', 'Pencil'],
   ['marker', 'Marker'],
   ['hl', 'Highlighter'],
 ];
@@ -52,21 +54,23 @@ function useHold() {
   };
 }
 
-/** A wavy stroke `w` wide across a box `len` by `tall`; a pen's swells and thins as if pressed. */
-export function Sample({ kind, w, len, tall }: { kind: PenKind; w: number; len: number; tall: number }) {
+/** A wavy stroke `w` wide across a box `len` by `tall`; a pen's or a pencil's swells and thins
+ *  as if pressed. `c`: its colour, for a pencil's grain. */
+export function Sample({ kind, w, len, tall, c }: { kind: PenKind; w: number; len: number; tall: number; c?: string }) {
   const pad = w / 2 + 2;
   const pts = Array.from({ length: 33 }, (_, i) => {
     const t = i / 32;
     return [pad + t * (len - 2 * pad), tall / 2 - Math.sin(t * Math.PI * 2) * Math.max(0, Math.min(tall / 5, tall / 2 - pad)), (w / 2) * (0.25 + 0.75 * Math.sin(t * Math.PI))];
   });
   const at = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+  const swells = kind === 'pen' || kind === 'pencil';
   const d =
-    kind === 'pen'
+    swells
       ? `M${pts.map(([x, y, r]) => at(x, y - r)).join('L')}L${[...pts].reverse().map(([x, y, r]) => at(x, y + r)).join('L')}Z`
       : `M${pts.map(([x, y]) => at(x, y)).join('L')}`;
   return (
     <svg class={`nb-sample ${kind}`} viewBox={`0 0 ${len} ${tall}`} width={len} height={tall} aria-hidden="true">
-      <path d={d} stroke-width={kind === 'pen' ? 0 : w} />
+      <path d={d} stroke-width={swells ? 0 : w} style={kind === 'pencil' && c ? `fill: ${grain(c)}` : undefined} />
     </svg>
   );
 }
@@ -170,13 +174,13 @@ export function InkBar({ box, change, pen, menu, onMenu }: { box: PenBox; change
           <div class="nb-kinds" role="radiogroup" aria-label="Kind of pen">
             {KINDS.map(([k, label]) => (
               <button key={k} type="button" role="radio" aria-checked={mine.kind === k} class={mine.kind === k ? 'on' : ''} onClick={() => mine.kind !== k && change((b) => setPen(b, pen, { kind: k }))}>
-                <Sample kind={k} w={k === 'pen' ? 5 : k === 'marker' ? 6 : 12} len={60} tall={24} />
+                <Sample kind={k} w={k === 'pen' || k === 'pencil' ? 5 : k === 'marker' ? 6 : 12} len={60} tall={24} />
                 {label}
               </button>
             ))}
           </div>
           <div class="nb-pen-try" style={`--c: ${inkCss(mine.c)}`}>
-            <Sample kind={mine.kind} w={mine.w} len={260} tall={72} />
+            <Sample kind={mine.kind} w={mine.w} len={260} tall={72} c={mine.c} />
           </div>
           <input
             class="nb-pen-width"

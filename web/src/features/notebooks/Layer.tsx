@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { pathD, pressedD } from './ink';
 import { isPressed, stacked, type Item, type Layer, type Stroke } from './layer-model';
 import type { LayerStore } from './layer-store';
-import { inkCss } from './pens';
+import { paintOf } from './grain';
 
 /** The part of a long page where its layer shows (page px from the top), as a clip-path. */
 export const clipCss = (clip: [number, number] | null) => (clip ? `inset(${clip[0].toFixed(1)}px 0 calc(100% - ${clip[1].toFixed(1)}px) 0)` : '');
@@ -66,7 +66,7 @@ export function LayerView({ layer, store, k, overlay, dropId, editing, onText, r
     let el = drawn.get(s);
     if (!el) {
       const { cls, d } = strokePath(s);
-      drawn.set(s, (el = <path key={s.id} class={cls} style={`--c: ${inkCss(s.c)}`} data-sid={s.id} d={d} stroke-width={s.w} />));
+      drawn.set(s, (el = <path key={s.id} class={cls} style={`--c: ${paintOf(s.kind, s.c)}`} data-sid={s.id} d={d} stroke-width={s.w} />));
     }
     return el;
   };

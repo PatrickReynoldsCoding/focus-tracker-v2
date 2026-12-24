@@ -37,12 +37,13 @@
 .nb-pals-save { display: flex; gap: 6px; }
 
 /* the pen menu */
-.nb-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.nb-kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .nb-inkbar .nb-kinds button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 0; border: 1px solid transparent; border-radius: 12px; font: 600 12px system-ui, sans-serif; }
 .nb-inkbar .nb-kinds button.on { border-color: var(--nb-tray-line); background: var(--nb-tray-on); color: var(--nb-tray-on-ink); }
 .nb-sample { display: block; max-width: 100%; }
 .nb-sample path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
-.nb-sample.pen path { fill: currentColor; stroke: none; }
+.nb-sample:is(.pen, .pencil) path { fill: currentColor; stroke: none; }
+.nb-sample.pencil path { fill-opacity: 0.8; }
 .nb-sample.hl path { stroke-linecap: butt; opacity: 0.45; }
 .nb-pen-try { display: grid; flex: none; justify-items: center; border-radius: 10px; background: var(--nb-paper); color: var(--c); }
 .nb-inkbar .nb-pen-width { flex: none; width: 100%; height: 40px; margin: 0; accent-color: var(--nb-tray-ink); touch-action: none; }

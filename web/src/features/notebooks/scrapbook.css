@@ -31,6 +31,8 @@
 .nb-ink path.hl { stroke-linecap: butt; stroke-opacity: 0.45; mix-blend-mode: multiply; }
 /* a line as wide as the pen pressed is an outline, filled */
 .nb-ink path.pressed { fill: var(--c); stroke: none; }
+/* a pencil: grain (grain.ts), darker where lines cross */
+.nb-ink path.pencil { fill-opacity: 0.8; stroke-opacity: 0.8; }
 
 .nb-item, .nb-chrome { position: absolute; left: calc(var(--x) * 0.1cqw); top: calc(var(--y) * 0.1cqw); width: calc(var(--w) * 0.1cqw); transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); }
 .nb-item.drop { animation: nb-drop 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.25); }
@@ -67,6 +69,8 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 .nb-draw { position: absolute; top: 0; bottom: 0; left: 0; right: var(--turn-edge, 40px); pointer-events: auto; touch-action: none; cursor: crosshair; }
 .nb-pane.l .nb-draw { left: var(--turn-edge, 40px); right: 0; }
 .nb-draw.eraser { cursor: cell; }
+/* a pen shows where it is by itself (D108) */
+.nb-scene[data-pen] .nb-stage, .nb-scene[data-pen] .nb-stage * { cursor: none !important; }
 .nb-over.two .nb-pane.full { left: 0; width: 100%; }
 .nb-pane.full .nb-draw { left: var(--turn-edge, 40px); }
 /* while a full spread is turned round its edges turn no page, so all of it takes ink (D100) */
@@ -98,11 +102,11 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 .nb-penbtn::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 4px; height: 4px; border: 1px solid var(--nb-tray-line); border-radius: 3px; background: var(--c); }
 .nb-penbtn svg { margin-bottom: 5px; }
 .nb-inks-at { position: absolute; left: 50%; bottom: calc(100% + 6px); max-width: calc(100vw - 16px); transform: translateX(-50%); }
-/* On a phone the ten or eleven buttons share the screen's width (inside the safe area, 4 px from each
-   edge): 44 px wide where there is room, about 32 px on a 390 px phone, 25 px at 320 px. */
+/* On a phone the twelve or thirteen buttons share the screen's width (inside the safe area, 4 px from each
+   edge): 44 px wide where there is room, about 27 px on a 390 px phone, 22 px at 320 px. */
 @media (max-width: 480px) {
   .nb-tray { gap: 0; padding: 4px; }
-  .nb-tray button { flex: none; width: clamp(24px, calc((100vw - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)) - 33px) / var(--buttons, 10)), 44px); }
+  .nb-tray button { flex: none; width: clamp(22px, calc((100vw - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)) - 33px) / var(--buttons, 10)), 44px); }
   .nb-sep { margin: 0 2px; }
 }
 

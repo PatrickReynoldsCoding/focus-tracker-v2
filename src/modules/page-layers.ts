@@ -1,5 +1,5 @@
 // Page layers (DECISIONS D79, flag `notebooks`): what the owner draws and sticks on a notebook page
-// (pen and highlighter strokes, sticky notes, photos), one layer per file, kept with the file even
+// (pen, pencil and highlighter strokes, sticky notes, photos), one layer per file, kept with the file even
 // when it leaves the notebook. A layer is stored as checked JSON (migration 0035) under the kind of
 // row the file is (lists, whiteboards, drawings, resources), so a list that becomes a to-do keeps its layer.
 //
@@ -40,7 +40,7 @@ export const MAX_TEXT = 1000;
 export const MAX_LAYER_BYTES = 1_800_000;
 const MAX_ESCAPED_BYTES = 1_900_000;
 
-export const STROKE_KINDS = ['pen', 'hl'] as const;
+export const STROKE_KINDS = ['pen', 'pencil', 'hl'] as const;
 export const INK_COLORS = ['ink', 'black', 'red', 'green', 'yellow', 'pink', 'mint'] as const;
 /** Besides the named inks, a stroke may be any colour, written like this. */
 const HEX_RE = /^#[0-9a-f]{6}$/;

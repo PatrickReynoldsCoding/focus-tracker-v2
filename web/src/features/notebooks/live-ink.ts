@@ -2,7 +2,7 @@
 // moves; the rest is left as it is, so a long stroke stays as quick as a short one.
 import { pathD, pressedD } from './ink';
 import { isPressed, type Stroke } from './layer-model';
-import { inkCss } from './pens';
+import { paintOf } from './grain';
 
 const SVG = 'http://www.w3.org/2000/svg';
 /** Points in each piece that is left alone. */
@@ -21,7 +21,7 @@ export class LiveStroke {
   private path() {
     const p = document.createElementNS(SVG, 'path');
     p.setAttribute('class', isPressed(this.stroke) ? `${this.stroke.kind} pressed` : this.stroke.kind);
-    p.style.setProperty('--c', inkCss(this.stroke.c));
+    p.style.setProperty('--c', paintOf(this.stroke.kind, this.stroke.c));
     p.setAttribute('stroke-width', String(this.stroke.w));
     this.g.append(p);
     return p;
@@ -32,7 +32,7 @@ export class LiveStroke {
   }
   draw() {
     const { pts, kind } = this.stroke;
-    // A highlighter is see-through: pieces would show where they meet, so it stays in one.
+    // A highlighter and a pencil are see-through: pieces would show where they meet, so they stay in one.
     while (kind === 'pen' && pts.length - this.from > PIECE + 2) {
       this.end.setAttribute('d', this.shape(this.from + PIECE));
       this.from += PIECE;

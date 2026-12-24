@@ -31,10 +31,14 @@ describe('parseBox', () => {
       barName: 'Mine',
       saved: [{ id: 'a', name: '  A  ', colors: ['ink', 'red'] }, { id: 'b', name: 'one colour', colors: ['ink'] }, null],
     });
-    expect(b.pens).toEqual([{ kind: 'marker', c: '#abcdef', w: 30 }, { kind: 'hl', c: 'yellow', w: 12 }, { kind: 'pen', c: 'red', w: 4.5 }]);
+    expect(b.pens).toEqual([{ kind: 'marker', c: '#abcdef', w: 30 }, { kind: 'hl', c: 'yellow', w: 12 }, { kind: 'pen', c: 'red', w: 4.5 }, { kind: 'pencil', c: 'black', w: 5 }]);
     expect(b.bar).toEqual(['red', '#ffffff']);
     expect(b.barName).toBe('Mine');
     expect(b.saved).toEqual([{ id: 'a', name: 'A', colors: ['ink', 'red'] }]);
+  });
+  it('gives a pencil to pens kept before there was one, and leaves those alone (D108)', () => {
+    const three = DEFAULT_BOX.pens.slice(0, 3).map((p) => ({ ...p, c: 'mint' }));
+    expect(parseBox({ pens: three }).pens).toEqual([...three, DEFAULT_BOX.pens[3]]);
   });
   it('reads back what it wrote', () => {
     const b = savePalette(setPen(DEFAULT_BOX, 0, { c: '#123456', w: 7 }), 'Mine', 'p1');

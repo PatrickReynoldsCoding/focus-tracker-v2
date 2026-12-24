@@ -73,6 +73,7 @@ Updated 2026-11-22. Phases from the spec (`SPEC.md` §7).
 | Notebooks, gear | v0.100.0: All pages has Select all and Delete (one Undo); a drawing can be a half spread; a gear in the bottom bar sets the spacing of lines, squares or dots, page by page since v0.100.1 (D105). |
 | Notebooks, palm | v0.100.2: a palm no longer breaks the pen's line: one that lands first as two touches is not taken for a zoom, a stroke the browser breaks off goes on, and a hand resting beside the writing does nothing for 1.5 seconds (D106). Checked with simulated input, not yet with the owner's pen. |
 | Notebooks, pen wheel | v0.101.0: the pen's other side button opens a wheel where the pen is: the hand, three pens and eraser, the colour bar's colours, a hue ring with a triangle, and the pen's width (D107). Checked with simulated input, not yet with the owner's pen. |
+| Notebooks, pencil | v0.102.0: a pencil with paper's grain, a fourth pen in the tray and on the wheel; the mouse cursor hides over the pages while the pen is used (D108). Checked with simulated input, not yet with the owner's pen. |
 
 ## To do next
 

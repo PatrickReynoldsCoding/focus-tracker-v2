@@ -100,7 +100,7 @@ async function check(browser, api, name, viewport, theme) {
     // Pens, palettes, the wheel.
     await page.evaluate(() => localStorage.removeItem('ft.nb.fingers'));
     await goTo(2);
-    ok((await page.locator('.nb-penbtn').count()) === 3, 'three pens');
+    ok((await page.locator('.nb-penbtn').count()) === 4, 'four pens');
     await pen(3).click();
     await pen(3).click();
     const menu = page.locator('.nb-penmenu');

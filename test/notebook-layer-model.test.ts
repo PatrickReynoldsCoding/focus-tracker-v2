@@ -90,6 +90,7 @@ describe('pen pressure', () => {
   });
   it('is only for a pen’s strokes that have it', () => {
     expect(isPressed(pressed([[0, 0, 0.5]]))).toBe(true);
+    expect(isPressed({ ...pressed([[0, 0, 0.5]]), kind: 'pencil' })).toBe(true);
     expect(isPressed(pressed([[0, 0]]))).toBe(false);
     expect(isPressed(pressed([[0, 0, 0.5]], 'hl'))).toBe(false);
   });

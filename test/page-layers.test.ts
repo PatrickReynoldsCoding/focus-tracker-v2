@@ -37,6 +37,7 @@ describe('page layers: checking', () => {
     const back = JSON.parse(text);
     expect(back.strokes[0].pts).toEqual([[10, 20], [30.12, 40.99]]);
     expect(back.strokes[1]).toMatchObject({ kind: 'hl', c: 'yellow', w: 24 });
+    expect(JSON.parse(layerText(layer([stroke('s1', { kind: 'pencil' })], []))).strokes[0].kind).toBe('pencil');
     expect(back.items.map((i: any) => i.kind)).toEqual(['sticky', 'img']);
     expect(JSON.parse(layerText({ v: 1 }))).toEqual({ v: 1, strokes: [], items: [] });
   });
@@ -62,7 +63,7 @@ describe('page layers: checking', () => {
       [{ v: 2, strokes: [], items: [] }, /v must be 1/],
       [{ v: 1, strokes: {}, items: [] }, /strokes must be a list/],
       [{ v: 1, strokes: [], items: [], extra: 1 }, /unknown field “extra”/],
-      [layer([stroke('s1', { kind: 'brush' })]), /strokes\[0\]\.kind must be one of: pen, hl/],
+      [layer([stroke('s1', { kind: 'brush' })]), /strokes\[0\]\.kind must be one of: pen, pencil, hl/],
       [layer([stroke('s1', { c: 'purple' })]), /strokes\[0\]\.c must be one of/],
       [layer([stroke('s1', { w: 0 })]), /strokes\[0\]\.w must be from 1 to 60/],
       [layer([stroke('s1', { pts: [] })]), /pts must be a list/],

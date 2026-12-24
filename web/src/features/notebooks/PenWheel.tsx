@@ -15,7 +15,7 @@ const TRI_PX = 220;
 const EDGE = 8;
 /** The width slider's thumb (px): its middle goes this much less than the slider's length. */
 const THUMB = 16;
-const TOOL_STEP = 36;
+const TOOL_STEP = 32;
 /** The colours take this much of the ring's bottom, at most so far apart (degrees). */
 const DOTS_ARC = 150;
 const DOT_STEP = 18;
@@ -107,18 +107,18 @@ export function PenWheel({ s, at }: { s: Scrap; at: [number, number] }) {
       <div class="nb-pw-round">
         <span class="nb-pw-now" style={`--c: ${inkCss(mine.c)}`} />
         <div class="nb-pw-disc" />
-        {tool('hand', 'Hand', -2)}
+        {tool('hand', 'Hand', -(s.box.pens.length + 1) / 2)}
         {s.box.pens.map((p, i) => {
           const on = s.tool === 'pen' && s.pen === i;
           const label = `Pen ${i + 1}: ${PEN_NAME[p.kind]}`;
           return (
-            <button key={i} type="button" class={`nb-pw-tool pen ${on ? 'on' : ''}`} style={`${onRing((i - 1) * TOOL_STEP)}; --c: ${inkCss(p.c)}`} aria-pressed={on} aria-label={label} title={label} onClick={() => takePen(i)}>
+            <button key={i} type="button" class={`nb-pw-tool pen ${on ? 'on' : ''}`} style={`${onRing((i - (s.box.pens.length - 1) / 2) * TOOL_STEP)}; --c: ${inkCss(p.c)}`} aria-pressed={on} aria-label={label} title={label} onClick={() => takePen(i)}>
               <Icon d={ICON[p.kind]} />
-              <Sample kind={p.kind} w={Math.min(12, Math.max(2, p.w * 0.5))} len={46} tall={18} />
+              <Sample kind={p.kind} w={Math.min(12, Math.max(2, p.w * 0.5))} len={46} tall={18} c={p.c} />
             </button>
           );
         })}
-        {tool('eraser', 'Eraser', 2)}
+        {tool('eraser', 'Eraser', (s.box.pens.length + 1) / 2)}
         {bar.map((c, i) => (
           <button key={i} type="button" class={`nb-pw-dot ${c === mine.c ? 'on' : ''}`} style={`${onRing(180 - (i - (bar.length - 1) / 2) * step)}; --c: ${inkCss(c)}`} aria-pressed={c === mine.c} aria-label={colorName(c)} title={colorName(c)} onClick={() => edit({ c })}>
             <span />
@@ -128,7 +128,7 @@ export function PenWheel({ s, at }: { s: Scrap; at: [number, number] }) {
       </div>
       <div class="nb-pw-width" style={`--c: ${inkCss(mine.c)}`}>
         <span class="nb-pw-line">
-          <Sample kind={mine.kind} w={Math.min(28, mine.w)} len={84} tall={32} />
+          <Sample kind={mine.kind} w={Math.min(28, mine.w)} len={84} tall={32} c={mine.c} />
         </span>
         <input
           type="range"

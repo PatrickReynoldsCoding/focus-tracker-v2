@@ -1,5 +1,5 @@
 // Writing, sticking and pasting on notebook pages (D79, step 4; mock-up docs/mockups/notebooks-scrapbook.html,
-// after the 2009 Courier concept): a slim tool tray (hand, three pens, eraser | sticky note,
+// after the 2009 Courier concept): a slim tool tray (hand, four pens, eraser | sticky note,
 // picture, pocket | undo), a pocket of the notebook's pictures and sticky-note pads, and the open
 // pages' layers drawn in an overlay above the pages while the book is at rest. The pens and the
 // colours are the owner's to change (pens.ts, InkBar.tsx, D97).
@@ -22,7 +22,7 @@
 //   the gutter. A stroke drawn across the gutter is split there, one stroke a page, in one change
 //   (Undo takes it all back).
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { localStorageGet, localStorageSet, say } from '../../core/api';
 import {
   addPoint,
@@ -98,7 +98,7 @@ export const saveFingers = (draw: boolean) => localStorageSet(FINGERS_KEY, draw 
 export function useScrap(store: LayerStore) {
   const [tool, setTool] = useState<Tool>('hand');
   const { box, change } = usePens();
-  /** The pen in hand (0 to 2), and whether its menu is open. */
+  /** The pen in hand (0 to 3), and whether its menu is open. */
   const [pen, setPen] = useState(0);
   const [penMenu, setPenMenu] = useState(false);
   const [sel, setSel] = useState<Sel>(null);
@@ -122,7 +122,7 @@ export function useScrap(store: LayerStore) {
     store,
     tool,
     setTool: (t: Tool) => (setTool(t), setPenMenu(false), setSettings(false), setSel(null), setEditing(null)),
-    /** The owner's three pens and colours, and a change of them. */
+    /** The owner's four pens and colours, and a change of them. */
     box,
     change,
     pen,
@@ -398,8 +398,9 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
   };
 
   // Pointer moves and ends are followed on the window, so they are not lost when a thing moves
-  // to the other page (and its element with it) or the finger leaves the overlay.
-  useEffect(() => {
+  // to the other page (and its element with it) or the finger leaves the overlay. Before the next
+  // paint, so a stroke straight after a tap on the tray is the pen's just taken.
+  useLayoutEffect(() => {
     const move = (e: PointerEvent) => {
       const a = act.current;
       if (!a) return;
@@ -567,10 +568,18 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
       s.setWheel(s.wheel ? null : [e.clientX, e.clientY]);
       return true;
     };
+    /** No mouse cursor over the pages while a pen is at them; the mouse moving brings it back (D108). */
+    const hideCursor = (e: PointerEvent, now: number) => {
+      const scene = s.root.current?.closest<HTMLElement>('.nb-scene');
+      if (!scene) return;
+      if (e.pointerType === 'pen') scene.dataset.pen = '';
+      else if (e.pointerType === 'mouse' && !s.palm.penNear(now)) delete scene.dataset.pen;
+    };
     // Palm detection, before anything else sees the pointer. The tools stay in reach of the other
     // hand while the pen hovers, but not while it writes.
     const guard = (e: PointerEvent) => {
       const now = performance.now();
+      hideCursor(e, now);
       if (e.pointerType === 'pen') {
         s.palm.pen(e.type, now, [e.clientX, e.clientY]);
         const side = s.palm.sidePressed(e.buttons);
@@ -816,8 +825,8 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
     if (s.penMenu) s.setPenMenu(false);
     if (s.settings) s.setSettings(false);
     const mine = s.box.pens[s.pen];
-    const feels = mine.kind === 'pen';
-    const stroke: Stroke = { id: itemId(), kind: mine.kind === 'hl' ? 'hl' : 'pen', c: mine.c, w: Math.max(1, mine.w * scaleOf(s, key)), pts: [] };
+    const feels = mine.kind === 'pen' || mine.kind === 'pencil';
+    const stroke: Stroke = { id: itemId(), kind: mine.kind === 'marker' ? 'pen' : mine.kind, c: mine.c, w: Math.max(1, mine.w * scaleOf(s, key)), pts: [] };
     addPoint(stroke.pts, inkAt(s, key, e, feels) ?? p);
     const live = new LiveStroke(stroke, s.paneEl(key)?.querySelector('.nb-live') ?? null);
     act.current = { kind: 'stroke', pid: e.pointerId, touch, pen, key, stroke, live, feels };
@@ -959,7 +968,8 @@ function Chrome({ s, layer, id, k }: { s: Scrap; layer: Layer; id: string; k: st
 export const ICON: Record<string, string> = {
   finger: 'M9 13V5a1.7 1.7 0 0 1 3.4 0v6l4.6 1.1a2.4 2.4 0 0 1 1.9 2.7L18 21h-7.5L6 15.2a1.5 1.5 0 0 1 2.3-1.9L9 14M4 7a5 5 0 0 1 3-3.6M17 7a5 5 0 0 0-3-3.6',
   hand: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6.5 7S5 18.5 4.5 16L3.6 13a1.5 1.5 0 0 1 2.8-1L8 14.5',
-  pen: 'M4 20l1-5L16 4l4 4L9 19l-5 1zM14 6l4 4',
+  pen: 'M8 3h8l2 8-6 10-6-10zM12 21v-8M12 10a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
+  pencil: 'M4 20l1-5L16 4l4 4L9 19l-5 1zM14 6l4 4M5 15l4 4',
   marker: 'M8 13l3 3M14.5 4.5l5 5L11 18H6v-5zM4 21h9',
   hl: 'M9 15l-3 3H3l1.5-1.5L6 14l7-9 6 6-9 7zM3 21h18',
   eraser: 'M7 20h12M4.5 15.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 19H8zM9 11l5 5',
@@ -974,7 +984,7 @@ export const Icon = ({ d }: { d: string }) => (
     <path d={d} />
   </svg>
 );
-export const PEN_NAME = { pen: 'pen', marker: 'marker', hl: 'highlighter' } as const;
+export const PEN_NAME = { pen: 'pen', pencil: 'pencil', marker: 'marker', hl: 'highlighter' } as const;
 
 /** `settings`: the notebook's settings, shown over the tray while the gear is on. */
 export function ToolTray({ s, onHide, settings }: { s: Scrap; onHide: () => void; settings: ComponentChildren }) {
@@ -1002,7 +1012,7 @@ export function ToolTray({ s, onHide, settings }: { s: Scrap; onHide: () => void
           <InkBar box={s.box} change={s.change} pen={s.pen} menu={s.penMenu} onMenu={s.setPenMenu} />
         </div>
       )}
-      <div class="nb-tray" role="toolbar" aria-label="Write and stick" style={`--buttons: ${s.fingers === null ? 11 : 12}`}>
+      <div class="nb-tray" role="toolbar" aria-label="Write and stick" style={`--buttons: ${s.fingers === null ? 12 : 13}`}>
         {tool('hand', 'Hand: turn pages, move things')}
         {s.box.pens.map((p, i) => {
           const on = s.tool === 'pen' && s.pen === i;

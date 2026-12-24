@@ -1,14 +1,14 @@
-// The drawing tray's three pens and the colour bar's palettes. Pure helpers only, no DOM
+// The drawing tray's four pens and the colour bar's palettes. Pure helpers only, no DOM
 // (tested in test/notebook-pens.test.ts).
 
-/** pen: width follows pressure; marker: one even width; hl: see-through highlighter. */
-export type PenKind = 'pen' | 'marker' | 'hl';
+/** pen: width follows pressure; pencil: so does its, with paper's grain; marker: one even width; hl: see-through highlighter. */
+export type PenKind = 'pen' | 'pencil' | 'marker' | 'hl';
 /** `c` is a named ink or '#rrggbb' in lower case. */
 export type Pen = { kind: PenKind; c: string; w: number };
 export type Palette = { id: string; name: string; colors: string[] };
 export type PenBox = {
   v: 1;
-  pens: [Pen, Pen, Pen];
+  pens: [Pen, Pen, Pen, Pen];
   /** The colours in the colour bar now. */
   bar: string[];
   /** The palette they came from; '' once a colour was changed. */
@@ -19,8 +19,8 @@ export type PenBox = {
 
 export const NAMED_HEX: Record<string, string> = { ink: '#1f3a7a', black: '#222222', red: '#b3261e', green: '#2e6b3a', yellow: '#f5d33f', pink: '#f59ab5', mint: '#9fe07f' };
 export const COLOR_NAMES: Record<string, string> = { ink: 'Blue ink', black: 'Black ink', red: 'Red ink', green: 'Green ink', yellow: 'Yellow', pink: 'Pink', mint: 'Green' };
-export const WIDTHS: Record<PenKind, { min: number; max: number }> = { pen: { min: 1.5, max: 14 }, marker: { min: 3, max: 30 }, hl: { min: 12, max: 60 } };
-export const KIND_W: Record<PenKind, number> = { pen: 4.5, marker: 9, hl: 30 };
+export const WIDTHS: Record<PenKind, { min: number; max: number }> = { pen: { min: 1.5, max: 14 }, pencil: { min: 1.5, max: 20 }, marker: { min: 3, max: 30 }, hl: { min: 12, max: 60 } };
+export const KIND_W: Record<PenKind, number> = { pen: 4.5, pencil: 5, marker: 9, hl: 30 };
 export const MAX_SAVED = 30;
 export const MAX_COLORS = 10;
 export const MAX_NAME = 40;
@@ -46,6 +46,8 @@ export const DEFAULT_BOX: PenBox = {
     { kind: 'pen', c: 'ink', w: 4.5 },
     { kind: 'hl', c: 'yellow', w: 30 },
     { kind: 'marker', c: 'red', w: 9 },
+    // Last, so the three pens kept before there was a pencil (D108) stay as they were.
+    { kind: 'pencil', c: 'black', w: 5 },
   ],
   bar: [...PALETTES[0].colors],
   barName: PALETTES[0].name,
@@ -117,7 +119,7 @@ export const trianglePoint = (s: number, v: number): [number, number] => [0.5 - 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const clampW = (kind: PenKind, w: unknown): number => (typeof w === 'number' && Number.isFinite(w) ? Math.min(WIDTHS[kind].max, Math.max(WIDTHS[kind].min, w)) : KIND_W[kind]);
-const isKind = (v: unknown): v is PenKind => v === 'pen' || v === 'marker' || v === 'hl';
+const isKind = (v: unknown): v is PenKind => v === 'pen' || v === 'pencil' || v === 'marker' || v === 'hl';
 const colorsOf = (v: unknown): string[] | null => {
   const out = arr(v)
     .map(colorOf)
