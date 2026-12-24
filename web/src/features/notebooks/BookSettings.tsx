@@ -1,50 +1,48 @@
 // The open notebook's settings (D105), over the tool tray while its gear is on: how far apart the
-// lines, squares and dots of its pages are. The book follows a slider as it moves; it is saved, for
-// this notebook on every device, when the slider is let go.
+// lines, squares or dots of each open page are. The page follows its slider as it moves; it is
+// saved, for that page on every device, when the slider is let go.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { change, patch } from '../../core/api';
-import { PAPERS, SPACING, spacingVars, type Notebook, type Spacing } from './model';
+import { layerKey } from './layer-model';
+import { paperIdOf, PAPERS, SPACING, type Book, type PageFile } from './model';
 
-const same = (a: Spacing, b: Spacing) => JSON.stringify(spacingVars(a)) === JSON.stringify(spacingVars(b));
+/** Spacings by page ("<type>:<id>"). */
+type Spacings = Record<string, number>;
+const keyOf = (f: PageFile) => layerKey(f.type, f.id);
+const without = (all: Spacings, drop: (key: string, value: number) => boolean): Spacings => Object.fromEntries(Object.entries(all).filter(([k, v]) => !drop(k, v)));
 
-/** The spacing on show, which a slider moves before it is saved. */
-export function useSpacing(notebook: Notebook) {
-  const kept = notebook.spacing ?? {};
-  const [spacing, setSpacing] = useState<Spacing>(kept);
-  const latestKept = useRef(kept);
-  latestKept.current = kept;
-  /** What was asked for and the book, as loaded, does not have yet: until it does, an older answer is not shown. */
-  const wanted = useRef<Spacing | null>(null);
+/** The spacing of the book's pages, as a slider moves it and before the book, loaded again, has it. */
+export function useSpacing({ notebook, pages }: Book) {
+  const [moved, setMoved] = useState<Spacings>({});
+  const waiting = useRef<Spacings>({});
   const sending = useRef(false);
   useEffect(() => {
-    if (wanted.current && !same(wanted.current, kept)) return;
-    wanted.current = null;
-    setSpacing(kept);
-  }, [JSON.stringify(kept)]);
-  /** One request at a time, the last one with the last value. */
-  const save = async (next: Spacing) => {
-    wanted.current = next;
+    const kept = new Map(pages.map((p) => [keyOf(p), p.spacing ?? 1]));
+    setMoved((all) => without(all, (key, value) => kept.get(key) === value));
+  }, [pages]);
+  const of = (f: PageFile) => moved[keyOf(f)] ?? f.spacing ?? 1;
+  const move = (f: PageFile, value: number) => setMoved((all) => ({ ...all, [keyOf(f)]: value }));
+  /** One request at a time, the last one with the last values. */
+  const save = async (f: PageFile, value: number) => {
+    move(f, value);
+    waiting.current[keyOf(f)] = value;
     if (sending.current) return;
     sending.current = true;
-    for (let sent: Spacing | null = null; wanted.current && wanted.current !== sent; ) {
-      const now: Spacing = (sent = wanted.current);
-      if (await change(() => patch(`/notebooks/${notebook.id}`, { spacing: now }))) continue;
-      wanted.current = null;
-      setSpacing(latestKept.current);
+    while (Object.keys(waiting.current).length) {
+      const spacing = waiting.current;
+      waiting.current = {};
+      const saved = await change(() => patch(`/notebooks/${notebook.id}`, { spacing }));
+      if (!saved) setMoved((all) => without(all, (key, value) => spacing[key] === value));
     }
     sending.current = false;
   };
-  return { spacing, setSpacing, save };
+  return { of, move, save };
 }
-type SpacingState = ReturnType<typeof useSpacing>;
 
-const ROWS = [
-  { paper: 'lined', label: 'Lines' },
-  { paper: 'grid', label: 'Squares' },
-  { paper: 'dots', label: 'Dots' },
-] as const;
+const RULED: Partial<Record<string, string>> = { lined: 'Lines', grid: 'Squares', dots: 'Dots' };
 
-export function BookSettings({ spacing, setSpacing, save, onClose }: SpacingState & { onClose: () => void }) {
+/** `pages`: the open ones, the left one first. */
+export function BookSettings({ spacing, pages, onClose }: { spacing: ReturnType<typeof useSpacing>; pages: { file: PageFile; side: 'l' | 'r' | null }[]; onClose: () => void }) {
   const valueOf = (e: Event) => Number((e.target as HTMLInputElement).value);
   const closeOnEscape = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
@@ -52,29 +50,35 @@ export function BookSettings({ spacing, setSpacing, save, onClose }: SpacingStat
     e.stopPropagation(); // the book closes on Esc too
     onClose();
   };
+  const ruled = pages.filter(({ file }) => RULED[paperIdOf(file)]);
   return (
     // The wheel event stops here: over the book it turns pages.
     <div class="nb-inkbar" onWheel={(e) => e.stopPropagation()} onKeyDown={closeOnEscape}>
       <div class="nb-ib-pop nb-settings" role="group" aria-label="Notebook settings">
-        <h4>Spacing in this notebook</h4>
-        {ROWS.map(({ paper, label }) => (
-          <label key={paper} class="nb-spacing">
-            <span class={`nb-np-sheet ${PAPERS.find((p) => p.id === paper)!.cls}`} aria-hidden="true" />
-            <span>{label}</span>
-            <output>{Math.round((spacing[paper] ?? 1) * 100)}%</output>
-            <input
-              class="nb-pen-width"
-              type="range"
-              aria-label={`Spacing of ${label.toLowerCase()}`}
-              min={SPACING.min}
-              max={SPACING.max}
-              step={SPACING.step}
-              value={spacing[paper] ?? 1}
-              onInput={(e) => setSpacing({ ...spacing, [paper]: valueOf(e) })}
-              onChange={(e) => void save({ ...spacing, [paper]: valueOf(e) })}
-            />
-          </label>
-        ))}
+        <h4>Spacing</h4>
+        {ruled.length === 0 && <p class="nb-spacing-none">No lines, squares or dots here. Turn to a page that has them.</p>}
+        {ruled.map(({ file, side }) => {
+          const paper = paperIdOf(file);
+          const label = `${side ? `${side === 'l' ? 'Left' : 'Right'} page: ` : ''}${side ? RULED[paper]!.toLowerCase() : RULED[paper]}`;
+          return (
+            <label key={keyOf(file)} class="nb-spacing">
+              <span class={`nb-np-sheet ${PAPERS.find((p) => p.id === paper)!.cls}`} style={`--nb-space: ${spacing.of(file)}`} aria-hidden="true" />
+              <span>{label}</span>
+              <output>{Math.round(spacing.of(file) * 100)}%</output>
+              <input
+                class="nb-pen-width"
+                type="range"
+                aria-label={`Spacing, ${label}`}
+                min={SPACING.min}
+                max={SPACING.max}
+                step={SPACING.step}
+                value={spacing.of(file)}
+                onInput={(e) => spacing.move(file, valueOf(e))}
+                onChange={(e) => void spacing.save(file, valueOf(e))}
+              />
+            </label>
+          );
+        })}
       </div>
     </div>
   );

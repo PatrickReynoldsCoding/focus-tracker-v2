@@ -18,15 +18,15 @@ export const PAPERS = [
   { id: 'plain', label: 'Plain', cls: 'nb-bare-paper' },
 ] as const;
 export type Paper = (typeof PAPERS)[number]['id'];
-/** A page of a notebook: a file, its paper, and whether it is a full spread (one big page across both sides: a drawing not made for one side). */
-export type PageFile = FileItem & { paper?: Paper; spread?: boolean };
+/** A page of a notebook: a file, its paper, how far apart that paper's lines are (D105; none is the
+ *  usual, 1), and whether it is a full spread (one big page across both sides: a drawing not made for
+ *  one side). */
+export type PageFile = FileItem & { paper?: Paper; spacing?: number; spread?: boolean };
+/** The paper a page is on: a whiteboard's is dotted when none was chosen. */
+export const paperIdOf = (f: PageFile): Paper => f.paper ?? (f.type === 'whiteboard' ? 'dots' : 'lined');
 
-/** How far apart a paper's lines, squares or dots are, as a multiple of the usual (1, not kept): the notebook's own (D105). */
-export type Spacing = Partial<Record<Exclude<Paper, 'plain'>, number>>;
-/** The limits are the server's (src/modules/notebooks.ts). */
+/** How far apart a page's lines, squares or dots can be, as a multiple of the usual (1). The limits are the server's (src/modules/notebooks.ts). */
 export const SPACING = { min: 0.7, max: 2, step: 0.1 };
-/** What the paper's styles read it from (notebooks.css). */
-export const spacingVars = (s: Spacing): [string, string][] => (['lined', 'grid', 'dots'] as const).map((paper) => [`--nb-space-${paper}`, String(s[paper] ?? 1)]);
 
 export type Notebook = {
   id: string;
@@ -40,7 +40,6 @@ export type Notebook = {
   /** The bookmark ribbon: the page it was last left open at ("<type>:<id>", "section:<id>" or "contents"). */
   ribbon?: string | null;
   sections?: { id: string; name: string; color: string }[];
-  spacing?: Spacing;
   pages: number;
   created: string;
   updated_at: string;

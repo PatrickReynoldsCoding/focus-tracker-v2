@@ -42,15 +42,13 @@ export type Section = { id: string; name: string; color: string };
 /** The paper a page is written on. The first is the default and is not stored. */
 export const PAPERS = ['lined', 'grid', 'dots', 'plain'] as const;
 /** How a page looks, when not the usual: its paper, `spread` for one big page across both sides of
- *  the open book (kept only on pages made before drawings, which are one unless `half`), and `half`
- *  for a drawing on one side of the book (D105). */
-export type Look = { paper?: Exclude<(typeof PAPERS)[number], 'lined'>; spread?: true; half?: true };
-/** The papers with lines, squares or dots, and how far apart those are: a multiple of the usual (D105). */
-const RULED = ['lined', 'grid', 'dots'] as const;
+ *  the open book (kept only on pages made before drawings, which are one unless `half`), `half` for
+ *  a drawing on one side of the book, and `spacing`: how far apart its lines, squares or dots are, as
+ *  a multiple of the usual (D105). */
+export type Look = { paper?: Exclude<(typeof PAPERS)[number], 'lined'>; spread?: true; half?: true; spacing?: number };
 export const SPACING_MIN = 0.7;
 export const SPACING_MAX = 2;
-export type Spacing = Partial<Record<(typeof RULED)[number], number>>;
-export type NotebookMeta = { color: string; material: string; stack_id?: string | null; order?: string[]; ribbon?: string | null; sections?: Section[]; looks?: Record<string, Look>; spacing?: Spacing };
+export type NotebookMeta = { color: string; material: string; stack_id?: string | null; order?: string[]; ribbon?: string | null; sections?: Section[]; looks?: Record<string, Look> };
 const PAGE_KEY_RE = /^(note|list|todo|whiteboard|drawing):[A-Za-z0-9_-]{1,64}$/;
 
 /** The bookmark ribbon: the page a notebook was last left open at ("<type>:<id>" of a page,
@@ -88,28 +86,16 @@ function cleanLooks(v: unknown): Record<string, Look> {
   const out: [string, Look][] = [];
   for (const [key, look] of Object.entries(v)) {
     if (!PAGE_KEY_RE.test(key) || !look || typeof look !== 'object') continue;
-    const { paper, spread, half } = look as Record<string, unknown>;
+    const { paper, spread, half, spacing } = look as Record<string, unknown>;
     const clean: Look = {};
     if (paper !== PAPERS[0] && (PAPERS as readonly unknown[]).includes(paper)) clean.paper = paper as Look['paper'];
     if (spread === true) clean.spread = true;
     if (half === true && key.startsWith('drawing:')) clean.half = true;
-    if (clean.paper || clean.spread || clean.half) out.push([key, clean]);
+    if (typeof spacing === 'number' && spacing >= SPACING_MIN && spacing <= SPACING_MAX && spacing !== 1) clean.spacing = Math.round(spacing * 100) / 100;
+    if (Object.keys(clean).length) out.push([key, clean]);
     if (out.length >= MAX_ORDER) break;
   }
   return Object.fromEntries(out);
-}
-
-/** The spacings worth keeping: of ruled papers, within the limits, without the usual (1). */
-function cleanSpacing(v: unknown): Spacing {
-  const given = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
-  const out: Spacing = {};
-  for (const paper of RULED) {
-    const n = given[paper];
-    if (typeof n !== 'number' || !Number.isFinite(n)) continue;
-    const kept = Math.round(Math.max(SPACING_MIN, Math.min(SPACING_MAX, n)) * 100) / 100;
-    if (kept !== 1) out[paper] = kept;
-  }
-  return out;
 }
 
 export function parseMeta(m: unknown): Partial<NotebookMeta> {
@@ -143,8 +129,6 @@ function cleanMeta(m: Partial<NotebookMeta>): NotebookMeta {
   if (typeof m.ribbon === 'string' && RIBBON_RE.test(m.ribbon) && (!isMarker(m.ribbon) || sections.some((s) => marker(s.id) === m.ribbon))) out.ribbon = m.ribbon;
   const looks = cleanLooks(m.looks);
   if (Object.keys(looks).length) out.looks = looks;
-  const spacing = cleanSpacing(m.spacing);
-  if (Object.keys(spacing).length) out.spacing = spacing;
   return out;
 }
 
@@ -224,8 +208,6 @@ export interface Notebook {
   ribbon: string | null;
   /** Its sections, in no particular order (readNotebook gives them in book order, with their pages). */
   sections: Section[];
-  /** How far apart the lines, squares and dots of its pages are, where not the usual (1). */
-  spacing: Spacing;
   pages: number;
   created: string;
   updated_at: string;
@@ -260,7 +242,6 @@ export async function readNotebooks(ctx: Ctx) {
       order: meta.order ?? [],
       ribbon: meta.ribbon ?? null,
       sections: meta.sections ?? [],
-      spacing: meta.spacing ?? {},
       pages: counts.get(r.id) ?? 0,
       created: r.created,
       updated_at: r.updated_at,
@@ -365,12 +346,7 @@ const patchInput = z.object({
   name: z.string().min(1).optional(),
   folder_id: z.string().nullable().optional().describe('Move it to this folder (null = top level)'),
   order: z.array(z.string()).max(MAX_ORDER).optional().describe('The page order: "<type>:<id>" of its files, first page first'),
-  spacing: z
-    .object({ lined: spacingInput, grid: spacingInput, dots: spacingInput })
-    .partial()
-    .strict()
-    .optional()
-    .describe('How far apart the lines, squares or dots of its pages are, as a multiple of the usual (1); a paper left out keeps its own'),
+  spacing: z.record(z.string(), spacingInput).optional().describe('How far apart the lines, squares or dots of pages are: "<type>:<id>" of each page to change, with a multiple of the usual (1)'),
   ...coverInput,
 });
 
@@ -444,13 +420,24 @@ export async function patchNotebook(ctx: Ctx, id: string, input: PatchInput) {
     await checkStack(ctx, input.stack_id);
     next.stack_id = input.stack_id || null;
   }
-  if (input.spacing !== undefined) next.spacing = { ...cleanSpacing(meta.spacing), ...input.spacing };
+  if (input.spacing !== undefined) next.looks = await withSpacing(ctx, id, meta.looks, input.spacing);
   if (input.order !== undefined) next.order = next.sections?.length && !input.order.some(isMarker) ? await keepSections(ctx, id, input.order) : input.order;
   const patch: Record<string, unknown> = { meta: cleanMeta(next) };
   if (input.name !== undefined) patch.name = input.name;
   if (input.folder_id !== undefined) patch.parent_id = input.folder_id;
   await update(ctx, foldersEntity, id, patch);
   return (await readNotebooks(ctx)).notebooks.find((n) => n.id === id);
+}
+
+/** The looks of a notebook's pages with a new spacing for some of them. */
+async function withSpacing(ctx: Ctx, id: string, looks: NotebookMeta['looks'], spacing: Record<string, number>): Promise<Record<string, Look>> {
+  const known = new Set((await readNotebook(ctx, id)).pages.map((p) => `${p.type}:${p.id}`));
+  const next = { ...looks };
+  for (const [key, value] of Object.entries(spacing)) {
+    if (!known.has(key)) throw bad(`spacing: “${key}” is not a page of this notebook`);
+    next[key] = { ...next[key], spacing: value };
+  }
+  return next;
 }
 
 /** A new page order given without dividers, in a notebook that has sections: each page stays in
@@ -882,7 +869,7 @@ export const notebooksModule: Module = {
     {
       name: 'update_notebook',
       description:
-        'Change a notebook: rename, move to another folder, cover colour or material, stack (null = none), `spacing` of the lines, squares and dots, or page order (every "<type>:<id>" of its files, first page first; without "section:<id>" dividers in it each page stays in its section, with them the dividers go where given). notebook_section changes sections.',
+        'Change a notebook: rename, move to another folder, cover colour or material, stack (null = none), `spacing` of the lines, squares or dots of some pages, or page order (every "<type>:<id>" of its files, first page first; without "section:<id>" dividers in it each page stays in its section, with them the dividers go where given). notebook_section changes sections.',
       feature: NOTEBOOKS_FLAG,
       input: patchInput.extend({ id: z.string().min(1) }),
       run(ctx, { id, ...a }) {

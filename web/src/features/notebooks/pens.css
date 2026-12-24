@@ -50,6 +50,7 @@
 /* the notebook's settings (BookSettings.tsx), in the same glass */
 .nb-spacing { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; column-gap: 10px; color: inherit; font: 600 14px system-ui, sans-serif; }
 .nb-spacing .nb-np-sheet { grid-row: span 2; }
+.nb-spacing-none { margin: 2px 4px; color: inherit; font: 14px/1.4 system-ui, sans-serif; }
 .nb-spacing output { font-variant-numeric: tabular-nums; }
 .nb-inkbar .nb-spacing .nb-pen-width { grid-column: 2 / -1; }
 

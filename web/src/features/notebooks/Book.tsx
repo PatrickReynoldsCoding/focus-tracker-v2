@@ -31,7 +31,7 @@ import { NewPageDialog, type NewPageWish } from './NewPage';
 import { Overview } from './Overview';
 import { LayerStore } from './layer-store';
 import { LayerOverlay, LeafLayer, Pocket, ToolTray, useScrap, useScrapKeys, type Pane } from './Scrapbook';
-import { forgetFace, keepRibbon, leaveBook, patternOf, reducedMotion, rememberFace, resumeFace, resumeKey, ribbonFace, ribbonOf, RIBBON_CONTENTS, sameRibbon, spacingVars, takeFlight, type Book, type Section } from './model';
+import { forgetFace, keepRibbon, leaveBook, patternOf, reducedMotion, rememberFace, resumeFace, resumeKey, ribbonFace, ribbonOf, RIBBON_CONTENTS, sameRibbon, takeFlight, type Book, type Section } from './model';
 import { bookFaces, FaceContent, paperOf, type Face } from './Pages';
 import { RollHub, RollsOver, useRolled, type PageCtl } from './Roll';
 import { MoveToSectionDialog, NewSectionDialog, SectionDialog } from './Sections';
@@ -166,7 +166,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     localStorageSet(BARE_KEY, on ? '1' : '0');
     if (on) (scrap.setPocket(false), scrap.setSettings(false));
   };
-  const spacing = useSpacing(notebook);
+  const spacing = useSpacing(book);
   const hub = useMemo(() => new RollHub(), []);
   hub.putDownAt = scrap.putDownAt;
   const rolled = useRolled(hub);
@@ -488,7 +488,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     const drawn = el.parentElement?.querySelector(`.nb-ll[data-k="${CSS.escape(layerKey(face.file.type, face.file.id))}"] .nb-layer`);
     if (drawn) lift.append(drawn.cloneNode(true));
     Object.assign(lift.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, fontSize: getComputedStyle(el).fontSize });
-    for (const [name, value] of spacingVars(spacing.spacing)) lift.style.setProperty(name, value);
+    lift.style.setProperty('--nb-space', getComputedStyle(el).getPropertyValue('--nb-space'));
     document.body.append(lift);
     el.classList.add('nb-lifted');
     requestAnimationFrame(() =>
@@ -820,6 +820,8 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
           return { key: f?.kind === 'page' ? layerKey(f.file.type, f.file.id) : null, side, reach: reachOf(i, side), spread: f?.kind === 'page' && !!f.file.spread };
         })
       : [];
+  /** The pages open now, for the gear's settings; `side` tells two of them apart. */
+  const openPages = (open ? [open] : shownFaces.map((i) => faces[i])).flatMap((f, i, all) => (f?.kind === 'page' ? [{ file: f.file, side: all.length < 2 ? null : i ? ('r' as const) : ('l' as const) }] : []));
   const geo = rollGeometry(mode.pw, mode.ph, !reduced());
   // The tool tray floats over the foot of the book. Where it lies over a page's bottom outer corner
   // (a phone, a short screen), the page-turn corner and the page number sit just above it.
@@ -900,11 +902,13 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
       />
     );
   };
+  /** Its own spacing, on the paper of a page (D105). */
+  const spaced = (f: Face) => (f.kind === 'page' ? `--nb-space: ${spacing.of(f.file)}` : undefined);
   const face = (slot: Slot, i: number, side: 'l' | 'r') =>
     slot.face !== 'cover' && slot.face.kind === 'page' && slot.face.half ? (
       <div class={`nb-face ${side === 'r' ? 'nb-front' : 'nb-back'} nb-half ${shownFaces.includes(slot.index) ? 'nb-on' : ''}`} data-face={slot.index} data-side={side}>
         <div class={`nb-half-in ${slot.face.half}`}>
-          <div class={`nb-paper nb-spread ${paperOf(slot.face)} r`}>{content({ face: slot.face, index: slot.index }, side)}</div>
+          <div class={`nb-paper nb-spread ${paperOf(slot.face)} r`} style={spaced(slot.face)}>{content({ face: slot.face, index: slot.index }, side)}</div>
         </div>
       </div>
     ) : slot.face === 'cover' ? (
@@ -918,7 +922,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
         data-face={slot.index >= 0 ? slot.index : undefined}
         data-side={side}
         data-pat={slot.face.kind === 'divider' ? patternOf(slot.face.section.color) : undefined}
-        style={slot.face.kind === 'divider' ? `--sec: var(--nb-${slot.face.section.color})` : undefined}
+        style={slot.face.kind === 'divider' ? `--sec: var(--nb-${slot.face.section.color})` : spaced(slot.face)}
       >
         {content({ face: slot.face, index: slot.index }, side)}
       </div>
@@ -930,7 +934,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     ) : null;
 
   return (
-    <div class={`nb-scene ${mode.double ? 'two' : 'one'} ${bare ? 'nb-bare' : ''} ${zoomed ? 'nb-zoomed' : ''} ${askew ? 'nb-askew' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--turn-edge: ${TURN_EDGE}px; ${spacingVars(spacing.spacing).map(([name, value]) => `${name}: ${value}`).join('; ')}`}>
+    <div class={`nb-scene ${mode.double ? 'two' : 'one'} ${bare ? 'nb-bare' : ''} ${zoomed ? 'nb-zoomed' : ''} ${askew ? 'nb-askew' : ''} ${scrap.tool !== 'hand' ? 'drawing' : ''}`} ref={sceneEl} style={`--turn-edge: ${TURN_EDGE}px`}>
       <div class="nb-stage">
         <div class={`nb-wrap ${mode.double ? 'two' : 'one'} ${foot ? 'nb-foot' : ''}`} ref={wrapEl} style={`--pw: ${mode.pw}px; --ph: ${mode.ph}px; --nb-top: ${mode.top}px; --nb-foot: ${foot}px; --roll-r: ${geo.R}px; --roll-zone: ${geo.zone}px; ${coverStyle(notebook)}`}>
           <div class="nb-book" ref={bookEl} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={swallowClick}>
@@ -950,7 +954,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
             ))}
             {open && still === spread && (
               <div key={panes[0].key} class="nb-face nb-live nb-on" data-face={2 * spread - 2} data-side="r">
-                <div class={`nb-paper nb-spread ${paperOf(open)} r`}>{content({ face: open, index: 2 * spread - 2 }, 'r', true)}</div>
+                <div class={`nb-paper nb-spread ${paperOf(open)} r`} style={spaced(open)}>{content({ face: open, index: 2 * spread - 2 }, 'r', true)}</div>
               </div>
             )}
           </div>
@@ -1049,7 +1053,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
       <button type="button" class="nb-turn next nb-glass nb-chrome-ui" {...swipeFrom} onClick={() => turnTo(cur.current + 1)} disabled={spread >= max} aria-label="Next page">
         ›
       </button>
-      {spread > 0 && !bare && <ToolTray s={scrap} onHide={() => setBare(true)} settings={<BookSettings {...spacing} onClose={() => scrap.setSettings(false)} />} />}
+      {spread > 0 && !bare && <ToolTray s={scrap} onHide={() => setBare(true)} settings={<BookSettings spacing={spacing} pages={openPages} onClose={() => scrap.setSettings(false)} />} />}
       <Pocket s={scrap} />
       {bare && (
         <button type="button" class="nb-show" onClick={() => setBare(false)} aria-label="Show the controls" title="Show the controls">

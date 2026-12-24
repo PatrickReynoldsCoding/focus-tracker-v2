@@ -7,7 +7,7 @@ import { useFileTypes, type FileTypeDef } from '../../core/registry';
 import { newPageIcon, usePageKinds } from './kinds';
 import { DRAWING, layerKey } from './layer-model';
 import type { LayerStore } from './layer-store';
-import { pagesLabel, PAPERS, patternOf, type PageFile, type Section } from './model';
+import { pagesLabel, paperIdOf, PAPERS, patternOf, type PageFile, type Section } from './model';
 import { OpenButton, RollPage, type RollHub } from './Roll';
 
 export type Face =
@@ -54,8 +54,9 @@ export function paperOf(f: Face): string {
   if (f.kind === 'divider') return 'nb-card';
   if (f.kind === 'blank' || f.kind === 'new') return 'nb-plain';
   if (f.kind !== 'page') return 'nb-lined';
-  const own = PAPERS.find((p) => p.id === f.file.paper)?.cls;
-  return own ?? (f.file.type === 'whiteboard' ? 'nb-dots' : 'nb-lined');
+  // A whiteboard on no chosen paper keeps its own, finer dots.
+  if (f.file.type === 'whiteboard' && !f.file.paper) return 'nb-dots';
+  return PAPERS.find((p) => p.id === paperIdOf(f.file))?.cls ?? 'nb-lined';
 }
 
 function PageBody({ file, type }: { file: PageFile; type?: FileTypeDef }) {

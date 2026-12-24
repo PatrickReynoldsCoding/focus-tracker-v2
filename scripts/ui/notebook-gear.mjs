@@ -1,6 +1,6 @@
 // Browser check for D105: Select all and Delete in All pages (one Undo brings every page back), a
 // drawing on one side of the book, and the gear's spacing of the lines, squares and dots, which the
-// text keeps to and which is saved for the notebook. 1680 x 930 and 390 px, light and E-ink.
+// text keeps to and which is saved for that page alone. 1680 x 930 and 390 px, light and E-ink.
 // Needs a server (no seed); it removes what it makes.
 // Usage: FT_URL=http://localhost:8787 node scripts/ui/notebook-gear.mjs  (FT_ONLY=light-1680 runs one)
 import { mkdirSync } from 'node:fs';
@@ -59,8 +59,10 @@ async function check(browser, shared, name, viewport, theme) {
     const gear = page.getByRole('button', { name: 'Notebook settings' });
     await gear.click();
     ok(await inView('.nb-settings'), 'the gear opens the settings');
-    const lines = page.getByRole('slider', { name: 'Spacing of lines' });
+    const lines = page.getByRole('slider', { name: /^Spacing, / });
     const lineOf = () => page.locator('.nb-face.nb-on.nb-lined').last().evaluate((e) => parseFloat(getComputedStyle(e).backgroundSize.split(',').pop().trim().split(' ').pop()));
+    ok((await lines.count()) === 1, 'with a slider for the open page');
+    const spacingOf = async (i) => (await book()).pages[i].spacing;
     const usual = await lineOf();
     await lines.focus();
     for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
@@ -68,9 +70,9 @@ async function check(browser, shared, name, viewport, theme) {
     const textLine = await page.locator('.nb-face.nb-on .nb-sheet-body .nb-md p').first().evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
     ok(Math.abs(textLine - (await lineOf())) < 0.1, `what is written keeps to them (${textLine.toFixed(1)} px)`);
     await shot('wide-lines');
-    await until('the spacing is saved for the notebook', async () => (await book()).notebook.spacing.lined === 1.5);
+    await until('the spacing is saved for the page', async () => (await spacingOf(0)) === 1.5);
     for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowLeft');
-    await until('and closer than usual', async () => (await book()).notebook.spacing.lined === 0.7);
+    await until('and closer than usual', async () => (await spacingOf(0)) === 0.7);
     await shot('close-lines');
     ok((await page.locator('.nb-settings output').first().innerText()) === '70%', 'and the slider stays there');
     await page.keyboard.press('Escape');
@@ -79,6 +81,21 @@ async function check(browser, shared, name, viewport, theme) {
     await page.waitForSelector('.nb-tray');
     await page.waitForTimeout(TURNED);
     ok(Math.abs((await lineOf()) / usual - 0.7) < 0.02, 'opened again, the lines are as set');
+
+    // ---- each page its own ----
+    if (wide) ok(Math.abs((await page.locator('.nb-face.nb-on.nb-lined').first().evaluate((e) => parseFloat(getComputedStyle(e).backgroundSize.split(' ').pop()))) - usual) < 0.1, 'the page beside it keeps its lines');
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await page.waitForTimeout(TURNED);
+    await gear.click();
+    ok((await lines.count()) === (wide ? 2 : 1), `the next pages have their own sliders (${(await page.locator('.nb-spacing').allInnerTexts()).join(', ').replace(/\n/g, ' ')})`);
+    await lines.last().focus();
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+    const changed = wide ? 2 : 1;
+    await until('and are spaced apart from the first', async () => (await spacingOf(changed)) === 1.4 && (await spacingOf(0)) === 0.7 && (await book()).pages.filter((p) => p.spacing).length === 2);
+    await shot('own-spacing');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Previous page' }).click();
+    await page.waitForTimeout(TURNED);
 
     // ---- a drawing on one side ----
     await page.locator('.nb-face.nb-on .nb-add-page').last().click();

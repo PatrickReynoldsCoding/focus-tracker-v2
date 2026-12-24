@@ -301,12 +301,9 @@ html[data-theme='eink'] .nb-toc-pop { animation: none; }
 .nb-inside { border: 7px solid var(--cover); border-right: 0; border-left-width: 9px; }
 
 /* paper */
-/* How far apart the lines, squares and dots are (D105): the notebook's own multiple of the usual,
-   per paper (--nb-space-*, set on the scene by Book.tsx). What is written follows it, line by line. */
+/* How far apart the lines, squares or dots are (D105): the page's own multiple of the usual, which
+   Book.tsx sets on its paper. What is written follows it, line by line. */
 .nb-paper, .nb-np-sheet { --nb-space: 1; }
-.nb-lined.nb-lined { --nb-space: var(--nb-space-lined, 1); }
-.nb-grid.nb-grid { --nb-space: var(--nb-space-grid, 1); }
-.nb-dots.nb-dots, .nb-dotted.nb-dotted { --nb-space: var(--nb-space-dots, 1); }
 .nb-paper { background-color: var(--nb-paper); color: var(--nb-ink); font: max(11px, calc(var(--pw) * 0.041)) / calc(1.65 * var(--nb-space)) Georgia, 'Times New Roman', serif; padding: calc(1.65em * var(--nb-space) + var(--nb-top, 0px)) 8% 9% 13%; cursor: grab; }
 /* --nb-top: the content starts below the floating bar (Book.tsx clearOfBar); the ruled lines follow it */
 .nb-paper.nb-lined { background-position: 0 var(--nb-top, 0px); }

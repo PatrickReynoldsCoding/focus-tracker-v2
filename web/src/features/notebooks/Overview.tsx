@@ -2,18 +2,16 @@
 // (or Alt+arrows) to rearrange, tick some (or all) to move them to another notebook or delete them, tap one to open it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { change, newId, optimistic, patch, post, version } from '../../core/api';
-import type { FileItem } from '../../core/registry';
 import { Dialog, useData } from '../../core/ui';
 import { MiniCover } from './Cover';
 import { LayerView } from './Layer';
 import { DRAWING, layerKey } from './layer-model';
 import { useLayers, type LayerStore } from './layer-store';
-import { pagesLabel, type Book, type Notebooks } from './model';
+import { pagesLabel, type Book, type Notebooks, type PageFile } from './model';
 import { bookOrder, dropAt, entriesOf, moveKeys, step, type Box, type Target } from './overview-model';
 import { SectionChip } from './Sections';
 import './overview.css';
 
-type PageFile = FileItem & { paper?: string; spread?: boolean };
 
 /** The server deletes this many pages at a time (MAX_DELETE in src/modules/notebooks.ts). */
 const DELETE_AT_ONCE = 5;
@@ -29,7 +27,7 @@ type Gesture = { key: string; keys: string[]; id: number; x0: number; y0: number
 function Sheet({ file, k, store }: { file: PageFile; k: string; store: LayerStore }) {
   const count = file.count ?? 0;
   return (
-    <span class={`nb-ov-sheet nb-ov-${file.type === 'whiteboard' ? 'dots' : file.paper === 'grid' ? 'squared' : (file.paper ?? 'lined')}`}>
+    <span class={`nb-ov-sheet nb-ov-${file.type === 'whiteboard' ? 'dots' : file.paper === 'grid' ? 'squared' : (file.paper ?? 'lined')}`} style={`--nb-space: ${file.spacing ?? 1}`}>
       {file.type !== DRAWING && <span class="nb-ov-title">{file.name}</span>}
       {file.type === 'note' && file.preview && <span class="nb-ov-text">{file.preview}</span>}
       {(file.type === 'list' || file.type === 'todo') && <span class="nb-ov-text">{`${count} ${file.type === 'todo' ? 'to-do' : 'item'}${count === 1 ? '' : 's'}`}</span>}
@@ -54,7 +52,7 @@ export function Overview({ book, store, shown, onPick, onClose, onNewPage }: {
   // A new order shows at once; it is dropped when the book is loaded again or the save fails.
   const [local, setLocal] = useState<{ book: Book; order: string[] } | null>(null);
   const order = local?.book === book ? local.order : bookOrder(book.pages, sections);
-  const entries = entriesOf(order, book.pages as PageFile[], sections);
+  const entries = entriesOf(order, book.pages, sections);
   const pageKeys = entries.filter((e) => e.kind === 'page').map((e) => e.key);
   const [sel, setSel] = useState<ReadonlySet<string>>(new Set());
   const chosen = pageKeys.filter((k) => sel.has(k));

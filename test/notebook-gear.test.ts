@@ -76,15 +76,24 @@ describe('a drawing', () => {
 });
 
 describe('the spacing of the paper', () => {
-  it('is kept per paper, without the usual, through other changes', async () => {
-    const { mode, id, read } = await notebook();
+  it('is each page’s own, kept through other changes and in another notebook', async () => {
+    const { mode, id, read, add } = await notebook();
+    const a = `note:${(await add({ type: 'note' })).id}`;
+    const b = `drawing:${(await add({ type: 'drawing', paper: 'grid', half: true })).id}`;
     const set = (spacing: unknown, expect_ = 200) => call('PATCH', `/notebooks/${id}`, { spacing }, { mode, expect: expect_ });
-    expect((await read()).notebook.spacing).toEqual({});
-    await set({ lined: 1.3, grid: 0.8 });
-    await set({ dots: 2, grid: 1 });
+    const spacings = async () => (await read()).pages.map((p: any) => p.spacing);
+    expect(await spacings()).toEqual([undefined, undefined]);
+    await set({ [b]: 1.3 });
+    expect(await spacings()).toEqual([undefined, 1.3]);
+    await set({ [a]: 0.7 });
     await call('PATCH', `/notebooks/${id}`, { color: 'plum' }, { mode });
-    expect((await read()).notebook.spacing).toEqual({ lined: 1.3, dots: 2 });
-    for (const wrong of [{ lined: 0.1 }, { lined: 3 }, { lined: '1' }, { plain: 1.2 }]) await set(wrong, 400);
-    expect((await read()).notebook.spacing).toEqual({ lined: 1.3, dots: 2 });
+    expect(await spacings()).toEqual([0.7, 1.3]);
+    expect((await read()).pages[1]).toMatchObject({ paper: 'grid', half: true });
+    for (const wrong of [{ [a]: 0.1 }, { [a]: 3 }, { [a]: '1' }, { 'note:nope': 1.2 }, { lined: 1.2 }]) await set(wrong, 400);
+    await set({ [a]: 1 });
+    expect(await spacings()).toEqual([undefined, 1.3]);
+    const other = await call('POST', '/notebooks', { name: 'Other' }, { mode });
+    await call('POST', `/notebooks/${id}/pages/move`, { pages: [b], to: other.id }, { mode });
+    expect((await call('GET', `/notebooks/${other.id}`, undefined, { mode })).pages[0]).toMatchObject({ spacing: 1.3, half: true });
   });
 });
