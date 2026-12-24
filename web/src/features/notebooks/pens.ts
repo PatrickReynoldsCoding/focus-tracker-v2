@@ -81,6 +81,37 @@ export function hexToHsv(hex: string): { h: number; s: number; v: number } {
   return { h: h * 60, s: v ? d / v : 0, v };
 }
 
+// The pen wheel's triangle (D107), in a circle of radius 1 about 0,0 with y going down: the pure
+// colour at the left, white at the top right, black at the bottom right.
+const HALF = Math.sqrt(3) / 2;
+const CORNERS = [[-1, 0], [0.5, -HALF], [0.5, HALF]] as const;
+
+/** How much of the pure colour, white and black is at a point (each 0..1 inside the triangle). */
+export function mixAt(x: number, y: number): [number, number, number] {
+  const pure = (0.5 - x) / 1.5;
+  const white = (1 - pure - y / HALF) / 2;
+  return [pure, white, 1 - pure - white];
+}
+
+/** The strength and brightness at a point; outside the triangle, those of the nearest point in it. */
+export function triangleAt(x: number, y: number): { s: number; v: number } {
+  let mix = mixAt(x, y);
+  if (mix.some((m) => m < 0)) {
+    let best = Infinity;
+    CORNERS.forEach(([ax, ay], i) => {
+      const [bx, by] = CORNERS[(i + 1) % 3];
+      const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / 3));
+      const [px, py] = [ax + t * (bx - ax), ay + t * (by - ay)];
+      const far = Math.hypot(x - px, y - py);
+      if (far < best) [best, mix] = [far, mixAt(px, py)];
+    });
+  }
+  const [pure, white] = mix.map((m) => Math.min(1, Math.max(0, m)));
+  const v = Math.min(1, pure + white);
+  return { s: v > 0 ? Math.min(1, pure / v) : 0, v };
+}
+export const trianglePoint = (s: number, v: number): [number, number] => [0.5 - 1.5 * s * v, HALF * (1 - v - v * (1 - s))];
+
 // ---------- reading what was kept ----------
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});

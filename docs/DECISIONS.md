@@ -1274,3 +1274,16 @@ Code: web `features/notebooks/palm.ts` (`handRests`, `PEN_BLINK`), `Scrapbook.ts
 - **A broken-off stroke goes on** where the pen is; within 80 ms it is joined to where it stopped. It is then two strokes for Undo.
 - **Between words**: for 1.5 seconds after the pen, a touch within 400 px of where it was does nothing. Elsewhere on the page it is still half a second (D97), so a page can be turned with the pen in hand. Buttons are not affected.
 - Checked with simulated pen and touches, not yet with the owner's pen.
+
+## D107. The pen's other side button opens a pen wheel (owner, 2026-12-24: "I'd like a colour wheel and pen selector to appear when you press teh other button. like this", with a picture of Krita's pop-up palette; adds to D97 and D104)
+
+Code: web `features/notebooks/PenWheel.tsx`, `pen-wheel.css`, `palm.ts` (`sidePressed`), `pens.ts` (`mixAt`, `triangleAt`, `trianglePoint`), `Scrapbook.tsx` (`toggleWheel`). Tests `notebook-pens.test.ts`, `notebook-layer-model.test.ts`; browser check `notebook-wheel.mjs`. No migration.
+
+- **Opens where the pen is**, or as near as fits on the screen. On the ring: the hand, the three pens and the eraser along the top, the colour bar's colours along the bottom. In the middle a hue ring and a triangle of strengths; under it the width of the pen in hand.
+- **A pen, the eraser or the hand closes it; a colour or a width does not.** They are the same three pens as in the tray, so a change shows there too. A colour from the ring or triangle goes to the pen only, not into the colour bar.
+- **Closing**: write beside it (the line is kept), press the button again, or Esc.
+- **Any side button that is not the eraser's** opens it, as systems number them differently. The eraser button is as it was (D104).
+- **While the pen writes** a squeezed side button does nothing. Held already as the tip lands, it opens the wheel and writes nothing (before D107 it wrote).
+- **A mouse's right button** opens it too while a drawing tool is in hand.
+- **The width slider follows the pen itself**: Chrome's own took a simulated pen's press but not its drag.
+- Checked with simulated pen input, not yet with the owner's pen.

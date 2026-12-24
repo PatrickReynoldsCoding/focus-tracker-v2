@@ -1,7 +1,7 @@
 // The open notebook's layer helpers (web/src/features/notebooks/layer-model.ts, D79 step 4): page
 // units, ink smoothing, the eraser, two-finger moves, the server's limits and picture sizes.
 import { describe, expect, it } from 'vitest';
-import { HAND_REACH, HAND_RESTS, Palm, penAct, PEN_GONE, PEN_LOST, tipDown } from '../web/src/features/notebooks/palm';
+import { HAND_REACH, HAND_RESTS, Palm, penAct, PEN_GONE, PEN_LOST, sideHeld, tipDown } from '../web/src/features/notebooks/palm';
 import {
   addPoint,
   clampPose,
@@ -112,6 +112,12 @@ describe('which part of the pen', () => {
     expect(penAct({ button: 0, buttons: 3 })).toBe('write');
     expect(penAct({ button: 2, buttons: 2 })).toBe(null);
     expect(penAct({ button: 1, buttons: 4 })).toBe(null);
+  });
+  it('hears a side button once a press, whichever number it has, and never the tip or the eraser (D107)', () => {
+    expect([0, 1, 32, 33].some(sideHeld)).toBe(false);
+    expect([2, 3, 4, 8, 34].every(sideHeld)).toBe(true);
+    const p = new Palm();
+    expect([0, 2, 2, 3, 2, 0, 1, 32, 0, 4, 0].map((b) => p.sidePressed(b))).toEqual([false, true, false, false, false, false, false, false, false, true, false]);
   });
   it('knows the tip has lifted while a side button is still held', () => {
     expect(tipDown(1)).toBe(true);

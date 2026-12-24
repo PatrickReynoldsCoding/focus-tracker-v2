@@ -53,7 +53,7 @@ function useHold() {
 }
 
 /** A wavy stroke `w` wide across a box `len` by `tall`; a pen's swells and thins as if pressed. */
-function Sample({ kind, w, len, tall }: { kind: PenKind; w: number; len: number; tall: number }) {
+export function Sample({ kind, w, len, tall }: { kind: PenKind; w: number; len: number; tall: number }) {
   const pad = w / 2 + 2;
   const pts = Array.from({ length: 33 }, (_, i) => {
     const t = i / 32;

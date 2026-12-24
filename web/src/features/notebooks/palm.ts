@@ -19,6 +19,7 @@ export class Palm {
   private seenDown = false;
   private spot: [number, number] | null = null;
   private ignored = new Set<number>();
+  private side = false;
 
   /** The pen moved, touched the screen or left it. */
   pen(type: string, now: number, spot?: [number, number]) {
@@ -26,6 +27,12 @@ export class Palm {
     if (spot) this.spot = spot;
     if (type === 'pointerdown') this.seenDown = true;
     if (type === 'pointerup' || type === 'pointercancel') this.seenDown = false;
+  }
+  /** Whether a side button has just gone down: once a press, hovering or with the tip. */
+  sidePressed(buttons: number) {
+    const was = this.side;
+    this.side = sideHeld(buttons);
+    return this.side && !was;
   }
   penDown(now: number) {
     return this.seenDown && now - this.seen < PEN_LOST;
@@ -50,12 +57,15 @@ export class Palm {
 
 // ---------- which part of the pen it is ----------
 // Browsers give a stylus's tip as button 0 (`buttons` 1) and its eraser end, or the button that
-// stands for it, as button 5 (`buttons` 32). Its other side buttons are left alone.
+// stands for it, as button 5 (`buttons` 32). Any other button on its side opens the pen wheel (D107);
+// which number it has differs from one system to the next.
 
 const TIP = 1;
 const ERASER = 32;
 /** Whether the pen is on the glass, tip or eraser. */
 export const tipDown = (buttons: number) => (buttons & (TIP | ERASER)) !== 0;
+/** Whether a side button, not the eraser's, is held. */
+export const sideHeld = (buttons: number) => (buttons & ~(TIP | ERASER)) !== 0;
 /** What a pen's press does: write, rub out, or nothing (a side button on its own). */
 export function penAct({ button, buttons }: { button: number; buttons: number }): 'write' | 'rub' | null {
   if (button === 5 || buttons & ERASER) return 'rub';

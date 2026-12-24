@@ -12,6 +12,7 @@
 //   40 px strip) or the ‹ › buttons.
 // - A stylus writes anywhere on a page, whatever the tool: with the hand it takes the pen up by
 //   itself, and the edges that turn the page are paper to it. Its eraser end rubs out (D104).
+//   Its other side button opens the pen wheel where it is (PenWheel.tsx, D107).
 //   Its lines are as wide as it presses, and once it has drawn, fingers do not (palm.ts): a finger
 //   then turns, scrolls and pans the pages as with the hand (D97).
 // - Two fingers on a photo or a sticky note move, pinch and twist it, whatever the tool; anywhere
@@ -105,6 +106,8 @@ export function useScrap(store: LayerStore) {
   const [pocket, setPocketState] = useState(false);
   /** The notebook's settings, over the tray (BookSettings.tsx). */
   const [settings, setSettings] = useState(false);
+  /** Where on screen the pen wheel is open (PenWheel.tsx). */
+  const [wheel, setWheelState] = useState<[number, number] | null>(null);
   const setPocket = (on: boolean) => (setPocketState(on), on && setSettings(false));
   const [dropId, setDropId] = useState<string | null>(null);
   const [fingers, setFingersState] = useState(savedFingers);
@@ -143,6 +146,11 @@ export function useScrap(store: LayerStore) {
     setEditing,
     pocket,
     setPocket,
+    wheel,
+    setWheel: (at: [number, number] | null) => {
+      setWheelState(at);
+      if (at) (setPenMenu(false), setSettings(false));
+    },
     settings,
     setSettings: (on: boolean) => {
       setSettings(on);
@@ -285,7 +293,7 @@ function inkAt(s: Scrap, key: string, e: PointerEvent, feels: boolean): Pt | nul
   return p;
 }
 /** What a stylus uses as it does with a mouse, rather than writing over it. */
-const PEN_LEAVES = 'button, a, input, textarea, select, dialog, [data-nb-ui], .nb-tray-wrap, .nb-pocket, .nb-bar, .nb-tabs, .nb-chrome';
+const PEN_LEAVES = '.nb-penwheel, button, a, input, textarea, select, dialog, [data-nb-ui], .nb-tray-wrap, .nb-pocket, .nb-bar, .nb-tabs, .nb-chrome';
 /** The moves the browser put together in one event. */
 const each = (e: PointerEvent): PointerEvent[] => {
   const all = e.getCoalescedEvents?.() ?? [];
@@ -551,14 +559,30 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
         a.live.handOver();
       } else if (a?.kind === 'erase') store.end(a.step);
     };
+    /** Open the pen wheel here, or close the one that is open. False where it has no business. */
+    const toggleWheel = (e: MouseEvent): boolean => {
+      const t = e.target as HTMLElement;
+      if (!t.closest?.('.nb-scene') || t.closest('.nb-ov, .nb-tray-wrap, .nb-pocket, dialog, textarea, input:not(.nb-penwheel *)')) return false;
+      if (!s.panes.current.length || s.root.current?.matches('.nb-book.closed ~ .nb-over')) return false;
+      s.setWheel(s.wheel ? null : [e.clientX, e.clientY]);
+      return true;
+    };
     // Palm detection, before anything else sees the pointer. The tools stay in reach of the other
     // hand while the pen hovers, but not while it writes.
     const guard = (e: PointerEvent) => {
       const now = performance.now();
       if (e.pointerType === 'pen') {
         s.palm.pen(e.type, now, [e.clientX, e.clientY]);
+        const side = s.palm.sidePressed(e.buttons);
         if (tool !== 'hand') dropPalm(e.type === 'pointerdown');
+        // Squeezed while it writes, a side button does nothing.
         if (penBusy(e.pointerId)) return;
+        if (side && toggleWheel(e)) {
+          broken.current = null;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return;
+        }
         const was = broken.current;
         // With a side button held already, the tip touching the glass comes as a move.
         const lands = e.type === 'pointerdown' || (e.type === 'pointermove' && (e.button === 0 || e.button === 5));
@@ -599,13 +623,22 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
       e.stopImmediatePropagation();
     };
     // A side button pressed while writing opens no menu, nor does a palm that rests on the page
-    // (the browser's menu would take the pen away).
+    // (the browser's menu would take the pen away). A mouse's right button opens the pen wheel
+    // while a drawing tool is in hand.
     const guardMenu = (e: MouseEvent) => {
       const { pointerType, pointerId } = e as PointerEvent;
       const t = e.target as HTMLElement;
+      const onWheel = !!t.closest?.('.nb-penwheel');
+      // A pen's own menu event may say it is a mouse's; its press has been dealt with already.
+      const byPen = pointerType === 'pen' || (pointerType === 'mouse' && s.palm.penNear(performance.now()));
+      if (pointerType === 'mouse' && !byPen && (onWheel || (tool !== 'hand' && t.closest?.('.nb-stage')))) {
+        if (toggleWheel(e)) e.preventDefault();
+        return;
+      }
+      if (onWheel || (byPen && t.closest?.('.nb-scene'))) return e.preventDefault();
       if (!t.closest?.('.nb-stage')) return;
       const palm = pointerType === 'touch' && !t.closest('textarea, input') && (tool !== 'hand' || s.palm.ignores(pointerId) || s.palm.penNear(performance.now()));
-      if (pointerType === 'pen' || palm) e.preventDefault();
+      if (palm) e.preventDefault();
     };
     const lifted = (e: PointerEvent) => void (s.palm.ignores(e.pointerId) && window.setTimeout(() => s.palm.forget(e.pointerId), 500));
     // A second finger: two on a thing (or one on it) move, pinch and twist it, whatever the tool;
@@ -684,6 +717,10 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
     // With something selected (or being written on), a press on the page puts it down: a tap
     // then does not open the page (Book.tsx reads `putDownAt`), a swipe still turns it.
     const putDown = (e: PointerEvent) => {
+      if (s.wheel && !(e.target as HTMLElement).closest?.('.nb-penwheel')) {
+        s.setWheel(null);
+        s.putDownAt.current = performance.now();
+      }
       if ((!s.sel && !s.editing) || act.current) return;
       const t = e.target as HTMLElement;
       if (!t.closest?.('.nb-book') || t.closest('.nb-over')) return;
@@ -770,6 +807,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
         say('Pen found: fingers no longer draw. The finger button turns that back on.');
       }
     }
+    if (s.wheel) s.setWheel(null);
     if (does === 'eraser') {
       act.current = { kind: 'erase', pid: e.pointerId, touch, pen, key, step: store.begin(key) };
       return erase(key, p);
@@ -918,7 +956,7 @@ function Chrome({ s, layer, id, k }: { s: Scrap; layer: Layer; id: string; k: st
 
 // ---------- the tool tray ----------
 
-const ICON: Record<string, string> = {
+export const ICON: Record<string, string> = {
   finger: 'M9 13V5a1.7 1.7 0 0 1 3.4 0v6l4.6 1.1a2.4 2.4 0 0 1 1.9 2.7L18 21h-7.5L6 15.2a1.5 1.5 0 0 1 2.3-1.9L9 14M4 7a5 5 0 0 1 3-3.6M17 7a5 5 0 0 0-3-3.6',
   hand: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6.5 7S5 18.5 4.5 16L3.6 13a1.5 1.5 0 0 1 2.8-1L8 14.5',
   pen: 'M4 20l1-5L16 4l4 4L9 19l-5 1zM14 6l4 4',
@@ -931,12 +969,12 @@ const ICON: Record<string, string> = {
   gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM10.3 3h3.4l.5 2.6 1.9 1.1 2.5-.9 1.7 2.9-2 1.7v2.2l2 1.7-1.7 2.9-2.5-.9-1.9 1.1-.5 2.6h-3.4l-.5-2.6-1.9-1.1-2.5.9-1.7-2.9 2-1.7v-2.2l-2-1.7 1.7-2.9 2.5.9 1.9-1.1z',
   undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
 };
-const Icon = ({ d }: { d: string }) => (
+export const Icon = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d={d} />
   </svg>
 );
-const PEN_NAME = { pen: 'pen', marker: 'marker', hl: 'highlighter' } as const;
+export const PEN_NAME = { pen: 'pen', marker: 'marker', hl: 'highlighter' } as const;
 
 /** `settings`: the notebook's settings, shown over the tray while the gear is on. */
 export function ToolTray({ s, onHide, settings }: { s: Scrap; onHide: () => void; settings: ComponentChildren }) {

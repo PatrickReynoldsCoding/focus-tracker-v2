@@ -1,0 +1,41 @@
+/* The pen wheel (PenWheel.tsx, D107): the tray's glass, round. `--d` is how wide it is and all in it
+   goes by that. The hue ring's gradient is the colour itself, so it is written as hsl(). */
+.nb-penwheel { --d: min(360px, 100vw - 16px, 100vh - 76px); position: absolute; z-index: 9950; display: grid; justify-items: center; gap: 8px; width: var(--d); color: var(--nb-tray-ink); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; pointer-events: none; animation: nb-pw-in 0.12s ease-out; }
+/* its square's corners are the page's */
+.nb-penwheel :is(.nb-pw-disc, button, .nb-pw-pick, .nb-pw-width) { pointer-events: auto; }
+@keyframes nb-pw-in { from { opacity: 0; transform: scale(0.85); } }
+.nb-pw-round { position: relative; width: var(--d); height: var(--d); }
+.nb-pw-disc { position: absolute; inset: 0; box-sizing: border-box; border: 2px solid var(--nb-tray-line); border-radius: 50%; background: linear-gradient(var(--nb-glass), var(--nb-glass)), var(--nb-tray); box-shadow: 0 10px 30px var(--nb-shade); }
+/* the colour in hand, peeping out behind the disc */
+.nb-pw-now { position: absolute; left: 15%; top: 11%; box-sizing: border-box; width: 17%; height: 17%; border: 2px solid var(--nb-tray-line); border-radius: 50%; background: var(--c); transform: translate(-50%, -50%); }
+
+.nb-penwheel button { position: absolute; left: calc(50% + var(--d) * 0.39 * var(--rx)); top: calc(50% + var(--d) * 0.39 * var(--ry)); display: grid; place-items: center; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; transform: translate(-50%, -50%); }
+.nb-penwheel :is(button, input, .nb-pw-hue, .nb-pw-tri):focus-visible { outline: 2px solid var(--nb-tray-ink); outline-offset: 1px; }
+.nb-penwheel .nb-pw-tool { box-sizing: border-box; align-content: center; width: calc(var(--d) * 0.2); height: calc(var(--d) * 0.2); border: 2px solid transparent; background: var(--nb-paper); color: var(--nb-c-black); }
+.nb-penwheel .nb-pw-tool.on { border: 3px solid var(--nb-tray); box-shadow: 0 0 0 3px var(--nb-tray-on-ink); }
+.nb-pw-tool > svg:not(.nb-sample) { width: 42%; height: auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nb-pw-tool .nb-sample { width: 64%; height: auto; color: var(--c); }
+.nb-penwheel .nb-pw-dot { width: calc(var(--d) * 0.112); height: calc(var(--d) * 0.112); }
+.nb-pw-dot span { box-sizing: border-box; width: 72%; height: 72%; border: 1px solid var(--nb-tray-line); border-radius: 50%; background: var(--c); }
+.nb-pw-dot.on span { width: 80%; height: 80%; border: 2px solid var(--nb-tray-on-ink); box-shadow: 0 0 0 2px var(--c); }
+
+/* the hue ring and the triangle */
+.nb-pw-pick { position: absolute; left: 25%; top: 25%; width: 50%; height: 50%; border-radius: 50%; cursor: crosshair; touch-action: none; }
+.nb-pw-hue { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 270deg, hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%), hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%)); -webkit-mask: radial-gradient(circle closest-side, transparent calc(var(--in) - 0.5px), black var(--in)); mask: radial-gradient(circle closest-side, transparent calc(var(--in) - 0.5px), black var(--in)); }
+.nb-pw-mark { position: absolute; box-sizing: border-box; width: 11%; height: 5%; border: 2px solid hsl(0 0% 100%); border-radius: 2px; box-shadow: 0 0 0 1px hsl(0 0% 0% / 0.6); transform: translate(-50%, -50%) rotate(var(--turn)); pointer-events: none; }
+.nb-pw-tri { position: absolute; left: 50%; top: 50%; width: var(--tri); height: var(--tri); transform: translate(-50%, -50%); clip-path: polygon(0 50%, 75% 6.7%, 75% 93.3%); }
+.nb-pw-thumb { position: absolute; box-sizing: border-box; width: 16px; height: 16px; border: 2px solid hsl(0 0% 100%); border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px hsl(0 0% 0% / 0.6); transform: translate(-50%, -50%); pointer-events: none; }
+
+/* the width, below */
+.nb-pw-width { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; height: 48px; padding: 6px 12px 6px 6px; border: 1px solid var(--nb-glass-line); border-radius: 14px; background: linear-gradient(var(--nb-glass), var(--nb-glass)), var(--nb-tray); box-shadow: 0 10px 30px var(--nb-shade); }
+.nb-pw-line { display: grid; flex: none; place-items: center; height: 100%; padding: 0 4px; border-radius: 9px; background: var(--nb-paper); color: var(--c); }
+.nb-penwheel .nb-pw-width input { flex: 1; min-width: 0; height: 36px; min-height: 0; margin: 0; padding: 0; accent-color: var(--nb-tray-ink); touch-action: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-penwheel { animation: none; }
+}
+html[data-theme='eink'] .nb-penwheel { animation: none; }
+html[data-theme='eink'] :is(.nb-pw-disc, .nb-pw-width) { border: 2px solid #000; background: #fff; box-shadow: none; }
+html[data-theme='eink'] .nb-penwheel :is(.nb-pw-tool, .nb-pw-dot span, .nb-pw-now) { border: 2px solid #000; }
+html[data-theme='eink'] .nb-penwheel .nb-pw-tool.on { outline: 3px solid #000; outline-offset: 2px; box-shadow: none; }
+html[data-theme='eink'] .nb-pw-dot.on span { outline: 3px solid #000; outline-offset: 2px; box-shadow: none; }

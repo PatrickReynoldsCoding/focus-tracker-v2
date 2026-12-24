@@ -15,6 +15,8 @@ import {
   setBarColor,
   setPen,
   toHex,
+  triangleAt,
+  trianglePoint,
   usePalette,
 } from '../web/src/features/notebooks/pens';
 
@@ -98,5 +100,27 @@ describe('colours', () => {
       for (const c of p.colors) expect(isHex(toHex(c))).toBe(true);
       expect(parseBox({ bar: p.colors }).bar).toEqual(p.colors);
     }
+  });
+});
+
+describe('the pen wheel’s triangle (D107)', () => {
+  it('has the pure colour at the left, white at the top right and black at the bottom right', () => {
+    const [pure, white, black] = [triangleAt(-1, 0), triangleAt(0.5, -Math.sqrt(3) / 2), triangleAt(0.5, Math.sqrt(3) / 2)];
+    expect(hsvToHex(0, pure.s, pure.v)).toBe('#ff0000');
+    expect(hsvToHex(0, white.s, white.v)).toBe('#ffffff');
+    expect(hsvToHex(0, black.s, black.v)).toBe('#000000');
+  });
+  it('gives back the point a colour is at', () => {
+    for (const hex of ['#1f3a7a', '#b3261e', '#f5d33f', '#888888', '#ffffff']) {
+      const { h, s, v } = hexToHsv(hex);
+      const at = triangleAt(...trianglePoint(s, v));
+      expect(hsvToHex(h, at.s, at.v)).toBe(hex);
+    }
+  });
+  it('takes the nearest point when the pen is outside it', () => {
+    const { s, v } = triangleAt(3, 0);
+    expect(s).toBeCloseTo(0);
+    expect(v).toBeCloseTo(0.5);
+    expect(triangleAt(-5, 0)).toEqual({ s: 1, v: 1 });
   });
 });

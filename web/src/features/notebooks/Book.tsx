@@ -30,6 +30,7 @@ import { DRAWING, layerKey } from './layer-model';
 import { NewPageDialog, type NewPageWish } from './NewPage';
 import { Overview } from './Overview';
 import { LayerStore } from './layer-store';
+import { PenWheel } from './PenWheel';
 import { LayerOverlay, LeafLayer, Pocket, ToolTray, useScrap, useScrapKeys, type Pane } from './Scrapbook';
 import { forgetFace, keepRibbon, leaveBook, patternOf, reducedMotion, rememberFace, resumeFace, resumeKey, ribbonFace, ribbonOf, RIBBON_CONTENTS, sameRibbon, takeFlight, type Book, type Section } from './model';
 import { bookFaces, FaceContent, paperOf, type Face } from './Pages';
@@ -1055,6 +1056,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
       </button>
       {spread > 0 && !bare && <ToolTray s={scrap} onHide={() => setBare(true)} settings={<BookSettings spacing={spacing} pages={openPages} onClose={() => scrap.setSettings(false)} />} />}
       <Pocket s={scrap} />
+      {spread > 0 && scrap.wheel && <PenWheel s={scrap} at={scrap.wheel} />}
       {bare && (
         <button type="button" class="nb-show" onClick={() => setBare(false)} aria-label="Show the controls" title="Show the controls">
           <span />

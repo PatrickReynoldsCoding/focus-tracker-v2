@@ -1,6 +1,6 @@
 // Browser check for the pen's ink (D104): in a book just opened, with the hand in use, the pen
 // writes at once and opens nothing; it writes at the page's outer edge and turns nothing; a side
-// button held before or during a stroke changes nothing, and its eraser end rubs out; tiny letters
+// button squeezed during a stroke changes nothing, and its eraser end rubs out; tiny letters
 // are kept where the pen went, in far fewer points; a page that a palm
 // began to drag stays; a full page still draws quickly; all of it is the same after a reload.
 // The pen is Chrome's own simulated input (CDP), its eraser end a made-up event, not a real stylus.
@@ -65,14 +65,12 @@ async function check(name, viewport) {
 
     const [first, ...rest] = dash(0.4, 0.45);
     await pen('mouseMoved', ...first, 0);
-    await pen('mousePressed', ...first, 2, 'right');
-    await settle();
-    ok((await page.locator('.nb-live path').count()) === 0, 'a side button on its own writes nothing');
-    await pen('mousePressed', ...first, 3, 'left');
-    for (const p of rest) await pen('mouseMoved', ...p, 3);
+    await pen('mousePressed', ...first, 1, 'left');
+    for (const [i, p] of rest.entries()) await pen('mouseMoved', ...p, i < 4 ? 1 : 3);
+    ok((await page.locator('.nb-penwheel').count()) === 0, 'a side button squeezed while writing opens nothing');
     await pen('mouseReleased', ...rest.at(-1), 2, 'left');
     await settle();
-    ok((await strokes()) === 3, 'a side button held still lets the tip write, to where it lifts');
+    ok((await strokes()) === 3, 'and still lets the tip write, to where it lifts');
     await pen('mouseReleased', ...rest.at(-1), 0, 'right');
 
     // Letters about 6 px high.
