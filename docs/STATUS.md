@@ -71,6 +71,7 @@ Updated 2026-11-22. Phases from the spec (`SPEC.md` §7).
 | Owner's item, 23 Dec (storage) | v0.98.0: a line under Settings' sections says how much storage the tracker takes; a click shows it by profile, by kind and the biggest files and projects (D103). |
 | Notebooks, ink | v0.99.0: the pen keeps every small movement, as Xournal++ does, and writes at once anywhere on a page, whatever the tool; its eraser end rubs out (D104). Checked with simulated pen input, not yet with the owner's pen. |
 | Notebooks, gear | v0.100.0: All pages has Select all and Delete (one Undo); a drawing can be a half spread; a gear in the bottom bar sets the spacing of lines, squares or dots, page by page since v0.100.1 (D105). |
+| Notebooks, palm | v0.100.2: a palm no longer breaks the pen's line: one that lands first as two touches is not taken for a zoom, a stroke the browser breaks off goes on, and a hand resting beside the writing does nothing for 1.5 seconds (D106). Checked with simulated input, not yet with the owner's pen. |
 
 ## To do next
 

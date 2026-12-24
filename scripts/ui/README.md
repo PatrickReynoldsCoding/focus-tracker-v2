@@ -43,6 +43,8 @@ Playwright scripts that click through the app against a local server (`npm run b
 
 `notebook-gear` (D105: Select all and Delete in All pages with one Undo, half-spread drawings, the gear's spacing of lines, squares and dots; 1680, 390 and 320 px, light and E-ink; each run has its own profile, which it removes).
 
+`notebook-palm` (a hand resting on the screen while the pen writes, D106: a palm that lands first as two touches, a stroke the browser breaks off going on, no menu from a resting palm, a hand shifting beside the writing, a pen that began on a button; simulated pen and touch; 1280 and 390 px; no seed, removes its notebooks).
+
 `notebook-pen` (a stylus in notebooks, D95: line width by pressure and kept after a reload, the highlighter one width, a palm landing first taken back, touches while the pen writes doing nothing, fingers not drawing once a pen has, the finger button, two fingers on a sticky note; Chrome's simulated pen and touch; light at 1280 and 390 px, E-ink at 1280 px; needs a seeded server and removes its notebook).
 
 `item-menus` (menus on a right click or a hold, D96: at 1280 px with a mouse and 390 px with real touches, a menu on a Today to-do, a board card, a List view row, a list's item, a queued card, a to-do of Plan my week, a project, a file, a folder, a resource, a column, a pill and a section, its lines doing what they say, a tap outside only closing it, a hold that moves on dragging instead, a panel's header still arranging, a link keeping the browser's menu, nothing with the switch off; `FT_ONLY=desk` or `phone` runs one of the two; needs a seeded server and puts the switches back).

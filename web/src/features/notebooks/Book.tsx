@@ -688,10 +688,10 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
       sceneEl.current?.classList.add('nb-zooming');
     },
     pinch: (a, b) => setView(pinch(pinchFrom.current, a, b, frame(), panes.some((p) => p.spread))),
-    pinchEnd: () => {
+    pinchEnd: (undone) => {
       sceneEl.current?.classList.remove('nb-zooming');
       dragEnded.current = performance.now();
-      setView(settleView(view.current, frame()));
+      setView(undone ? pinchFrom.current : settleView(view.current, frame()));
     },
   };
 

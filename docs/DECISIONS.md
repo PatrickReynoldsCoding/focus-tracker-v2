@@ -1264,3 +1264,13 @@ Code: `src/modules/notebooks.ts` (`deletePages`, `Look.half`, `Look.spacing`), w
 - **Half spread** is a choice in New page, for a drawing only: a page on one side of the book. The whole spread stays the usual, also for the one-tap Drawing on the last page. A drawing made one way cannot be changed to the other. A half spread zooms but does not turn round (D100).
 - **The gear** is in the bottom bar. It has a slider for each open page, for the spacing of its lines, squares or dots: from 70% to 200% of the usual, the same on every device. The spacing is the page's own (v0.100.1; owner, 2026-12-23: "spacing should be per page not per notebook"; in v0.100.0 it was the notebook's, and what was set there is not used).
 - **What is typed follows the lines**, so it still sits on them. Ink does not move: handwriting done at one spacing no longer sits on the lines at another.
+
+## D106. A palm never breaks the pen's line (owner, 2026-12-24: "i think my palm is being picked up when writing and cancelling part of the pen"; adds to D95 and D104)
+
+Code: web `features/notebooks/palm.ts` (`handRests`, `PEN_BLINK`), `Scrapbook.tsx` (`guard`, `penOnPaper`, `restHand`, `penBusy`, `penLost`, `broken`), `Book.tsx` (`pinchEnd(undone)`). Test `notebook-layer-model.test.ts`; browser check `notebook-palm.mjs`. No migration.
+
+- **What was wrong** (found with simulated input): a palm that came down first as two touches was taken for two fingers zooming, and with the hand in use the whole line of the pen was then lost. A stroke the browser broke off, by a cancel or one report of nothing pressed, stopped there though the tip was still down. A palm's long press could open the browser's own menu.
+- **The pen wins**: when its tip lands, whatever touches had begun (zooming, dragging, moving a photo) is undone, and every touch then down does nothing until it lifts. While the pen writes, no touch does anything, wherever it lands.
+- **A broken-off stroke goes on** where the pen is; within 80 ms it is joined to where it stopped. It is then two strokes for Undo.
+- **Between words**: for 1.5 seconds after the pen, a touch within 400 px of where it was does nothing. Elsewhere on the page it is still half a second (D97), so a page can be turned with the pen in hand. Buttons are not affected.
+- Checked with simulated pen and touches, not yet with the owner's pen.

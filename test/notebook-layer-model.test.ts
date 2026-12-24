@@ -1,7 +1,7 @@
 // The open notebook's layer helpers (web/src/features/notebooks/layer-model.ts, D79 step 4): page
 // units, ink smoothing, the eraser, two-finger moves, the server's limits and picture sizes.
 import { describe, expect, it } from 'vitest';
-import { Palm, penAct, PEN_GONE, PEN_LOST, tipDown } from '../web/src/features/notebooks/palm';
+import { HAND_REACH, HAND_RESTS, Palm, penAct, PEN_GONE, PEN_LOST, tipDown } from '../web/src/features/notebooks/palm';
 import {
   addPoint,
   clampPose,
@@ -152,6 +152,18 @@ describe('palm detection', () => {
     expect(palm.penNear(PEN_LOST)).toBe(false);
     palm.pen('pointerup', PEN_LOST + 1);
     expect(palm.penDown(PEN_LOST + 2)).toBe(false);
+  });
+});
+
+describe('the hand between words', () => {
+  it('is taken for resting beside the pen for longer than a touch elsewhere', () => {
+    const palm = new Palm();
+    expect(palm.handRests(500, 500, 0)).toBe(false);
+    palm.pen('pointerup', 100, [500, 500]);
+    expect(palm.penNear(100 + PEN_GONE)).toBe(false);
+    expect(palm.handRests(600, 650, 100 + PEN_GONE)).toBe(true);
+    expect(palm.handRests(500 + HAND_REACH, 500, 100 + PEN_GONE)).toBe(false);
+    expect(palm.handRests(600, 650, 100 + HAND_RESTS)).toBe(false);
   });
 });
 

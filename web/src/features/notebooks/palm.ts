@@ -7,15 +7,23 @@
 export const PEN_GONE = 500;
 /** A pen held still on the glass may say nothing; past this, its lifting must have been missed. */
 export const PEN_LOST = 5000;
+/** Between words the hand stays down, and shifts, beside where the pen was: touches that near to it
+ *  (px) wait this much longer than the rest of the page. */
+export const HAND_RESTS = 1500;
+export const HAND_REACH = 400;
+/** A stroke the browser broke off goes on from its last point when the pen is back this soon. */
+export const PEN_BLINK = 80;
 
 export class Palm {
   private seen = -Infinity;
   private seenDown = false;
+  private spot: [number, number] | null = null;
   private ignored = new Set<number>();
 
   /** The pen moved, touched the screen or left it. */
-  pen(type: string, now: number) {
+  pen(type: string, now: number, spot?: [number, number]) {
     this.seen = now;
+    if (spot) this.spot = spot;
     if (type === 'pointerdown') this.seenDown = true;
     if (type === 'pointerup' || type === 'pointercancel') this.seenDown = false;
   }
@@ -24,6 +32,10 @@ export class Palm {
   }
   penNear(now: number) {
     return this.penDown(now) || now - this.seen < PEN_GONE;
+  }
+  /** Whether a touch here is likely the hand that holds the pen, resting between words. */
+  handRests(x: number, y: number, now: number) {
+    return !!this.spot && now - this.seen < HAND_RESTS && Math.hypot(x - this.spot[0], y - this.spot[1]) < HAND_REACH;
   }
   ignore(id: number) {
     this.ignored.add(id);
