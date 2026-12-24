@@ -1299,3 +1299,15 @@ Code: web `features/notebooks/grain.ts` (the grain), `pens.ts`, `Scrapbook.tsx` 
 - On a 320 px phone the tray's buttons are 22 px wide (25 before), to fit one more.
 - Checked with simulated pen input, not yet with the owner's pen.
 - **A stroke straight after a tap on the tray** is the pen just taken; for a moment it could be the one before.
+
+## D109. The pen keeps up, and presses as in Xournal++ (owner, 2026-12-24: "pen support on notebooks isnt great. why isnt it as good as xournal++ ... Could we run the code for xournal in our app to replace the pen?"; chose to have our own pen fixed; adds to D95 and D104)
+
+Code: web `features/notebooks/live-ink.ts`, `ink.ts` (`pressedWidth`), `Scrapbook.tsx` (`nextOf`, `landed`), `Book.tsx` (`.nb-live-canvas`). Tests `notebook-ink.test.ts`, `notebook-layer-model.test.ts`; browser checks `notebook-ink.mjs`, `notebook-drawing.mjs`, and `notebook-lag.mjs`, which measures the lag off the screen. No migration.
+
+- **Not Xournal++ itself**: it is a GTK desktop program with no web version, the pen would still come through the browser, and its GPL licence does not fit this app's MIT one.
+- **Lag**: a pen's or marker's line is drawn on a canvas over the book, and runs on 13 ms to where the browser thinks the pen will be. Measured on the owner's laptop with its graphics chip, the ink trailed the pen by about 20 ms before and 9 ms now, leaving out the pen's own hardware and the monitor. The guess is never kept; further ahead is quicker still, but the tip wobbles in small letters.
+- **`desynchronized`**, the browser's own low-latency canvas, was tried and is 4 ms slower there, so it is not used.
+- **A pencil and a highlighter** are still drawn in the page, as they mix with what lies under them; they have the guess too.
+- **Pressure**: the line is as wide as it is pressed, as in Xournal++, from a quarter of its width (thinner breaks up into dots) to two and a half times it (before, 0.35 to 1.65). The pen's own width is at 0.4 of full pressure, as the owner's writing is mostly between 0.2 and 0.45. Older ink is drawn the new way too, so its light parts are thinner and its heavy parts wider.
+- **Hooks**: Chrome on Linux gives the pen's press where it last hovered, then a move of the same instant to where it landed. The line now begins at the second.
+- Checked with simulated pen input, not yet with the owner's pen.

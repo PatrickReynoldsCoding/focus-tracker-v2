@@ -60,7 +60,7 @@ import { useLayers, type LayerStore } from './layer-store';
 import { inParts, STRAY, thin } from './ink';
 import { LayerView, LiveInk, poseStyle, useScrollFollow } from './Layer';
 import { InkBar } from './InkBar';
-import { LiveStroke } from './live-ink';
+import { liveStroke, type LiveStroke } from './live-ink';
 import { Palm, PEN_BLINK, penAct, tipDown } from './palm';
 import { inkCss } from './pens';
 import { usePens } from './usePens';
@@ -277,7 +277,7 @@ function sayFull(why: string) {
 const PEN_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
 
 type Act =
-  | { kind: 'stroke'; pid: number; touch: boolean; pen: boolean; key: string; stroke: Stroke; live: LiveStroke; feels: boolean }
+  | { kind: 'stroke'; pid: number; touch: boolean; pen: boolean; key: string; stroke: Stroke; live: LiveStroke; feels: boolean; landed: number }
   | { kind: 'erase'; pid: number; touch: boolean; pen: boolean; key: string; step: Step }
   | { kind: 'move'; pid: number; key: string; item: Item; step: Step; grab: Pt; from: Pt; moved: boolean }
   | { kind: 'turn'; pid: number; key: string; item: Item; step: Step; start: Pose; from: Pt }
@@ -298,6 +298,14 @@ const PEN_LEAVES = '.nb-penwheel, button, a, input, textarea, select, dialog, [d
 const each = (e: PointerEvent): PointerEvent[] => {
   const all = e.getCoalescedEvents?.() ?? [];
   return all.length ? all : [e];
+};
+/** How far ahead of the pen (ms) its line is drawn: further looks quicker, but the tip then wobbles
+ *  (at 12 it is about half a px out in small letters, at 18 over one). */
+const GUESS_AHEAD = 13;
+/** Where the browser thinks the pen will be a moment from now. */
+const nextOf = (e: PointerEvent): PointerEvent[] => {
+  const last = each(e).at(-1)!.timeStamp;
+  return (e.getPredictedEvents?.() ?? []).filter((p) => p.timeStamp > last && p.timeStamp - last <= GUESS_AHEAD);
 };
 
 export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pane[]; double: boolean; rolled: Set<string> }) {
@@ -433,9 +441,19 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
           const p = inkAt(s, a.key, one, a.feels);
           // Some pens end with a move that presses nothing, as the tip leaves the glass.
           if (!p || (p[2] === 0 && pts[pts.length - 1][2])) continue;
+          // On Linux Chrome gives a pen's press where it last hovered, then a move of the same
+          // instant to where it landed: the line begins there, without a hook.
+          if (pts.length === 1 && a.pen && one.timeStamp === a.landed) pts.length = 0;
           grew = addPoint(pts, p, least, spanOf(a.key)) || grew;
         }
-        if (grew) a.live.draw();
+        if (grew) {
+          const ahead: Pt[] = [];
+          for (const one of a.pen ? nextOf(e) : []) {
+            const p = unitsAt(s, a.key, one.clientX, one.clientY);
+            if (p) addPoint(ahead, a.feels ? [p[0], p[1], pts.at(-1)![2]!] : p, least, spanOf(a.key));
+          }
+          a.live.draw(ahead);
+        }
       } else if (a.kind === 'erase') {
         // The eraser rubs out on whichever open page it is over.
         for (const one of each(e)) {
@@ -828,8 +846,8 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
     const feels = mine.kind === 'pen' || mine.kind === 'pencil';
     const stroke: Stroke = { id: itemId(), kind: mine.kind === 'marker' ? 'pen' : mine.kind, c: mine.c, w: Math.max(1, mine.w * scaleOf(s, key)), pts: [] };
     addPoint(stroke.pts, inkAt(s, key, e, feels) ?? p);
-    const live = new LiveStroke(stroke, s.paneEl(key)?.querySelector('.nb-live') ?? null);
-    act.current = { kind: 'stroke', pid: e.pointerId, touch, pen, key, stroke, live, feels };
+    const live = liveStroke(stroke, s.paneEl(key)?.querySelector<SVGSVGElement>('.nb-live') ?? null);
+    act.current = { kind: 'stroke', pid: e.pointerId, touch, pen, key, stroke, live, feels, landed: e.timeStamp };
   };
 
   const onDown = (e: PointerEvent) => {

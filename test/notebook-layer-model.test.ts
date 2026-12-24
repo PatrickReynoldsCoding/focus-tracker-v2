@@ -83,10 +83,12 @@ describe('pen pressure', () => {
     expect(addPoint(pts, [10.2, 10, 0.3])).toBe(false);
     expect(pts).toEqual([[10, 10, 0.7]]);
   });
-  it('is the pen’s own width at half pressure, thinner and thicker either side', () => {
+  it('is as wide as it is pressed, and the pen’s own width at the pressure of ordinary writing', () => {
     close(pressedWidth(4), 4);
-    expect(pressedWidth(4, 0.1)).toBeLessThan(4);
-    expect(pressedWidth(4, 0.9)).toBeGreaterThan(4);
+    close(pressedWidth(4, 0.4), 4);
+    close(pressedWidth(4, 0.2), 2);
+    close(pressedWidth(4, 0.8), 8);
+    close(pressedWidth(4, 0), 1);
   });
   it('is only for a pen’s strokes that have it', () => {
     expect(isPressed(pressed([[0, 0, 0.5]]))).toBe(true);

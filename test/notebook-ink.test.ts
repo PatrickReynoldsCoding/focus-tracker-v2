@@ -93,7 +93,7 @@ describe('the outline of a pressed line', () => {
     expect(gaps(back, 5)).toEqual([]);
   });
   it('is a dot for one point', () => {
-    expect(pressedD([[5, 5, 0.5]], 4)).toBe('M3 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z');
+    expect(pressedD([[5, 5, 0.4]], 4)).toBe('M3 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z');
   });
 });
 

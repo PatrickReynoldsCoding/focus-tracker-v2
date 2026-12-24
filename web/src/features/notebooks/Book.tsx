@@ -968,6 +968,8 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
           )}
         </div>
       </div>
+      {/* The line a pen is drawing (live-ink.ts). */}
+      <canvas class="nb-live-canvas" aria-hidden="true" />
       {/* The controls float over the book; ◌ hides them all but a dot that brings them back. */}
       <header class="nb-bar nb-chrome-ui">
         <button type="button" class="nb-close nb-glass" onClick={close} aria-label={`Close ${notebook.name}`}>

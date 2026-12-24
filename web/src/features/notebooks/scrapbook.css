@@ -54,6 +54,8 @@ textarea.nb-sticky-txt { cursor: text; pointer-events: auto; touch-action: auto;
 /* ---------- the overlay: the open pages' layers above the pages (z 9700 and below), while the book is at rest ---------- */
 .nb-over { position: absolute; inset: 0; z-index: 9850; pointer-events: none; }
 .nb-scene.nb-moving .nb-over, .nb-book.closed ~ .nb-over { visibility: hidden; }
+/* the line a pen is drawing, over the book and under the tools (live-ink.ts) */
+.nb-live-canvas { position: absolute; z-index: 9860; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* the pen writes even while a page a palm had dragged falls back */
 .nb-scene.nb-moving .nb-live-layer { visibility: visible; }
 /* the copy inside the leaf hides while the overlay draws that page, and shows while it turns

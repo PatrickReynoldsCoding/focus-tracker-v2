@@ -6,7 +6,7 @@
 // Needs a server (no seed); it removes what it makes.
 // Usage: FT_URL=http://localhost:8787 node scripts/ui/notebook-drawing.mjs  (FT_ONLY=light-1680 runs one)
 import { mkdirSync } from 'node:fs';
-import { apiCtx, B, launch, open, OUT } from './lib.mjs';
+import { apiCtx, B, launch, open, OUT, liveInk } from './lib.mjs';
 
 mkdirSync(OUT, { recursive: true });
 const RUNS = [
@@ -63,6 +63,9 @@ async function check(browser, api, name, viewport, theme) {
       await page.mouse.move(x0, y0);
       await page.mouse.down();
       for (let i = 1; i <= 10; i++) await page.mouse.move(x0 + ((x1 - x0) * i) / 10, y0);
+      await page.waitForTimeout(50);
+      const { box } = await liveInk(page);
+      ok(box && Math.abs(box[0] - x0) < 6 && Math.abs(box[2] - x1) < 6 && Math.abs((box[1] + box[3]) / 2 - y0) < 3 && box[3] - box[1] < 25, `${what}, and shows there as it is drawn (${box?.map(Math.round)})`);
       await page.mouse.up();
       await page.waitForTimeout(150);
       const boxes = await inkBoxes();

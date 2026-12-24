@@ -7,7 +7,7 @@
 // Needs a seeded server; it removes the notebook it makes.
 // Usage: FT_URL=http://localhost:8787 node scripts/ui/notebook-pen.mjs  (FT_ONLY=light-1280 runs one)
 import { mkdirSync } from 'node:fs';
-import { apiCtx, B, launch, open, OUT } from './lib.mjs';
+import { apiCtx, B, launch, open, OUT, liveInk } from './lib.mjs';
 
 mkdirSync(OUT, { recursive: true });
 const browser = await launch();
@@ -35,7 +35,7 @@ async function check(name, viewport, theme) {
   const pen = (type, x, y, force = 0) => cdp.send('Input.dispatchMouseEvent', { type, x, y, force, pointerType: 'pen', button: type === 'mouseMoved' && !force ? 'none' : 'left', buttons: force ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 });
   const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   const strokes = () => page.$$eval('.nb-over .nb-ink:not(.nb-live) path', (ps) => ps.map((p) => ({ cls: p.getAttribute('class'), d: p.getAttribute('d'), h: p.getBBox().height })));
-  const live = () => page.locator('.nb-over .nb-live path').count();
+  const live = async () => (await liveInk(page)).strokes;
   const settle = () => page.waitForTimeout(120);
   const penGone = () => page.waitForTimeout(1300);
   const address = () => page.evaluate(() => location.hash);

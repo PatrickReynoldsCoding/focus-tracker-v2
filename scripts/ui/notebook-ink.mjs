@@ -2,12 +2,12 @@
 // writes at once and opens nothing; it writes at the page's outer edge and turns nothing; a side
 // button squeezed during a stroke changes nothing, and its eraser end rubs out; tiny letters
 // are kept where the pen went, in far fewer points; a page that a palm
-// began to drag stays; a full page still draws quickly; all of it is the same after a reload.
+// began to drag stays; a line begins where the pen lands, not where it last hovered, runs no further than the pen once that stops, and leaves nothing on the canvas (D109); a full page still draws quickly; all of it is the same after a reload.
 // The pen is Chrome's own simulated input (CDP), its eraser end a made-up event, not a real stylus.
 // Needs a server (no seed); it removes the notebook it makes.
 // Usage: FT_URL=http://localhost:8787 node scripts/ui/notebook-ink.mjs  (FT_ONLY=light-1280 runs one)
 import { mkdirSync } from 'node:fs';
-import { apiCtx, B, launch, open, OUT } from './lib.mjs';
+import { apiCtx, B, launch, liveInk, open, OUT } from './lib.mjs';
 
 mkdirSync(OUT, { recursive: true });
 const browser = await launch();
@@ -110,6 +110,26 @@ async function check(name, viewport) {
     await page.waitForTimeout(1200);
     ok((await strokes()) === before, 'the pen writes though a palm had begun to drag the page');
     await still('and the page falls back');
+
+    // As Chrome on Linux says it: pressed where it last hovered, then at once where it landed.
+    const [hover, land] = [at(0.3, 0.7), at(0.4, 0.72)];
+    const pressed = (type, x, y, timestamp, button = 'none') => cdp.send('Input.dispatchMouseEvent', { type, x, y, buttons: 1, button, force: 0.4, pointerType: 'pen', clickCount: type === 'mousePressed' ? 1 : 0, timestamp });
+    const instant = Date.now() / 1000;
+    await pen('mouseMoved', ...hover, 0);
+    await pressed('mousePressed', ...hover, instant, 'left');
+    await pressed('mouseMoved', ...land, instant);
+    for (let i = 1; i <= 20; i++) {
+      await pressed('mouseMoved', land[0] + i * 4, land[1], instant + i * 0.008);
+      await page.waitForTimeout(4);
+    }
+    await page.waitForTimeout(150);
+    const shown = await liveInk(page);
+    ok(shown.strokes === 1 && shown.box && Math.abs(shown.box[0] - land[0]) < 4, `a line begins where the pen lands, not where it hovered (${shown.box?.map(Math.round)} for ${land.map(Math.round)})`);
+    ok(Math.abs(shown.box[2] - land[0] - 80) < 4, 'and once the pen stops it runs no further');
+    await pen('mouseReleased', land[0] + 80, land[1], 0, 'left');
+    await settle();
+    const after = await liveInk(page);
+    ok(after.strokes === 0 && !after.box && (await strokes()) === before + 1, 'the kept line takes its place, and none is left on the canvas');
 
     // A page with a great deal of ink on it.
     await page.waitForTimeout(1500);

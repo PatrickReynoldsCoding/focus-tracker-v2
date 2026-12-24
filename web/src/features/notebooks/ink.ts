@@ -60,11 +60,12 @@ export function pathD(pts: Pt[], from = 0, to = pts.length - 1): string {
   return d;
 }
 
-// A pen's line grows wider the harder it presses: from 0.35 of its width to 1.65, and its own width
-// at half pressure, which is what a pen that feels none reports.
-const LIGHTEST = 0.35;
-const PRESSURE_GAIN = 1.3;
-export const pressedWidth = (w: number, pressure = 0.5) => w * (LIGHTEST + PRESSURE_GAIN * pressure);
+// A pen's line is as wide as it is pressed, as in Xournal++ (D109). It has its own
+// width at the pressure of ordinary writing: the owner's hand is mostly between 0.2 and 0.45.
+const WRITING = 0.4;
+/** Less than this counts as this: a thinner line would break up into dots on the screen. */
+const LEAST_PRESSURE = 0.1;
+export const pressedWidth = (w: number, pressure = WRITING) => (w * Math.max(LEAST_PRESSURE, pressure)) / WRITING;
 /** A bend sharper than this (radians) is rounded with a dot, not turned through. */
 const BEND = 0.6;
 type Step = { at: Full; r: number; dir: number; len: number };
@@ -132,7 +133,7 @@ export function pressedD(pts: Pt[], w: number, from = 0, to = pts.length - 1): s
 /** How far (page units) the kept line may stray from the drawn one: about a tenth of a pixel. */
 export const STRAY = 0.2;
 /** And how far its pressure may. */
-const PRESSURE_STRAY = 0.05;
+const PRESSURE_STRAY = 0.03;
 
 /** How badly the line misses a point: over 1 is too much. */
 function miss(line: Full[], p: Pt, stray: number): number {

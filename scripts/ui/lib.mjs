@@ -2,7 +2,13 @@ import { chromium } from 'playwright-core';
 export const B = process.env.FT_URL ?? 'http://localhost:8787';
 export const PASSWORD = 'test-password';
 export const OUT = process.env.FT_SHOTS ?? '/tmp/ft-ui-shots';
-export const launch = () => chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', headless: true });
+/** `gpu`: with the computer's graphics chip, as the owner's own Chrome has (without it everything is drawn in software: no good for timing). */
+export const launch = ({ gpu = false } = {}) =>
+  chromium.launch({
+    executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome',
+    headless: true,
+    ...(gpu && { args: ['--enable-gpu', '--use-angle=gl-egl', '--ignore-gpu-blocklist'], ignoreDefaultArgs: ['--disable-gpu', '--use-angle=swiftshader-webgl'] }),
+  });
 export async function apiCtx(browser) {
   const c = await browser.newContext();
   await c.request.post(`${B}/auth/login`, { data: { password: PASSWORD } });
@@ -27,3 +33,22 @@ export async function open(browser, viewport, errors, opts = {}) {
   await page.waitForSelector('.shell');
   return { page, ctx };
 }
+/** The line being drawn in a notebook (live-ink.ts): how many there are, and the box round their ink on screen. */
+export const liveInk = (page) =>
+  page.evaluate(() => {
+    const c = document.querySelector('.nb-live-canvas');
+    const strokes = Number(c.dataset.strokes ?? 0) + document.querySelectorAll('.nb-over .nb-live path').length;
+    const { left, top, width } = c.getBoundingClientRect();
+    const k = width / c.width;
+    const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 3, n = 0; i < px.length; i += 4, n++) {
+      if (px[i] < 100) continue;
+      const [x, y] = [left + (n % c.width) * k, top + Math.floor(n / c.width) * k];
+      box[0] = Math.min(box[0], x);
+      box[1] = Math.min(box[1], y);
+      box[2] = Math.max(box[2], x + k);
+      box[3] = Math.max(box[3], y + k);
+    }
+    return { strokes, box: box[0] < box[2] ? box : null };
+  });
