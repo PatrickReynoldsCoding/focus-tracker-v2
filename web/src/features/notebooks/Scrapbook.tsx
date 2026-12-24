@@ -61,7 +61,7 @@ import { inParts, STRAY, thin } from './ink';
 import { LayerView, LiveInk, poseStyle, useScrollFollow } from './Layer';
 import { InkBar } from './InkBar';
 import { liveStroke, type LiveStroke } from './live-ink';
-import { Palm, PEN_BLINK, penAct, tipDown } from './palm';
+import { falseEraser, Palm, PEN_BLINK, penAct, sameLine, tipDown, type Lift } from './palm';
 import { inkCss } from './pens';
 import { usePens } from './usePens';
 import { shrinkImage } from './shrink';
@@ -277,7 +277,7 @@ function sayFull(why: string) {
 const PEN_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
 
 type Act =
-  | { kind: 'stroke'; pid: number; touch: boolean; pen: boolean; key: string; stroke: Stroke; live: LiveStroke; feels: boolean; landed: number }
+  | { kind: 'stroke'; pid: number; touch: boolean; pen: boolean; key: string; stroke: Stroke; live: LiveStroke; feels: boolean; last: number }
   | { kind: 'erase'; pid: number; touch: boolean; pen: boolean; key: string; step: Step }
   | { kind: 'move'; pid: number; key: string; item: Item; step: Step; grab: Pt; from: Pt; moved: boolean }
   | { kind: 'turn'; pid: number; key: string; item: Item; step: Step; start: Pose; from: Pt }
@@ -316,6 +316,8 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
   const lastTap = useRef<{ id: string; t: number }>({ id: '', t: 0 });
   /** What the pen was doing when the browser broke it off with the tip still down (`end`: a line's last point). */
   const broken = useRef<{ t: number; key: string; end: Pt | null } | null>(null);
+  /** Where and when the pen's last line ended: its signal may only have dropped out (D110). */
+  const lift = useRef<(Lift & { key: string; end: Pt }) | null>(null);
   s.panes.current = panes;
 
   /** Show a thing's new pose without re-rendering (it and its selection ring). */
@@ -441,9 +443,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
           const p = inkAt(s, a.key, one, a.feels);
           // Some pens end with a move that presses nothing, as the tip leaves the glass.
           if (!p || (p[2] === 0 && pts[pts.length - 1][2])) continue;
-          // On Linux Chrome gives a pen's press where it last hovered, then a move of the same
-          // instant to where it landed: the line begins there, without a hook.
-          if (pts.length === 1 && a.pen && one.timeStamp === a.landed) pts.length = 0;
+          a.last = one.timeStamp;
           grew = addPoint(pts, p, least, spanOf(a.key)) || grew;
         }
         if (grew) {
@@ -506,6 +506,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
         broken.current = { t: performance.now(), key: a.key, end: a.kind === 'stroke' ? (a.stroke.pts.at(-1) ?? null) : null };
       }
       if (a.kind === 'stroke') {
+        if (a.pen) lift.current = { last: a.last, at: [e.clientX, e.clientY], up: e.timeStamp, key: a.key, end: a.stroke.pts.at(-1)! };
         // A finger's stroke the system took away was a gesture; a pen's was still writing.
         if (e.type !== 'pointercancel' || !a.touch) keepStroke(a.key, a.stroke);
         a.live.handOver();
@@ -617,13 +618,19 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
         const goesOn = !lands && !!was && e.type === 'pointermove' && tipDown(e.buttons);
         if (!goesOn) broken.current = null;
         if (!lands && !goesOn) return;
-        if (!penOnPaper(e, goesOn ? penAct({ button: 0, buttons: e.buttons }) : penAct(e))) return;
+        const ended = lift.current;
+        let does = goesOn ? penAct({ button: 0, buttons: e.buttons }) : penAct(e);
+        if (does === 'rub' && ended && falseEraser(ended.up, e.timeStamp)) does = 'write';
+        if (!penOnPaper(e, does)) return;
         broken.current = null;
         s.palm.pen('pointerdown', now);
         const a = act.current as Act | null;
-        if (was?.end && now - was.t < PEN_BLINK && a?.kind === 'stroke' && a.key === was.key) {
-          a.stroke.pts.unshift([...was.end] as Pt);
-          a.live.draw();
+        if (a?.kind === 'stroke') {
+          const before = was && now - was.t < PEN_BLINK ? was : ended && sameLine(ended, e.timeStamp, e.clientX, e.clientY) ? ended : null;
+          if (before?.end && before.key === a.key) {
+            a.stroke.pts.unshift([...before.end] as Pt);
+            a.live.draw();
+          }
         }
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -847,7 +854,7 @@ export function LayerOverlay({ s, panes, double, rolled }: { s: Scrap; panes: Pa
     const stroke: Stroke = { id: itemId(), kind: mine.kind === 'marker' ? 'pen' : mine.kind, c: mine.c, w: Math.max(1, mine.w * scaleOf(s, key)), pts: [] };
     addPoint(stroke.pts, inkAt(s, key, e, feels) ?? p);
     const live = liveStroke(stroke, s.paneEl(key)?.querySelector<SVGSVGElement>('.nb-live') ?? null);
-    act.current = { kind: 'stroke', pid: e.pointerId, touch, pen, key, stroke, live, feels, landed: e.timeStamp };
+    act.current = { kind: 'stroke', pid: e.pointerId, touch, pen, key, stroke, live, feels, last: e.timeStamp };
   };
 
   const onDown = (e: PointerEvent) => {

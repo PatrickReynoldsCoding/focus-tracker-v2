@@ -2,7 +2,7 @@
 // writes at once and opens nothing; it writes at the page's outer edge and turns nothing; a side
 // button squeezed during a stroke changes nothing, and its eraser end rubs out; tiny letters
 // are kept where the pen went, in far fewer points; a page that a palm
-// began to drag stays; a line begins where the pen lands, not where it last hovered, runs no further than the pen once that stops, and leaves nothing on the canvas (D109); a full page still draws quickly; all of it is the same after a reload.
+// began to drag stays; a line runs no further than the pen once that stops, and leaves nothing on the canvas (D109); a full page still draws quickly; all of it is the same after a reload.
 // The pen is Chrome's own simulated input (CDP), its eraser end a made-up event, not a real stylus.
 // Needs a server (no seed); it removes the notebook it makes.
 // Usage: FT_URL=http://localhost:8787 node scripts/ui/notebook-ink.mjs  (FT_ONLY=light-1280 runs one)
@@ -111,25 +111,64 @@ async function check(name, viewport) {
     ok((await strokes()) === before, 'the pen writes though a palm had begun to drag the page');
     await still('and the page falls back');
 
-    // As Chrome on Linux says it: pressed where it last hovered, then at once where it landed.
-    const [hover, land] = [at(0.3, 0.7), at(0.4, 0.72)];
+    const land = at(0.4, 0.72);
     const pressed = (type, x, y, timestamp, button = 'none') => cdp.send('Input.dispatchMouseEvent', { type, x, y, buttons: 1, button, force: 0.4, pointerType: 'pen', clickCount: type === 'mousePressed' ? 1 : 0, timestamp });
     const instant = Date.now() / 1000;
-    await pen('mouseMoved', ...hover, 0);
-    await pressed('mousePressed', ...hover, instant, 'left');
-    await pressed('mouseMoved', ...land, instant);
+    await pen('mouseMoved', ...land, 0);
+    await pressed('mousePressed', ...land, instant, 'left');
     for (let i = 1; i <= 20; i++) {
       await pressed('mouseMoved', land[0] + i * 4, land[1], instant + i * 0.008);
       await page.waitForTimeout(4);
     }
     await page.waitForTimeout(150);
     const shown = await liveInk(page);
-    ok(shown.strokes === 1 && shown.box && Math.abs(shown.box[0] - land[0]) < 4, `a line begins where the pen lands, not where it hovered (${shown.box?.map(Math.round)} for ${land.map(Math.round)})`);
+    ok(shown.strokes === 1 && shown.box && Math.abs(shown.box[0] - land[0]) < 4, `the line being drawn shows from where the pen landed (${shown.box?.map(Math.round)} for ${land.map(Math.round)})`);
     ok(Math.abs(shown.box[2] - land[0] - 80) < 4, 'and once the pen stops it runs no further');
     await pen('mouseReleased', land[0] + 80, land[1], 0, 'left');
     await settle();
     const after = await liveInk(page);
     ok(after.strokes === 0 && !after.box && (await strokes()) === before + 1, 'the kept line takes its place, and none is left on the canvas');
+
+    // A pen whose signal drops out (D110), as recorded from the owner's: it seems to lift and land at
+    // once, or to come back as its eraser end.
+    const drop = (y, { lift, x: dx, eraser }) =>
+      page.evaluate(
+        async ([x, y, lift, dx, eraser]) => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const say = (type, x, button, buttons) => (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 78, pointerType: 'pen', clientX: x, clientY: y, button, buttons, pressure: buttons ? 0.4 : 0 }));
+          const line = async (x, [button, buttons]) => {
+            say('pointerdown', x, button, buttons);
+            for (let i = 1; i <= 6; i++) {
+              await wait(4);
+              say('pointermove', x + i * 4, -1, buttons);
+            }
+            say('pointerup', x + 24, button, 0);
+          };
+          await line(x, [0, 1]);
+          await wait(lift);
+          await line(x + 24 + dx, eraser ? [5, 32] : [0, 1]);
+        },
+        [at(0.3, 0)[0], at(0, y)[1], lift, dx, eraser],
+      );
+    const starts = () => page.$$eval('.nb-over .nb-ink:not(.nb-live) path', (ps) => ps.slice(-2).map((p) => p.getBoundingClientRect()).map((b) => [b.left, b.right]));
+    let had = await strokes();
+    await drop(0.74, { lift: 10, x: 9 });
+    await settle();
+    let [one, two] = await starts();
+    ok((await strokes()) === had + 2 && two[0] <= one[1], `a line the pen's signal drops out of is drawn on over the gap (${two[0].toFixed(1)} from ${one[1].toFixed(1)})`);
+    had = await strokes();
+    await drop(0.77, { lift: 90, x: 9 });
+    await settle();
+    [one, two] = await starts();
+    ok((await strokes()) === had + 2 && two[0] > one[1] + 4, `two strokes made by hand are not joined (${two[0].toFixed(1)} from ${one[1].toFixed(1)})`);
+    had = await strokes();
+    await drop(0.8, { lift: 10, x: -12, eraser: true });
+    await settle();
+    ok((await strokes()) === had + 2, 'a pen that comes back as its eraser end writes on, and rubs nothing out');
+    had = await strokes();
+    await drop(0.83, { lift: 400, x: -12, eraser: true });
+    await settle();
+    ok((await strokes()) === had, 'a moment later the eraser end is meant, and rubs out');
 
     // A page with a great deal of ink on it.
     await page.waitForTimeout(1500);

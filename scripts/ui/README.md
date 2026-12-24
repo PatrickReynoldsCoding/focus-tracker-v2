@@ -41,7 +41,7 @@ Playwright scripts that click through the app against a local server (`npm run b
 
 `notebook-lag` (how far the ink trails the pen on screen, D109, in ms, on a page full of ink, with the computer's graphics chip; `FT_MOST=30` fails over 30 ms; run it with nothing else busy; removes its notebook).
 
-`notebook-ink` (the pen's ink, D104 and D109: writing at once with the hand in use and at the page's edge, a side button held, the eraser end, tiny letters kept where the pen went, a palm that had begun to drag the page, a line beginning where the pen lands, a page of 1,500 strokes, the same after a reload; simulated pen; 1280 and 390 px; removes its notebook).
+`notebook-ink` (the pen's ink, D104 and D109: writing at once with the hand in use and at the page's edge, a side button held, the eraser end, tiny letters kept where the pen went, a palm that had begun to drag the page, a pen whose signal drops out (D110), a page of 1,500 strokes, the same after a reload; simulated pen; 1280 and 390 px; removes its notebook).
 
 `notebook-gear` (D105: Select all and Delete in All pages with one Undo, half-spread drawings, the gear's spacing of lines, squares and dots; 1680, 390 and 320 px, light and E-ink; each run has its own profile, which it removes).
 

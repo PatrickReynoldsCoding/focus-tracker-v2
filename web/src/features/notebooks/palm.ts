@@ -14,6 +14,26 @@ export const HAND_REACH = 400;
 /** A stroke the browser broke off goes on from its last point when the pen is back this soon. */
 export const PEN_BLINK = 80;
 
+// ---------- a pen whose signal drops out (D110) ----------
+// Some Lenovo screens lose the pen for a moment while it writes: nothing is reported, then Linux
+// says it lifted, and at once it is down again. A hand takes 60 ms or more between two strokes.
+
+/** A lift shorter than this (ms) was no lift. */
+const NO_LIFT = 45;
+/** The pen may have been silent this long in all (ms), and have gone this far (px), for the line to
+ *  be drawn on over the gap: past that it may have been two strokes. */
+const SILENT = 200;
+const SILENT_REACH = 25;
+export type Lift = { /** The pen's last move on the glass. */ last: number; at: [number, number]; up: number };
+/** Whether a pen landing here goes on with the line it seemed to end. */
+export const sameLine = (lift: Lift, now: number, x: number, y: number) =>
+  now - lift.up < NO_LIFT && now - lift.last < SILENT && Math.hypot(x - lift.at[0], y - lift.at[1]) < SILENT_REACH;
+
+/** Back from such a gap the pen may say it is its eraser end. Nobody turns a pen round, or finds its
+ *  button, this soon (ms) after writing. */
+const TURN_ROUND = 200;
+export const falseEraser = (wrote: number, now: number) => now - wrote < TURN_ROUND;
+
 export class Palm {
   private seen = -Infinity;
   private seenDown = false;

@@ -1,7 +1,7 @@
 // The open notebook's layer helpers (web/src/features/notebooks/layer-model.ts, D79 step 4): page
 // units, ink smoothing, the eraser, two-finger moves, the server's limits and picture sizes.
 import { describe, expect, it } from 'vitest';
-import { HAND_REACH, HAND_RESTS, Palm, penAct, PEN_GONE, PEN_LOST, sideHeld, tipDown } from '../web/src/features/notebooks/palm';
+import { HAND_REACH, HAND_RESTS, Palm, penAct, PEN_GONE, PEN_LOST, sideHeld, tipDown, falseEraser, sameLine } from '../web/src/features/notebooks/palm';
 import {
   addPoint,
   clampPose,
@@ -338,5 +338,21 @@ describe('across the gutter of a two-page spread', () => {
       const r = tuckIn({ x: 500, y: 700, w: 1100, rot: 0 }, 1500, 'l', false, { top: 0, bottom: 1000 });
       expect(r.y).toBe(750);
     });
+  });
+});
+
+describe('a pen whose signal drops out (D110)', () => {
+  const lift = { last: 1000, at: [100, 100] as [number, number], up: 1100 };
+  it('goes on with its line when it is back sooner than a hand could be', () => {
+    expect(sameLine(lift, 1130, 110, 105)).toBe(true);
+    expect(sameLine({ ...lift, last: 1095 }, 1160, 110, 105)).toBe(false);
+  });
+  it('begins another when it was silent too long, or is too far off', () => {
+    expect(sameLine({ ...lift, last: 900 }, 1130, 110, 105)).toBe(false);
+    expect(sameLine(lift, 1130, 130, 100)).toBe(false);
+  });
+  it('is not its eraser end so soon after writing', () => {
+    expect(falseEraser(1100, 1146)).toBe(true);
+    expect(falseEraser(1100, 1400)).toBe(false);
   });
 });
