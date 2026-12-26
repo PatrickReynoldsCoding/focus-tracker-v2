@@ -37,8 +37,9 @@ const lineY = (page, sel, text) => page.locator(sel).evaluate((root, t) => {
 
 /** The small note's checks on a page that shows it. */
 async function checkSmall(page, name, scope) {
-  const box = page.locator(`${scope} .ed-scroll`);
-  await box.waitFor();
+  // On a phone the note is its text (D111); elsewhere it is the editor.
+  const box = page.locator(`${scope} :is(.ed-scroll, .ed-view)`);
+  await page.locator(`${scope} .ed-scroll, ${scope} .ed-view:not(.ed-always-wait)`).waitFor();
   await page.waitForTimeout(500);
   const sizes = await box.evaluate((e) => ({ sh: e.scrollHeight, ch: e.clientHeight, oy: getComputedStyle(e).overflowY }));
   ok(sizes.oy === 'auto' && sizes.sh > sizes.ch + 20, `${name}: the small note scrolls (${sizes.ch}px box, ${sizes.sh}px of text)`);
@@ -46,11 +47,11 @@ async function checkSmall(page, name, scope) {
   ok(h1 < 460, `${name}: the panel keeps a fixed height (${Math.round(h1)}px) and does not follow the text`);
   const brs = await box.evaluate((e) => e.querySelectorAll('br').length);
   ok(brs >= 14, `${name}: single newlines are line breaks (${brs} breaks)`);
-  const blanks = await box.evaluate((e) => [...e.querySelectorAll('.ProseMirror > p')].filter((p) => !p.textContent.trim()).length);
+  const blanks = await box.evaluate((e) => [...e.querySelectorAll('.ProseMirror > p, .ed-view .ed-doc > *')].filter((p) => !p.textContent.trim()).length);
   ok(blanks >= 2, `${name}: extra blank lines are kept (${blanks})`);
   await box.evaluate((e) => (e.scrollTop = e.scrollHeight));
   await page.waitForTimeout(200);
-  ok(await page.locator(`${scope} .ed-scroll`).getByText('Last line of the note').isVisible(), `${name}: scrolling inside reaches the end of the note`);
+  ok(await box.getByText('Last line of the note').isVisible(), `${name}: scrolling inside reaches the end of the note`);
   const gap = await box.evaluate((e) => {
     const ps = [...e.querySelectorAll('p')];
     const a = ps.find((p) => p.textContent.startsWith('First after three'));

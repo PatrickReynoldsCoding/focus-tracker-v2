@@ -48,7 +48,7 @@ const read = (page) =>
           const card = e.querySelector('.card');
           const body = e.querySelector('.fr-body');
           const y = Math.round((e.offsetTop - GAP / 2) / ROW);
-          return [e.dataset.panel, { x: e.offsetLeft, y, h: Math.round((e.offsetHeight + GAP) / ROW), empty: card ? Math.round(e.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom) : null, scrolls: body.scrollHeight - body.clientHeight > 1 || [...e.querySelectorAll('.tp-list-scroll, .ed-scroll, .tp-note-scroll')].some((s) => s.scrollHeight - s.clientHeight > 1) }];
+          return [e.dataset.panel, { x: e.offsetLeft, y, h: Math.round((e.offsetHeight + GAP) / ROW), empty: card ? Math.round(e.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom) : null, scrolls: body.scrollHeight - body.clientHeight > 1 || [...e.querySelectorAll('.tp-list-scroll, .ed-scroll, .ed-view, .tp-note-scroll')].some((s) => s.scrollHeight - s.clientHeight > 1) }];
         }),
       ),
     [ROW, GAP],

@@ -1,4 +1,5 @@
-// A note that is always the editor (D61): no read-only view and no "Edit" step. The note on Today, a
+// A note that is always the editor (D63): no read-only view and no "Edit" step. Not on a phone, where a
+// tap on the note opens the full-screen editor instead (D111, index.tsx). The note on Today, a
 // project's notes and the note's own page use it (`always` on MarkdownEditor). The editor chunk loads
 // when the note scrolls near the screen (so a Today page with many notes mounts few editors); until
 // then the note's text shows in the same box, and a tap on it mounts the editor at once.

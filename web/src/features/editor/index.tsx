@@ -22,6 +22,8 @@ let loading: Promise<EditingComp> | null = null;
 const loadEditing = () => (loading ??= import('./Editing').then((m) => (loaded = m.default as EditingComp)));
 
 const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 699px)').matches;
+/** A phone in the hand, not a narrow window on a computer (such as the Desktop page). */
+const isTouchPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 699px) and (pointer: coarse)').matches;
 
 /** Tick the i-th "[ ]" / "[x]" of a Markdown text (outside code blocks). null if they cannot be matched up. */
 export function toggleTask(md: string, i: number, boxes: number): string | null {
@@ -46,8 +48,9 @@ export function toggleTask(md: string, i: number, boxes: number): string | null 
 
 const when = (t: number) => new Date(t).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
+/** Shown formatted; a tap opens the editor. With `always` (a note on a phone, D111) that editor is always the full-screen one. */
 function NoteEditor(props: MarkdownEditorProps) {
-  const { value, placeholder, rows = 8, note } = props;
+  const { value, placeholder, rows = 8, note, always } = props;
   const paperOn = useFlag('paper-themes');
   const paperId = useSignal(paper);
   const live = useRef(props);
@@ -138,8 +141,11 @@ function NoteEditor(props: MarkdownEditorProps) {
   };
 
   const paperCls = `paper-${paperOn ? paperId : 'plain'}`;
-  if (editing && Comp)
-    return <Comp start={editing} target={{ ...target, key }} placeholder={placeholder} rows={rows} phone={isPhone()} paperOn={paperOn} onDone={done} />;
+  const editor = editing && Comp && (
+    <Comp start={editing} target={{ ...target, key }} placeholder={placeholder} rows={rows} phone={always || isPhone()} paperOn={paperOn} onDone={done} />
+  );
+  // With `always` the note stays in the page under the full-screen editor, so the page keeps its height and place.
+  if (editor && !always) return editor;
 
   return (
     <div class="ed-wrap">
@@ -163,7 +169,9 @@ function NoteEditor(props: MarkdownEditorProps) {
       )}
       <div
         ref={view}
-        class={`ed ed-view ${paperCls} ${editing ? 'is-loading' : ''}`}
+        class={`ed ed-view ${paperCls} ${editing && !editor ? 'is-loading' : ''}`}
+        inert={!!editor}
+        style={always ? { minHeight: `${rows * 1.75 + 1}rem` } : undefined}
         tabIndex={0}
         aria-label={shown ? 'Note. Press Enter to edit.' : placeholder ?? 'Empty note. Press Enter to write.'}
         onPointerEnter={() => loadEditing()}
@@ -184,16 +192,23 @@ function NoteEditor(props: MarkdownEditorProps) {
           }
         }}
       >
-        {shown ? <Markdown class="ed-doc" text={shown} /> : <p class="ed-doc ed-placeholder">{placeholder ?? 'Tap to write…'}</p>}
+        {shown ? <Markdown class="ed-doc" text={shown} blankLines={always} /> : <p class="ed-doc ed-placeholder">{placeholder ?? 'Tap to write…'}</p>}
         <span class="ed-edit-hint" aria-hidden="true">
           {editing ? 'Opening…' : '✎ Edit'}
         </span>
       </div>
+      {editor}
     </div>
   );
 }
 
-registerMarkdownEditor({ id: 'rich', feature: 'rich-editor', component: (p: MarkdownEditorProps) => (p.always ? <AlwaysEditor {...p} /> : <NoteEditor {...p} />) });
+function RichEditor(props: MarkdownEditorProps) {
+  // Chosen once: turning the phone while writing must not swap the editor.
+  const [phone] = useState(isTouchPhone);
+  return props.always && !phone ? <AlwaysEditor {...props} /> : <NoteEditor {...props} />;
+}
+
+registerMarkdownEditor({ id: 'rich', feature: 'rich-editor', component: RichEditor });
 
 // A note or card note saved offline and refused on sending (changed elsewhere since): keep it as a
 // draft that opens with the usual choice (Keep mine, Use theirs, Keep both).

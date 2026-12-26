@@ -2,8 +2,9 @@
 // own page open straight into the rich editor (no read-only view, no "Edit" button), nothing is
 // focused on load, typing autosaves, Done saves and lets go, ticking and the small panel still work,
 // and a note off screen only mounts its editor when it scrolls near. Light, dark and E-ink at
-// 390 and 1280 px. Needs a seeded server; it removes what it makes.
-// Usage: FT_URL=http://localhost:8787 node scripts/ui/note-always.mjs
+// 1280 px and in a narrow window (390 px, a mouse). On a phone (390 px, touch) a note shows its text and
+// a tap opens the full-screen editor a to-do's note has (D111). Needs a seeded server; it removes what it makes.
+// Usage: FT_URL=http://localhost:8787 node scripts/ui/note-always.mjs (FT_ONLY=phone, 1280, 390 or a theme runs only those)
 import { mkdirSync } from 'node:fs';
 import { apiCtx, launch, open, OUT } from './lib.mjs';
 
@@ -35,7 +36,7 @@ const filler = [];
 for (let i = 0; i < 6; i++) filler.push(await mk(`NA filler ${i}`, `Filler ${i}`));
 const last = await mk('NA last', 'Far down the page');
 
-async function run(page, name, phone) {
+async function run(page, name) {
   await page.goto(page.url().split('#')[0] + '#/');
   await page.waitForSelector('.pl-pill');
   await page.click('.pl-pill:has-text("All")').catch(() => {});
@@ -103,11 +104,88 @@ async function run(page, name, phone) {
   ok(w2 <= 0, `${name}: page has no sideways scroll`);
 }
 
-for (const [w, h, phone] of [[1280, 800, false], [390, 800, true]])
+/** On a phone: the text, a tap to the full-screen editor, and out again with Done or Back. */
+async function runPhone(page, name) {
+  const long = await mk(`NA long ${name}`, ['- [ ] tick me', '[a link](https://example.com)', ...Array.from({ length: 60 }, (_, i) => `Line ${i}`)].join('\n\n'));
+  const full = page.locator('.ed.is-full.is-phone');
+  const saved = async (id) => (await api.get(`/notes/of/list/${id}`)).body;
+  const home = async () => {
+    await page.goto(page.url().split('#')[0] + '#/');
+    await page.waitForSelector('.pl-pill');
+  };
+  page.setDefaultTimeout(10000);
+  await home();
+  await page.reload();
+  await page.click('.pl-pill:has-text("All")');
+  const panel = page.locator('.tp-note', { hasText: 'NA first' });
+  await panel.locator('.ed-view').waitFor();
+  await panel.scrollIntoViewIfNeeded();
+  ok((await page.locator('.ed.is-editing, .ed-always-wait').count()) === 0, `${name}: notes on Today show their text, no editor in the page`);
+  await shot(page, `${name}-today`);
+  await panel.locator('.ed-view').tap();
+  await full.waitFor();
+  const box = await full.boundingBox();
+  ok(box.x === 0 && box.y === 0 && box.width === 390 && box.height === 800, `${name}: a tap on the text opens the editor over the whole screen`);
+  ok(await page.evaluate(() => !!document.activeElement?.closest('.is-full .ProseMirror')), `${name}: ready to type`);
+  await page.keyboard.type(` tapped ${name}`);
+  await full.getByRole('button', { name: 'Lists' }).tap();
+  await full.getByRole('menu').waitFor();
+  await shot(page, `${name}-full`);
+  await full.getByRole('button', { name: 'Lists' }).tap();
+  await full.getByRole('button', { name: 'Done' }).tap();
+  await full.waitFor({ state: 'detached' });
+  ok((await saved(first.id)).includes(`tapped ${name}`), `${name}: Done saves`);
+  await panel.locator('.ed-view', { hasText: `tapped ${name}` }).waitFor();
+  ok(page.url().endsWith('#/') || page.url().endsWith('#/today'), `${name}: Done comes back to Today with the new text`);
+
+  // The small panel scrolls its text; ticking and links do not open the editor.
+  const longPanel = page.locator('.tp-note', { hasText: `NA long ${name}` });
+  await longPanel.scrollIntoViewIfNeeded();
+  await longPanel.locator('input[type=checkbox]').tap();
+  await page.waitForTimeout(800);
+  ok((await full.count()) === 0 && (await saved(long.id)).startsWith('- [x] tick me'), `${name}: a tick saves without opening the editor`);
+
+  // The note's own page: Back leaves the editor, not the page, and the page stays where it was scrolled.
+  await page.goto(page.url().split('#')[0] + `#/n/${long.id}`);
+  await page.locator('.ed-view', { hasText: 'Line 59' }).waitFor();
+  await page.waitForTimeout(400);
+  await page.evaluate(() => scrollTo(0, 900));
+  const y = await page.evaluate(() => scrollY);
+  ok(y > 500, `${name}: the note page scrolls (${y}px)`);
+  await page.touchscreen.tap(150, 400);
+  await full.waitFor();
+  await page.keyboard.type(' by back');
+  await page.setViewportSize({ width: 800, height: 390 });
+  await page.waitForTimeout(300);
+  ok((await page.locator('.ed.is-full').count()) === 1, `${name}: turning the phone keeps the editor open`);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goBack();
+  await full.waitFor({ state: 'detached' });
+  await page.waitForTimeout(800);
+  ok(page.url().endsWith(`#/n/${long.id}`), `${name}: Back closes the editor and stays on the note`);
+  ok((await saved(long.id)).includes('by back'), `${name}: Back saves`);
+  const y2 = await page.evaluate(() => scrollY);
+  ok(Math.abs(y2 - y) < 5, `${name}: the page has not jumped (${y} → ${y2})`);
+  ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `${name}: no sideways scroll`);
+  await shot(page, `${name}-page`);
+
+  // An empty note opens too.
+  const empty = await mk(`NA empty ${name}`, '');
+  await page.goto(page.url().split('#')[0] + `#/n/${empty.id}`);
+  await page.locator('.ed-view', { hasText: 'Write…' }).tap();
+  await full.waitFor();
+  await page.keyboard.type('First words');
+  await full.getByRole('button', { name: 'Done' }).tap();
+  await full.waitFor({ state: 'detached' });
+  ok((await saved(empty.id)).trim() === 'First words', `${name}: an empty note opens and saves`);
+}
+
+for (const [w, h, phone] of [[1280, 800, false], [390, 800, false], [390, 800, true]])
   for (const theme of ['light', 'dark', 'eink']) {
-    const name = `${theme}-${w}`;
+    const name = `${theme}-${phone ? 'phone' : w}`;
+    if (!name.includes(process.env.FT_ONLY ?? '')) continue;
     const { page, ctx } = await open(browser, { width: w, height: h }, errors, { name, touch: phone, colorScheme: theme === 'dark' ? 'dark' : 'light', init: theme === 'eink' ? eink : undefined });
-    await run(page, name, phone);
+    await (phone ? runPhone : run)(page, name);
     await ctx.close();
   }
 

@@ -284,7 +284,7 @@ export interface MarkdownEditorProps {
   draftKey?: string;
   /** Advanced: how to read and write the text (see features/editor/targets.ts). */
   target?: unknown;
-  /** D61: always the editor, with no read-only view first (notes on Today and on their own page). The plain box ignores it. */
+  /** D63: always the editor, with no read-only view first (notes on Today and on their own page). On a phone: the text, and a tap opens the full-screen editor (D111). The plain box ignores it. */
   always?: boolean;
 }
 /** The editor `MarkdownEditor` uses. The first registered one whose flag is on wins; none: the plain text box. */

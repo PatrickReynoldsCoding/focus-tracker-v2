@@ -260,7 +260,7 @@ html[data-theme='eink'] .pl-switch input[type='checkbox'] { width: 52px; height:
 @media (hover: none) { .fr-gear { display: none; } }
 .fr-arranging .fr-gear { display: grid; place-items: center; opacity: 1; z-index: 4; top: 6px; right: 74px; width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--surface-2); color: var(--fg); font-size: 0.9rem; }
 /* A panel that grows (D84) shows all its content: no box inside it keeps its own height limit. */
-.fr-grow :is(.ed:not(.is-full) .ed-scroll, .tp-note-scroll, .ed-always-wait) { max-height: none; }
+.fr-grow :is(.ed:not(.is-full) .ed-scroll, .tp-note-scroll, .ed-view) { max-height: none; }
 .panel-own-settings { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 .fr-tip { position: absolute; z-index: 5; left: 50%; top: 50%; translate: -50% -50%; background: var(--fg); color: var(--bg); font-size: 0.75rem; font-weight: 600; border-radius: 6px; padding: 3px 7px; pointer-events: none; font-variant-numeric: tabular-nums; }
 .fr-bar { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); box-shadow: var(--shadow-pop); }

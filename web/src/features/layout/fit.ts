@@ -4,7 +4,7 @@
 import { localStorageSet, mode } from '../../core/api';
 
 /** Boxes inside a panel that take the height left over and scroll. */
-const SCROLLERS = '.tp-list-scroll, .tp-note.panel-small :is(.tp-note-scroll, .ed:not(.is-full) .ed-scroll)';
+const SCROLLERS = '.tp-list-scroll, .tp-note.panel-small :is(.tp-note-scroll, .ed-view, .ed:not(.is-full) .ed-scroll)';
 
 /** How tall each panel's content is, in px. Null: it fills whatever height it is given (`data-fills`). */
 export function contentHeights(items: HTMLElement[]): Map<HTMLElement, number | null> {

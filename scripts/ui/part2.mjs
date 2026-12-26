@@ -60,10 +60,10 @@ for (const [tname, t] of themes) {
     }
     // a note in the editor
     await page.goto(`${B}/#/n/${note}`);
-    await page.waitForSelector('.ed.is-editing'); // D63: a note is always the editor
+    await page.waitForSelector('.ed.is-editing, .ed-view:not(.ed-always-wait)'); // the editor (D63), or on a phone the text (D111)
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${OUT}/p2-${tname}-${vname}-note.png`, fullPage: true });
-    await page.click('.ProseMirror').catch(() => {});
+    await page.click('.ProseMirror, .ed-view').catch(() => {});
     await page.waitForTimeout(700);
     await page.screenshot({ path: `${OUT}/p2-${tname}-${vname}-note-editing.png` });
     if (tname === 'eink') { const c = await checkEink(page); if (c.colour.length || c.shadow || c.motion || c.small.length) console.log(`eink ${vname} note-edit`, JSON.stringify(c)); }

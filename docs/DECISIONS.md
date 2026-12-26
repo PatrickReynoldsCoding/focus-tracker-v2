@@ -657,7 +657,7 @@ Code: web `features/editor/Always.tsx` (new), `Editing.tsx` (`always`, `incoming
 - **No read-only step**: the note panel on Today (full and small), a note's own page and a project's notes page open straight into the same editor you got after tapping (toolbar Text, B, I, S, Lists, Insert, undo and redo, ⋯, and Done). Autosave, drafts, the conflict choice (Keep mine / Use theirs / Keep both) and offline queueing are unchanged. The card dialog's note, habit notes and other `MarkdownEditor` uses keep the old tap-to-edit view (they are not "notes" in this sense).
 - **Done** has no view to go back to, so it saves now, lets go of the editor (blur, the phone's keyboard closes) and leaves full screen if that was on. The button stays: it is the clear "I am finished" signal and shows the editor is saved.
 - **No keyboard on load**: the editor is never focused when a page loads; it takes focus only when tapped. A tap outside saves at once (it no longer unmounts the editor).
-- **Phone**: the editor sits in the page with the toolbar on top and Done below (slimmer buttons, so all of them fit at 390 px), not full screen. ⋯ Full screen (now also on a phone) gives the old full-screen editor; Done or Back leaves it and keeps the editor in the page.
+- **Phone** (changed by D111: a tap opens it full screen): the editor sits in the page with the toolbar on top and Done below (slimmer buttons, so all of them fit at 390 px), not full screen. ⋯ Full screen (now also on a phone) gives the old full-screen editor; Done or Back leaves it and keeps the editor in the page.
 - **Small panel (D39)**: the small note (a phone, or a panel under 420 px) is now the editor in a box that scrolls (about 14 lines, or the height the owner set with the handle). With `rich-editor` off it keeps the old read-only small note.
 - **Speed**: the editor code is a separate chunk. A note mounts its editor only when it is within 300 px of the screen; before that it shows its text in the same box, and a tap mounts it at once. So a Today page with many notes starts few editors.
 - **Changed elsewhere**: while nothing is unsaved here, a newer saved text (another device, Claude) replaces what the editor shows.
@@ -1321,3 +1321,13 @@ Code: web `features/notebooks/palm.ts` (`sameLine`, `falseEraser`), `Scrapbook.t
 - Played back through the page, the recording's 126 finished strokes are all kept; before, two were not written and one was rubbed out.
 - **Taken out**: D109 first also moved a line's start, as Chrome's code read as if a press came where the pen last hovered. The recording shows it comes where the pen lands.
 - **The cursor** is Chrome's own: version 159 always gives a pen the arrow on Wayland, whatever the page asks for. Chrome 160 follows the page, so D108 works from then on.
+
+## D111. On a phone, a tap on a note opens it full screen (owner, 2026-12-26: "on mobile when you click on the text field of a note it should open the note in fullscreen. We can reuse the same fullscreen text editor for when you click "add note" to todo"; changes D63 on a phone)
+
+Code: web `features/editor/index.tsx` (`RichEditor`, `NoteEditor` with `always`), `editor-always.css`, `features/layout/fit.ts`. Browser checks `note-always.mjs`, `note-small.mjs`, `panel-fit.mjs`. No migration, no flag.
+
+- **The same editor as a to-do's note**: a note on Today, on a project's page and on its own page shows its text, with no toolbar in the page. A tap opens the full-screen editor; Done or the phone's Back saves and closes it.
+- **Ticks and links** in the text work with a tap, without opening the editor.
+- **A phone** is a touch screen under 700 px wide. A narrow window on a computer (the Desktop page) keeps the editor in the page (D63), as do computers and tablets.
+- **The page stays put**: the note stays drawn under the full-screen editor, so the page is where it was on closing. Turning the phone does not close the editor.
+- **An unsaved draft** kept on the phone shows the Restore / Discard bar over the note, as for a to-do's note.

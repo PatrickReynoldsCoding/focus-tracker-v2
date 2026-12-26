@@ -15,6 +15,9 @@
 :is(.fr-item:not(.fr-auto), .lg-fixed-h) .tp-note.panel-small .ed.ed-always .ed-scroll { flex: 1 1 0; max-height: none; min-height: 0; height: auto; }
 .tp-note.panel-small .ed-always-wait { max-height: 14em; overflow: hidden; }
 :is(.fr-item:not(.fr-auto), .lg-fixed-h) .tp-note.panel-small .ed-always-wait { max-height: none; }
+/* On a phone the note is its text, and a tap opens it full screen (D111): the small panel's text scrolls in the same box. */
+.tp-note.panel-small .ed-view { max-height: 14em; overflow-y: auto; overscroll-behavior: contain; }
+:is(.fr-item:not(.fr-auto), .lg-fixed-h) .tp-note.panel-small .ed-view { flex: 1 1 0; max-height: none; }
 /* A slimmer toolbar so a panel half a screen wide shows every button. */
 .ed.ed-always:not(.is-phone) .ed-bar { padding: 2px; gap: 0; }
 .ed.ed-always:not(.is-phone) .ed-bar .ed-tb { padding: 0 5px; min-width: 30px; gap: 2px; font-size: 0.88rem; }
