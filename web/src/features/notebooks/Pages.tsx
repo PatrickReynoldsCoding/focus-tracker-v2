@@ -65,7 +65,7 @@ function PageBody({ file, type }: { file: PageFile; type?: FileTypeDef }) {
 }
 
 /** One face's content. `near`: load and draw the file; otherwise only its title. */
-export function FaceContent({ face, near, side, notebookName, pages, sections, onJump, onJumpSection, onSection, onNew, onNewSection, hub, store, top, pw, onOpen, onAdd, copy }: {
+export function FaceContent({ face, near, side, notebookName, pages, sections, onJump, onJumpSection, onSection, onNew, onNewSection, onExisting, hub, store, top, pw, onOpen, onAdd, copy }: {
   face: Face;
   hub: RollHub;
   store: LayerStore;
@@ -90,6 +90,8 @@ export function FaceContent({ face, near, side, notebookName, pages, sections, o
   onSection: (s: Section) => void;
   onNew: (type: string) => Promise<void>;
   onNewSection: () => void;
+  /** The last page's Add from Files: a file made outside a notebook (D112). */
+  onExisting: () => void;
 }) {
   const types = useFileTypes();
   const add = <AddButton onAdd={onAdd} />;
@@ -118,7 +120,7 @@ export function FaceContent({ face, near, side, notebookName, pages, sections, o
         {add}
       </div>
     );
-  if (face.kind === 'new') return <NewPage onNew={onNew} onNewSection={onNewSection} onAdd={onAdd} side={side} />;
+  if (face.kind === 'new') return <NewPage onNew={onNew} onNewSection={onNewSection} onExisting={onExisting} onAdd={onAdd} side={side} />;
   if (face.kind === 'divider') return <Divider s={face.section} pages={pages} side={side} onJump={onJump} onMenu={onSection} add={add} />;
   const type = types.find((t) => t.type === face.file.type);
   // Notes, lists and to-dos are written on in place; a drawing only takes ink. All roll up when they are longer than the page (Roll.tsx).
@@ -193,7 +195,7 @@ function LayerTop({ store, k, units }: { store: LayerStore; k: string; units: nu
 }
 
 /** The last page: one tap makes a page of that kind and turns to it (no name, no dialog). */
-function NewPage({ onNew, onNewSection, onAdd, side }: { onNew: (type: string) => Promise<void>; onNewSection: () => void; onAdd: () => void; side: 'l' | 'r' }) {
+function NewPage({ onNew, onNewSection, onExisting, onAdd, side }: { onNew: (type: string) => Promise<void>; onNewSection: () => void; onExisting: () => void; onAdd: () => void; side: 'l' | 'r' }) {
   const kinds = usePageKinds();
   const [busy, setBusy] = useState<string | null>(null);
   const make = async (type: string) => {
@@ -216,6 +218,9 @@ function NewPage({ onNew, onNewSection, onAdd, side }: { onNew: (type: string) =
         ))}
         <button type="button" class="nb-newpage-sec" disabled={!!busy} onClick={onAdd}>
           <span aria-hidden="true">▦</span> Choose the paper…
+        </button>
+        <button type="button" class="nb-newpage-sec" disabled={!!busy} onClick={onExisting}>
+          <span aria-hidden="true">↳</span> Add from Files…
         </button>
         <button type="button" class="nb-newpage-sec" disabled={!!busy} onClick={onNewSection}>
           <span aria-hidden="true">▍</span> New section

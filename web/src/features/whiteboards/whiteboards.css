@@ -38,15 +38,16 @@ html.wb-open, html.wb-open body { overflow: hidden; overscroll-behavior: none; }
   .wb-bar { gap: 4px; }
   .wb-name-line { flex-direction: column; align-items: flex-start; gap: 1px; }
   .wb-name-line > * { max-width: 100%; }
-  /* The bar has two rows on a phone: back, name and Save and close; then the project label and
-     Close without saving. The name gets the whole middle of the first row. */
+  /* The bar has two rows on a phone: back, name and Save and close; then the project label, its
+     notebook and Close without saving, narrow enough to share the row. The name gets the whole middle of the first row. */
   .wb-bar { flex-wrap: wrap; row-gap: 2px; }
   .wb-bar .wb-name-line { display: contents; }
   .wb-bar .wb-back { order: 1; }
   .wb-bar .wb-title { order: 2; flex: 1 1 0; }
   .wb-bar .wb-done { order: 3; }
   .wb-bar::after { content: ''; order: 4; flex: 0 0 100%; height: 0; }
-  .wb-bar .project-label { order: 5; flex: 0 1 auto; margin-left: 38px; }
+  .wb-bar .project-label { order: 5; flex: 0 1 auto; margin-left: 4px; max-width: 22vw; }
+  .wb-bar .nb-in { order: 5; flex: 0 1 auto; max-width: 28vw; }
   .wb-bar .wb-status { order: 6; }
   .wb-bar .wb-discard { order: 7; margin-left: auto; }
   .wb-bar .wb-discard { padding-inline: 8px; font-size: 0.8rem; }

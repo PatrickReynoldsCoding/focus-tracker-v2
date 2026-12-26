@@ -774,7 +774,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
     if (r?.file) goTo.current = layerKey(r.file.type, r.file.id);
   };
   // Sections: their menus and New section are dialogs over the book.
-  const [dlg, setDlg] = useState<{ kind: 'section'; section: Section } | { kind: 'move'; file: FileItem } | { kind: 'new' } | { kind: 'page'; after?: string; where: string } | null>(null);
+  const [dlg, setDlg] = useState<{ kind: 'section'; section: Section } | { kind: 'move'; file: FileItem } | { kind: 'new' } | { kind: 'page'; after?: string; where: string; existing?: boolean } | null>(null);
   const [allPages, setAllPages] = useState(false);
   const allBtn = useRef<HTMLButtonElement>(null);
   /** ＋ on a face: a new page after it (after the page before it, on a blank one). */
@@ -789,6 +789,13 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
   const makeWish = (after: string | undefined, w: NewPageWish) => {
     setAllPages(false);
     void makePage(w.type, { after, paper: w.paper, half: w.type === DRAWING && w.half });
+  };
+  /** A file made elsewhere is a page now: turn to it, once the book has it. */
+  const turnToAdded = (key: string) => {
+    setAllPages(false);
+    const at = faceKeys.indexOf(key);
+    if (at < 0) goTo.current = key;
+    else turnTo(spreadOf(at));
   };
   /** The face a section's heading or tab turns to: its divider. */
   const sectionFace = (s: Section) => dividerFace[sections.findIndex((x) => x.id === s.id)] ?? 0;
@@ -894,6 +901,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
         onSection={(section) => setDlg({ kind: 'section', section })}
         onNew={(type) => makePage(type)}
         onNewSection={() => setDlg({ kind: 'new' })}
+        onExisting={() => setDlg({ kind: 'page', where: 'At the end of the notebook.', existing: true })}
         onAdd={() => addAfter(slot.face, slot.index)}
         hub={hub}
         store={store}
@@ -1027,7 +1035,7 @@ function OpenBook({ book, mode, face: asked }: { book: Book; mode: Mode; face: n
       )}
       {dlg?.kind === 'new' && <NewSectionDialog book={book} onClose={() => setDlg(null)} onMade={(sec) => (goTo.current = `section:${sec.id}`)} />}
       {dlg?.kind === 'section' && <SectionDialog book={book} section={dlg.section} onClose={() => setDlg(null)} onNewPage={(type, section) => void makePage(type, { section })} />}
-      {dlg?.kind === 'page' && <NewPageDialog where={dlg.where} onClose={() => setDlg(null)} onMake={(w) => makeWish(dlg.after, w)} />}
+      {dlg?.kind === 'page' && <NewPageDialog notebook={notebook} where={dlg.where} after={dlg.after} existing={dlg.existing} onClose={() => setDlg(null)} onMake={(w) => makeWish(dlg.after, w)} onAdded={turnToAdded} />}
       {dlg?.kind === 'move' && <MoveToSectionDialog book={book} page={dlg.file} onClose={() => setDlg(null)} />}
       {allPages && (
         <Overview

@@ -189,6 +189,48 @@ describe('notebooks', () => {
     await call('POST', `/notebooks/${plain.id}/pages`, { type: 'note' }, { mode, expect: 400 });
   });
 
+  it('take a file made elsewhere, after a page or last, as one undo step (D112)', async () => {
+    const { mode } = await fresh();
+    const p = await call('POST', '/projects', { name: 'Cabin' }, { mode });
+    const nb = await call('POST', '/notebooks', { name: 'Logbook' }, { mode });
+    const first = (await call('POST', `/notebooks/${nb.id}/pages`, { type: 'note' }, { mode, expect: 201 })).file;
+    const second = (await call('POST', `/notebooks/${nb.id}/pages`, { type: 'note' }, { mode, expect: 201 })).file;
+    const note = await call('POST', '/lists', { name: 'Roof beams', kind: 'note', project_id: p.id }, { mode });
+    const todo = await call('POST', '/lists', { name: 'Buy nails', kind: 'todo' }, { mode });
+    const board = await call('POST', '/whiteboards', { name: 'Floor plan' }, { mode });
+    const addable = async (q = '') => (await call('GET', `/notebooks/addable?q=${q}`, undefined, { mode })).files.map((f: any) => f.name).sort();
+    // Only what is in no notebook is offered (not its two pages, nor a project's own notes).
+    expect(await addable()).toEqual(['Buy nails', 'Floor plan', 'Roof beams']);
+    expect(await addable('nails')).toEqual(['Buy nails']);
+    expect((await call('GET', `/notebooks/of/note/${note.id}`, undefined, { mode })).project_id).toBe(p.id);
+
+    const added = await call('POST', `/notebooks/${nb.id}/pages/add`, { type: 'note', id: note.id, after: `note:${first.id}` }, { mode });
+    expect(added).toEqual({ key: `note:${note.id}`, order: [`note:${first.id}`, `note:${note.id}`, `note:${second.id}`] });
+    await call('POST', `/notebooks/${nb.id}/pages/add`, { type: 'whiteboard', id: board.id, after: 'contents' }, { mode });
+    await call('POST', `/notebooks/${nb.id}/pages/add`, { type: 'todo', id: todo.id }, { mode });
+    const names = async () => (await call('GET', `/notebooks/${nb.id}`, undefined, { mode })).pages.map((x: any) => x.name);
+    expect(await names()).toEqual(['Floor plan', 'Page 1', 'Roof beams', 'Page 2', 'Buy nails']);
+    // Its project is the notebook's: none.
+    expect((await call('GET', `/lists/${note.id}`, undefined, { mode })).project_id).toBeNull();
+    expect(await addable()).toEqual([]);
+
+    // One Undo each: out of the notebook, back in its project.
+    for (let i = 0; i < 3; i++) await call('POST', '/undo', undefined, { mode });
+    expect(await names()).toEqual(['Page 1', 'Page 2']);
+    expect((await call('GET', `/lists/${note.id}`, undefined, { mode })).project_id).toBe(p.id);
+
+    // Refused: a page of a notebook already, the wrong type, a link, an unknown page to follow, a plain folder, another profile's file.
+    const add = (body: unknown, expectStatus: number, to = nb.id) => call('POST', `/notebooks/${to}/pages/add`, body, { mode, expect: expectStatus });
+    expect((await add({ type: 'note', id: first.id }, 400)).error).toMatch(/already in the notebook “Logbook”/);
+    await add({ type: 'list', id: note.id }, 404);
+    await add({ type: 'link', id: note.id }, 400);
+    expect((await add({ type: 'note', id: note.id, after: 'note:nope' }, 400)).error).toMatch(/not a page of this notebook/);
+    await add({ type: 'note', id: note.id }, 400, (await call('POST', '/folders', { name: 'Plain' }, { mode })).id);
+    const other = await fresh();
+    const theirs = await call('POST', '/lists', { name: 'Theirs', kind: 'note' }, other);
+    await add({ type: 'note', id: theirs.id }, 404);
+  });
+
   it('keep a ribbon: the page last left open at, checked, not an undo step, read-only for Claude', async () => {
     const { mode } = await fresh();
     const nb = await call('POST', '/notebooks', { name: 'Journal' }, { mode });

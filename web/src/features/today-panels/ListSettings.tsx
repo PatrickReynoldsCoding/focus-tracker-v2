@@ -5,7 +5,7 @@ import type { VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { change, patch, say } from '../../core/api';
 import { useFlag } from '../../core/features';
-import type { PanelDef, PanelVariant, ProjectPanelProps } from '../../core/registry';
+import { FileFieldAddons, type PanelDef, type PanelVariant, type ProjectPanelProps } from '../../core/registry';
 import { useData } from '../../core/ui';
 import { ListPanel, listVariant, type FullList, type SetList } from './ListBody';
 import { NotePanel } from './OnToday';
@@ -29,21 +29,24 @@ export function ListSettings({ list, setList }: { list: ListPage; setList: (fn: 
   const oneAtATime = oneFlag && list.kind !== 'note';
   const linked = projects?.find((p) => p.id === list.project_id);
   const linkedSelect = (
-    <label>
-      Linked project
-      <select value={list.project_id ?? ''} onChange={(e) => save({ project_id: (e.target as HTMLSelectElement).value || null })}>
-        <option value="">None</option>
-        {(projects ?? [])
-          .filter((p) => p.status === 'active' || p.id === list.project_id)
-          .sort((a, b) => a.name.localeCompare(b.name))
-          .map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-      </select>
-      <span class="muted small">A linked {list.kind === 'note' ? 'note' : 'list'} also shows on that project’s page.</span>
-    </label>
+    <div class="tp-linked">
+      <label>
+        Linked project
+        <select value={list.project_id ?? ''} onChange={(e) => save({ project_id: (e.target as HTMLSelectElement).value || null })}>
+          <option value="">None</option>
+          {(projects ?? [])
+            .filter((p) => p.status === 'active' || p.id === list.project_id)
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+        </select>
+        <span class="muted small">A linked {list.kind === 'note' ? 'note' : 'list'} also shows on that project’s page.</span>
+      </label>
+      <FileFieldAddons file={{ type: list.kind, id: list.id, name: list.name }} />
+    </div>
   );
   // Only the project link applies (a note, or one-at-a-time is off): show it as a plain card, not a collapsed one that looks empty.
   if (!oneAtATime) return <section class="card tp-settings">{linkedSelect}</section>;

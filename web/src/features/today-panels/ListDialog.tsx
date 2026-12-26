@@ -6,7 +6,7 @@
 import { useState } from 'preact/hooks';
 import { change, patch, say } from '../../core/api';
 import { useFlag } from '../../core/features';
-import { useOwnSettings } from '../../core/registry';
+import { FileFieldAddons, useOwnSettings } from '../../core/registry';
 import { Dialog, useData } from '../../core/ui';
 
 export type ListSettingsProps = { id: string; name: string; kind: string; color: string | null; display: 'full' | 'one'; seconds: number; project_id: string | null };
@@ -95,6 +95,7 @@ export function ListSettingsForm({ list, setList, onOpen }: { list: ListSettings
             ))}
         </select>
       </label>
+      <FileFieldAddons file={{ type: list.kind, id: list.id, name: list.name }} />
       <div class="row">
         <a class="button" href={`#/n/${list.id}`} onClick={onOpen}>
           Open the list

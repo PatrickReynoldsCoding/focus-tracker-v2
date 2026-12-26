@@ -468,5 +468,18 @@ html[data-theme='eink'] .nb-tab-peek { background: #fff; color: #000; border: 2p
 /* The notebook a file is a page of, on the file's own page (InNotebook.tsx, D87). */
 .nb-in { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 10px 2px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-size: 0.82rem; max-width: 220px; cursor: pointer; }
 .nb-in:hover { border-color: var(--accent); }
+.nb-in-none { padding-left: 10px; border-style: dashed; color: var(--muted); }
 .nb-in-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 html[data-theme='eink'] .nb-in { border: 2px solid #000; min-height: 44px; }
+
+/* Adding a file made elsewhere to a notebook (AddToNotebook.tsx, D112). */
+.nb-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; color: var(--muted); }
+.nb-field .nb-in { min-height: 44px; padding-inline: 14px; font-size: 0.95rem; max-width: 100%; }
+.nb-np-existing { margin-left: 8px; }
+.nb-pick h3 { margin: 0 0 4px; font-size: 0.95rem; }
+.nb-pick p { margin: 0 0 6px; }
+.nb-pick ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.nb-pick-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 12px; text-align: left; }
+.nb-pick-text { flex: 1; min-width: 0; display: grid; }
+.nb-pick-text b { font-weight: 600; overflow-wrap: anywhere; }
+.nb-pick-text small { color: var(--muted); }

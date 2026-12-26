@@ -1,12 +1,13 @@
 // The ＋ on every page (D97): a new page straight after it, on the paper chosen, of any kind. A
 // drawing (D99) is a full spread, one big page across both sides of the open book with no crease, or
-// a page on one side of it (D105).
+// a page on one side of it (D105). Or something made outside a notebook, moved in as the page (D112).
 import { useState } from 'preact/hooks';
 import { localStorageGet, localStorageSet } from '../../core/api';
 import { Dialog } from '../../core/ui';
+import { ExistingFiles } from './AddToNotebook';
 import { newPageIcon, usePageKinds } from './kinds';
 import { DRAWING, PAGE_KINDS } from './layer-model';
-import { PAPERS, type Paper } from './model';
+import { PAPERS, type Notebook, type Paper } from './model';
 
 export type NewPageWish = { type: string; paper: Paper; half: boolean };
 const LAST_KEY = 'ft.nb.newpage';
@@ -22,14 +23,39 @@ function lastWish(): NewPageWish {
   return { type: (PAGE_KINDS as readonly string[]).includes(type) ? type : 'note', paper: PAPERS.some((p) => p.id === paper) ? (paper as Paper) : 'lined', half: size === 'half' };
 }
 
-export function NewPageDialog({ where, onClose, onMake }: { where: string; onClose: () => void; onMake: (w: NewPageWish) => void }) {
+export function NewPageDialog({ notebook, where, after, existing, onClose, onMake, onAdded }: {
+  notebook: Notebook;
+  where: string;
+  after?: string;
+  /** Open at the list of files made elsewhere. */
+  existing?: boolean;
+  onClose: () => void;
+  onMake: (w: NewPageWish) => void;
+  /** A file made elsewhere is now a page: its key. */
+  onAdded: (key: string) => void;
+}) {
   const kinds = usePageKinds();
+  const [choosing, setChoosing] = useState(!!existing);
   const [wish, setWish] = useState(lastWish);
   const make = () => {
     localStorageSet(LAST_KEY, `${wish.type} ${wish.paper} ${wish.half ? 'half' : 'whole'}`);
     onClose();
     onMake(wish);
   };
+  if (choosing)
+    return (
+      <Dialog title="Add from Files" onClose={onClose}>
+        <p class="muted nb-np-where">{where}</p>
+        <ExistingFiles
+          notebook={notebook}
+          after={after}
+          onAdded={(key) => {
+            onClose();
+            onAdded(key);
+          }}
+        />
+      </Dialog>
+    );
   return (
     <Dialog title="New page" onClose={onClose}>
       <p class="muted nb-np-where">{where}</p>
@@ -69,6 +95,9 @@ export function NewPageDialog({ where, onClose, onMake }: { where: string; onClo
       )}
       <button type="button" class="primary" onClick={make}>
         Add page
+      </button>
+      <button type="button" class="nb-np-existing" onClick={() => setChoosing(true)}>
+        Add from Files…
       </button>
     </Dialog>
   );

@@ -45,6 +45,8 @@
 .seg-radio label.on { border-color: var(--accent); background: var(--accent-soft); }
 
 .tp-settings summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tp-linked { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.tp-linked > * { flex: 1 1 260px; min-width: 0; }
 .tp-settings[open] summary { margin-bottom: 10px; }
 
 @media (min-width: 700px) {

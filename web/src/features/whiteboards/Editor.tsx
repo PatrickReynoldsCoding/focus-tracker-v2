@@ -7,6 +7,7 @@ import { api, get, HttpError, mode, put, version } from '../../core/api';
 import type { Board as Host } from './host';
 import { favouriteTool, leaveBoard, MAX_SCENE_BYTES } from './model';
 import { FileHeaderAddons, ProjectLabel } from '../../core/registry';
+import { useSignal } from '../../core/signal';
 
 const AUTOSAVE_MS = 1500;
 /** Make a new preview at most this often while drawing (and always on Save and close). */
@@ -73,6 +74,19 @@ export function BoardEditor({ id, onClose }: { id: string; onClose?: () => void 
       live = false;
     };
   }, [id]);
+
+  // Its project can change while it is open (put in a notebook, D112). Kept apart from `data`: that starts the drawing afresh.
+  const changes = useSignal(version);
+  const openedAt = useRef(changes);
+  const [projectId, setProjectId] = useState<string | null>();
+  useEffect(() => {
+    if (changes === openedAt.current) return;
+    let live = true;
+    get<{ project_id: string | null }>(`/whiteboards/${id}`).then((b) => live && setProjectId(b.project_id), () => {});
+    return () => {
+      live = false;
+    };
+  }, [id, changes]);
 
   // Full screen: the page under the board does not scroll.
   useEffect(() => {
@@ -252,7 +266,7 @@ export function BoardEditor({ id, onClose }: { id: string; onClose?: () => void 
         </button>
         <span class="wb-name-line">
           <strong class="wb-title">{data?.name ?? 'Whiteboard'}</strong>
-          <ProjectLabel projectId={data?.project_id} />
+          <ProjectLabel projectId={projectId === undefined ? data?.project_id : projectId} />
           {data && <FileHeaderAddons file={{ type: 'whiteboard', id: data.id, name: data.name }} only={['in-notebook']} />}
         </span>
         <span class={`wb-status ${status.kind}`} role="status" aria-live="polite">

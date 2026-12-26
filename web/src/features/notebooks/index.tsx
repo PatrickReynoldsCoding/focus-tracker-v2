@@ -6,7 +6,7 @@ import { registerFileAddon, registerFilesView, registerFolderKind, registerPanel
 import { MiniCover } from './Cover';
 import { NotebookDesk } from './Desk';
 import { BookPage } from './Book';
-import { InNotebook } from './InNotebook';
+import { InNotebook, NotebookField } from './InNotebook';
 import { coverOf, FLAG, KIND } from './model';
 import { NotebookDialog } from './NotebookDialog';
 import { ShelfPanel } from './Shelf';
@@ -27,8 +27,8 @@ registerFolderKind({
   },
 });
 
-// On a file's own page: the notebook it is a page of, opening it there (D87).
-registerFileAddon({ id: 'in-notebook', order: 20, feature: FLAG, header: InNotebook });
+// On a file's own page, next to its project: the notebook it is a page of, opening it there (D87), or a button to add it to one (D112).
+registerFileAddon({ id: 'in-notebook', order: 5, feature: FLAG, header: InNotebook, field: NotebookField });
 
 registerFilesView({ id: 'notebooks', label: 'Notebooks', order: 90, feature: FLAG, component: NotebookDesk });
 

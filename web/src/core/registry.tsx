@@ -531,6 +531,8 @@ export interface FileAddonDef {
   };
   /** In a file's own page header (a note's, list's or project's notes page); loads its own data. */
   header?: ComponentType<{ file: FileRef }>;
+  /** A field beside Linked project in a note's or list's settings; loads its own data. */
+  field?: ComponentType<{ file: FileRef }>;
   /** A filter of the Files tab: a query parameter of GET /api/files and its control, drawn under the type chips. */
   filter?: { param: string; component: ComponentType<{ value: string; onChange: (v: string) => void }> };
 }
@@ -588,6 +590,19 @@ export function FileHeaderAddons({ file, only }: { file: FileRef; only?: string[
     <>
       {list.map((a) => {
         const C = a.header!;
+        return <C key={a.id} file={file} />;
+      })}
+    </>
+  );
+}
+
+/** Every addon's field beside a note's or list's Linked project. */
+export function FileFieldAddons({ file }: { file: FileRef }) {
+  const list = useFileAddons().filter((a) => a.field);
+  return (
+    <>
+      {list.map((a) => {
+        const C = a.field!;
         return <C key={a.id} file={file} />;
       })}
     </>

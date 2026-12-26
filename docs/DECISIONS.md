@@ -1331,3 +1331,13 @@ Code: web `features/editor/index.tsx` (`RichEditor`, `NoteEditor` with `always`)
 - **A phone** is a touch screen under 700 px wide. A narrow window on a computer (the Desktop page) keeps the editor in the page (D63), as do computers and tablets.
 - **The page stays put**: the note stays drawn under the full-screen editor, so the page is where it was on closing. Turning the phone does not close the editor.
 - **An unsaved draft** kept on the phone shows the Restore / Discard bar over the note, as for a to-do's note.
+
+## D112. A file made elsewhere can be added to a notebook (owner, 2026-12-26: "add the ability to add an entity (note, todo etc) that wasn't creates in a notebook to a notebook. We should be able to do this via the notebook or via the entities page. add it next to where the entity shows its linked project"; adds to D79 and D87)
+
+Code: server `src/modules/notebooks.ts` (`addFile`, `POST /api/notebooks/:id/pages/add`; `addableFiles`, `GET /api/notebooks/addable`; `GET /api/notebooks/of/:type/:id` also gives `project_id`); web `features/notebooks/AddToNotebook.tsx` (both lists), `InNotebook.tsx`, `NewPage.tsx`, `Pages.tsx`, the new `field` of `registerFileAddon`. Test `notebooks.test.ts`; browser check `notebook-add.mjs`. No migration.
+
+- **From the file**: a Notebook field beside Linked project on a note's or list's page and in a list's settings on Today. A list, to-do, whiteboard or drawing also has ＋ Notebook in its header, next to the project label (a list's settings are folded there; a board and a drawing have none). It goes last in the notebook chosen; a new notebook can be made on the way.
+- **From the notebook**: Add from Files… on the last page, and in the dialog of ＋ on any page, which puts it after that page. It lists files that are in no notebook, latest first, with a search.
+- **It moves** (D79: one notebook at most, and the folder decides the project, D31). So in a notebook outside its project it leaves that project. The project's own notebooks are listed first and the dialog says this before the choice. One Undo puts it back in its folder and project.
+- **Not** links (D79), nor a file already in a notebook: Move to notebook… in All pages does that.
+- **Claude** already can, with `move_files` and the notebook's id.

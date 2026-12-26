@@ -30,6 +30,8 @@ const MAX_ORDER = 2000;
 /** The types of file a notebook's pages are (src/core/files.ts). */
 export const PAGE_TYPES = ['note', 'list', 'todo', 'whiteboard', 'drawing'] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
+/** How many files Add to a notebook lists at once; a search finds the others. */
+const MAX_ADDABLE = 60;
 const NO_LINKS = 'A notebook holds notes, lists, to-dos, whiteboards and drawings, not links';
 /** The table of a page type that has one of its own; the others are kinds of `lists`. */
 const OWN_TABLE: Partial<Record<string, string>> = { whiteboard: 'whiteboards', drawing: 'drawings' };
@@ -257,10 +259,25 @@ export async function readNotebooks(ctx: Ctx) {
 /** The notebooks a file is a page of (D87): a list, so the page's chip works unchanged if a file can
  *  one day be in more than one; today it is none or one (a notebook is the file's folder). One query. */
 export async function notebooksOf(ctx: Ctx, type: string, id: string): Promise<{ id: string; name: string; color: string }[]> {
-  if (!(PAGE_TYPES as readonly string[]).includes(type)) return [];
+  if (!isPageType(type)) return [];
   const sql = `SELECT f.id, f.name, f.meta FROM ${OWN_TABLE[type] ?? 'lists'} x JOIN folders f ON f.id = x.folder_id AND f.mode = x.mode WHERE x.mode = ? AND x.id = ? AND f.kind = ?`;
   const rows = (await ctx.db.prepare(sql).bind(ctx.mode, id, NOTEBOOK).all<{ id: string; name: string; meta: string | null }>()).results;
   return rows.map((r) => ({ id: r.id, name: r.name, color: cleanMeta(parseMeta(r.meta)).color }));
+}
+
+/** The project a page type's file belongs to, or null. */
+async function projectOfFile(ctx: Ctx, type: string, id: string): Promise<string | null> {
+  if (!isPageType(type)) return null;
+  const row = await ctx.db.prepare(`SELECT project_id FROM ${OWN_TABLE[type] ?? 'lists'} WHERE mode = ? AND id = ?`).bind(ctx.mode, id).first<{ project_id: string | null }>();
+  return row?.project_id ?? null;
+}
+
+/** The files that can be added to a notebook (D112): those of a page's types that are in none, last changed first. */
+export async function addableFiles(ctx: Ctx, q: string | undefined) {
+  const [{ files }, books] = await Promise.all([listFiles(ctx, { types: [...PAGE_TYPES], q, sort: 'changed', limit: 2000 }), notebookRows(ctx)]);
+  const inBook = new Set(books.map((b) => b.id));
+  const loose = files.filter((f) => !f.folder_id || !inBook.has(f.folder_id));
+  return { files: loose.slice(0, MAX_ADDABLE), more: loose.length > MAX_ADDABLE };
 }
 
 /** A section as read: in book order, `first` the index in `pages` of its first page (where its
@@ -484,13 +501,7 @@ export async function addPage(ctx: Ctx, notebookId: string, input: z.infer<typeo
   if (nb.kind !== NOTEBOOK) throw bad(`“${nb.name}” is a folder, not a notebook`);
   const { pages, sections } = await readNotebook(ctx, notebookId);
   const order = fullOrder(pages, sections);
-  let at = order.length;
-  if (input.after) {
-    // After Contents is first; after a divider is first in its section.
-    const i = order.indexOf(input.after);
-    if (i < 0 && input.after !== RIBBON_CONTENTS) throw bad(`after: “${input.after}” is not a page of this notebook`);
-    at = i + 1;
-  } else if (input.section !== undefined) at = sectionEnd(order, sections, input.section);
+  const at = input.after || input.section === undefined ? placeAfter(order, input.after) : sectionEnd(order, sections, input.section);
   const type = input.spread ? 'drawing' : input.type;
   const name = pageName(type, pages);
   const row: Record<string, unknown> = { name, folder_id: notebookId };
@@ -515,6 +526,42 @@ export async function addPage(ctx: Ctx, notebookId: string, input: z.infer<typeo
     ...NEW_PAGE_EXTRAS[type],
   };
   return { file, order };
+}
+
+/** Where in the full order a page put after `after` goes; none is last. After Contents is first; after a divider is first in its section. */
+function placeAfter(order: string[], after: string | null | undefined): number {
+  if (!after) return order.length;
+  const i = order.indexOf(after);
+  if (i < 0 && after !== RIBBON_CONTENTS) throw bad(`after: “${after}” is not a page of this notebook`);
+  return i + 1;
+}
+
+// ---------- adding a file made elsewhere (D112) ----------
+
+const addFileInput = z.object({
+  type: z.enum(PAGE_TYPES),
+  id: z.string().min(1),
+  after: z.string().nullable().optional().describe('Put it after this page ("<type>:<id>") or divider ("section:<id>"), or "contents" = first; none = last'),
+});
+
+/** Make a file that is in no notebook a page of this one. It moves here from its folder, so its
+ *  project is then the notebook's, as for any move (D31). One undo step. */
+export async function addFile(ctx: Ctx, notebookId: string, input: z.infer<typeof addFileInput>) {
+  const nb = await notebookRow(ctx, notebookId);
+  const file = await get(ctx, entity(OWN_TABLE[input.type] ?? 'lists'), input.id);
+  if (!OWN_TABLE[input.type] && file.kind !== input.type) throw notFound(input.type, input.id);
+  const [current] = await notebooksOf(ctx, input.type, input.id);
+  if (current) throw bad(`“${file.name}” is already in the notebook “${current.name}”`);
+  const { pages, sections } = await readNotebook(ctx, notebookId);
+  const order = fullOrder(pages, sections);
+  const key = `${input.type}:${input.id}`;
+  order.splice(placeAfter(order, input.after), 0, key);
+  await moveFiles(ctx, [{ type: input.type, id: input.id }], notebookId);
+  const meta = parseMeta(nb.meta);
+  const looks = { ...meta.looks };
+  if (input.type === 'drawing' && !looks[key]?.paper) looks[key] = { ...looks[key], paper: DRAWING_PAPER };
+  await update(ctx, foldersEntity, notebookId, { meta: cleanMeta({ ...meta, order, looks }) });
+  return { key, order };
 }
 
 // ---------- moving to another notebook ----------
@@ -760,7 +807,13 @@ export const notebooksModule: Module = {
     api.get('/notebooks/of/:type/:id', async (c) => {
       const ctx = c.get('ctx');
       await requireFeature(ctx, NOTEBOOKS_FLAG);
-      return c.json({ notebooks: await notebooksOf(ctx, c.req.param('type'), c.req.param('id')) });
+      const { type, id } = c.req.param();
+      return c.json({ notebooks: await notebooksOf(ctx, type, id), project_id: await projectOfFile(ctx, type, id) });
+    });
+    api.get('/notebooks/addable', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      return c.json(await addableFiles(ctx, c.req.query('q')));
     });
     api.get('/notebooks/:id', async (c) => {
       const ctx = c.get('ctx');
@@ -788,6 +841,12 @@ export const notebooksModule: Module = {
       ctx.label = 'new page';
       const input = newPageInput.parse(await c.req.json());
       return c.json(await addPage(ctx, c.req.param('id'), input), 201);
+    });
+    api.post('/notebooks/:id/pages/add', async (c) => {
+      const ctx = c.get('ctx');
+      await requireFeature(ctx, NOTEBOOKS_FLAG);
+      ctx.label = 'add to notebook';
+      return c.json(await addFile(ctx, c.req.param('id'), addFileInput.parse(await c.req.json())));
     });
     api.post('/notebooks/:id/pages/move', async (c) => {
       const ctx = c.get('ctx');

@@ -44,6 +44,7 @@ Playwright scripts that click through the app against a local server (`npm run b
 `notebook-ink` (the pen's ink, D104 and D109: writing at once with the hand in use and at the page's edge, a side button held, the eraser end, tiny letters kept where the pen went, a palm that had begun to drag the page, a pen whose signal drops out (D110), a page of 1,500 strokes, the same after a reload; simulated pen; 1280 and 390 px; removes its notebook).
 
 `notebook-gear` (D105: Select all and Delete in All pages with one Undo, half-spread drawings, the gear's spacing of lines, squares and dots; 1680, 390 and 320 px, light and E-ink; each run has its own profile, which it removes).
+`notebook-add` (D112: a note, to-do and whiteboard added to a notebook from their own pages, one made on the way, Undo; from the notebook with ＋ on a page and on the last page, with the search; 1280 and 390 px, light, dark and E-ink; each run has its own profile, which it removes).
 
 `notebook-wheel` (the pen wheel, D107: the side button opening it where the pen is, a pen, a colour, a hue, a strength and a width taken from it, writing beside it, the button again, Esc and a finger closing it, a corner, the button held as the tip lands, a mouse’s right button, the pencil and its grain and no cursor while the pen is used (D108); simulated pen; 1280, 390 and 740 px and E-ink at 1280 px, all at once; no seed, removes its notebooks and leaves the usual pens).
 
